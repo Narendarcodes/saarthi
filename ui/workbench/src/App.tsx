@@ -1,11 +1,13 @@
 import {AppShell} from '@astryxdesign/core/AppShell';
 import {BreadcrumbItem, Breadcrumbs} from '@astryxdesign/core/Breadcrumbs';
+import {Button} from '@astryxdesign/core/Button';
 import {HStack} from '@astryxdesign/core/HStack';
 import {Layout, LayoutContent, LayoutHeader, LayoutPanel} from '@astryxdesign/core/Layout';
 import {SegmentedControl, SegmentedControlItem} from '@astryxdesign/core/SegmentedControl';
-import {AskSidebar} from './ask/AskSidebar';
+import {AskSidebar, ASSISTANT_NAME} from './ask/AskSidebar';
+import {readAskOpen, writeAskOpen} from './ask/askPanel';
 import {AppNav} from './shell/AppNav';
-import {lazy, Suspense} from 'react';
+import {lazy, Suspense, useEffect, useState} from 'react';
 import {Spinner} from '@astryxdesign/core/Spinner';
 import {StubScreen} from './screens/StubScreen';
 import {hrefFor, screenLabel, useHashRoute, type Route} from './routes';
@@ -51,6 +53,8 @@ export function App({mode, onModeChange}: {mode: ColorMode; onModeChange: (m: Co
   const projectName = route.kind === 'project' ? route.projectId : undefined;
   const label = screenLabel(route);
   const contextLabel = route.kind === 'project' ? `${label} · ${projectName}` : label;
+  const [askOpen, setAskOpen] = useState(() => readAskOpen(globalThis.localStorage));
+  useEffect(() => writeAskOpen(globalThis.localStorage, askOpen), [askOpen]);
 
   return (
     <AppShell sideNav={<AppNav route={route} projectName={projectName} />}>
@@ -65,11 +69,16 @@ export function App({mode, onModeChange}: {mode: ColorMode; onModeChange: (m: Co
                 {route.kind === 'project' ? <BreadcrumbItem href={hrefFor({kind: 'project', projectId: route.projectId, screen: 'home'})}>{projectName}</BreadcrumbItem> : null}
                 {!(route.kind === 'workspace' && route.screen === 'projects') ? <BreadcrumbItem isCurrent>{label}</BreadcrumbItem> : null}
               </Breadcrumbs>
-              <SegmentedControl label="Colour theme" size="sm" value={mode} onChange={v => onModeChange(v as ColorMode)}>
-                <SegmentedControlItem value="light" label="Light" />
-                <SegmentedControlItem value="dark" label="Dark" />
-                <SegmentedControlItem value="system" label="System" />
-              </SegmentedControl>
+              <HStack gap={2} vAlign="center">
+                {askOpen ? null : (
+                  <Button label={`Ask ${ASSISTANT_NAME}`} tooltip="Open the assistant panel" variant="secondary" size="sm" onClick={() => setAskOpen(true)} />
+                )}
+                <SegmentedControl label="Colour theme" size="sm" value={mode} onChange={v => onModeChange(v as ColorMode)}>
+                  <SegmentedControlItem value="light" label="Light" />
+                  <SegmentedControlItem value="dark" label="Dark" />
+                  <SegmentedControlItem value="system" label="System" />
+                </SegmentedControl>
+              </HStack>
             </HStack>
           </LayoutHeader>
         }
@@ -80,11 +89,11 @@ export function App({mode, onModeChange}: {mode: ColorMode; onModeChange: (m: Co
             </Suspense>
           </LayoutContent>
         }
-        end={
+        end={askOpen ? (
           <LayoutPanel width={380} hasDivider isScrollable={false} label="Assistant" role="complementary">
-            <AskSidebar contextLabel={contextLabel} projectId={route.kind === 'project' ? route.projectId : undefined} />
+            <AskSidebar contextLabel={contextLabel} projectId={route.kind === 'project' ? route.projectId : undefined} onClose={() => setAskOpen(false)} />
           </LayoutPanel>
-        }
+        ) : undefined}
       />
     </AppShell>
   );

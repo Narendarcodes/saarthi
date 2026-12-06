@@ -1,7 +1,9 @@
-import {useEffect, useRef, useState} from 'react';
+import {useCallback, useEffect, useRef, useState} from 'react';
 import {HalftoneShader} from '../brand/HalftoneShader';
+import {Button} from '@astryxdesign/core/Button';
 import {ChatComposer} from '@astryxdesign/core/Chat';
 import {HStack} from '@astryxdesign/core/HStack';
+import {Icon} from '@astryxdesign/core/Icon';
 import {Text} from '@astryxdesign/core/Text';
 import {VStack} from '@astryxdesign/core/VStack';
 import {UnverifiedChip} from '../evidence/EvidenceChip';
@@ -9,6 +11,7 @@ import {AnswerView, countableParts} from './answerRegistry';
 import {planQuestion, toParts, type AskContext} from './toolAnswer';
 import type {AnswerPart} from './answerRegistry';
 import {Saarthi, ThinkingDots, type SaarthiState} from './Saarthi';
+import {micLabel, probeLocalAsr, recordingSupport, transcribeClip, withTranscript, type MicState} from './voice';
 
 /**
  * Persistent right "Ask Saarthi" sidebar (UI-PLAN owner requirement 1).
@@ -54,8 +57,68 @@ function useBridge(): (AskContext & {llm?: string | null}) | null {
   return ctx;
 }
 
-export function AskSidebar({contextLabel, projectId = 'p1'}: {contextLabel: string; projectId?: string}) {
+/** Mic on the local ASR path (voice.ts): record a clip, transcribe on this machine, append to the draft. */
+function useVoice(onText: (text: string) => void): {state: MicState; reason?: string; error?: string; toggle: () => void} {
+  const [state, setState] = useState<MicState>('unavailable');
+  const [reason, setReason] = useState<string | undefined>('Checking for the local speech server…');
+  const [error, setError] = useState<string>();
+  const rec = useRef<MediaRecorder | null>(null);
+  useEffect(() => {
+    let live = true;
+    const can = recordingSupport(globalThis as never);
+    if (!can.ok) {
+      setReason(can.reason);
+      return;
+    }
+    probeLocalAsr((u, i) => fetch(u, i)).then(s => {
+      if (!live) return;
+      setState(s.ok ? 'idle' : 'unavailable');
+      setReason(s.ok ? undefined : s.reason);
+    });
+    return () => {
+      live = false;
+      if (rec.current?.state === 'recording') rec.current.stop();
+    };
+  }, []);
+  const toggle = useCallback(async () => {
+    if (state === 'recording') return rec.current?.stop();
+    if (state !== 'idle') return;
+    setError(undefined);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({audio: true});
+      const chunks: Blob[] = [];
+      const mr = new MediaRecorder(stream);
+      rec.current = mr;
+      mr.ondataavailable = e => { if (e.data.size > 0) chunks.push(e.data); };
+      mr.onstop = async () => {
+        stream.getTracks().forEach(t => t.stop());
+        rec.current = null;
+        if (!chunks.length) return setState('idle');
+        setState('transcribing');
+        try {
+          const text = await transcribeClip(new Blob(chunks, {type: 'audio/webm'}), (u, i) => fetch(u, i));
+          if (text) onText(text);
+          else setError('No speech was recognised.');
+        } catch (e) {
+          setError(`Not transcribed: ${String(e instanceof Error ? e.message : e)}`);
+        } finally {
+          setState('idle');
+        }
+      };
+      mr.start(250);
+      setState('recording');
+    } catch {
+      setError('Microphone permission was denied.');
+      setState('idle');
+    }
+  }, [state, onText]);
+  return {state, reason, error, toggle};
+}
+
+export function AskSidebar({contextLabel, projectId = 'p1', onClose}: {contextLabel: string; projectId?: string; onClose?: () => void}) {
   const [turns, setTurns] = useState<Turn[]>([]);
+  const [draft, setDraft] = useState('');
+  const voice = useVoice(useCallback((text: string) => setDraft(d => withTranscript(d, text)), []));
   const bridge = useBridge();
   const update = (id: number, patch: Partial<Turn>) => setTurns(ts => ts.map(t => (t.id === id ? {...t, ...patch} : t)));
 
@@ -112,6 +175,10 @@ export function AskSidebar({contextLabel, projectId = 'p1'}: {contextLabel: stri
           <span className="hy-ask__status" title={bridge ? `Project ${bridge.project ?? 'not set'} · ${bridge.edition}` : 'Not connected'}>
             <i className="hy-ask__dot" data-on={live ? 'true' : 'false'} />{status}
           </span>
+          {onClose ? (
+            <Button className="hy-ask__close" label="Close assistant" tooltip="Close assistant" variant="ghost" size="sm" isIconOnly
+              icon={<Icon icon="close" size="sm" />} onClick={onClose} />
+          ) : null}
         </div>
         <div className="hy-ask__body">
           {turns.length === 0 ? (
@@ -169,7 +236,14 @@ export function AskSidebar({contextLabel, projectId = 'p1'}: {contextLabel: stri
         </div>
         <div className="hy-ask__composer">
           <span className="hy-ask__ctx" title="Answers are scoped to this screen">◎ {contextLabel}</span>
-          <ChatComposer onSubmit={onSubmit} placeholder="Ask something…" density="compact" />
+          <ChatComposer onSubmit={onSubmit} value={draft} onChange={setDraft} placeholder="Ask something…" density="compact"
+            status={voice.error ? {type: 'warning', message: voice.error} : undefined}
+            sendActions={
+              <Button className="hy-ask__mic" data-state={voice.state} label={micLabel(voice.state, voice.reason)} tooltip={micLabel(voice.state, voice.reason)}
+                variant="ghost" size="md" isIconOnly isDisabled={voice.state === 'unavailable' || voice.state === 'transcribing'}
+                isLoading={voice.state === 'transcribing'} aria-pressed={voice.state === 'recording'}
+                icon={<Icon icon="microphone" size="md" />} onClick={voice.toggle} />
+            } />
         </div>
       </div>
       <div className="hy-ask__foot">Statements without a source are marked Unverified</div>
