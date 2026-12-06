@@ -5,7 +5,7 @@ name: Saarthi CI
 
 on:
   push:
-    branches: [feat/dpr-extract]
+    branches: [feat/dpr-extract, submission]
   pull_request:
   workflow_dispatch:
 
