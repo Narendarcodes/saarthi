@@ -1,0 +1,30 @@
+{
+  "name": "hyperion-workbench",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Saarthi workbench UI (standalone, React 19 + Astryx). Not part of the pnpm workspace.",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "preview": "vite preview",
+    "test": "node --experimental-strip-types --test tests/lineage.test.ts tests/ask.test.ts tests/llm-ask.test.mjs tests/geometry.test.ts tests/doc-endpoint.test.mjs tests/corridor.test.ts tests/corridorBrief.test.ts tests/timeline.test.ts tests/areas.test.ts tests/coverage.test.ts tests/projectHome.test.ts tests/projects.test.ts tests/decisions.test.ts tests/review-bridge.test.mjs tests/register.test.ts tests/letter.test.ts tests/checklist.test.ts tests/reviewRun.test.ts"
+  },
+  "dependencies": {
+    "@astryxdesign/core": "0.7.17",
+    "@astryxdesign/theme-neutral": "0.7.17",
+    "@stylexjs/stylex": "0.19.2",
+    "pdfjs-dist": "6.5.438",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@astryxdesign/cli": "0.7.17",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "typescript": "5.9.3",
+    "vite": "8.4.1"
+  }
+}

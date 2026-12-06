@@ -1,0 +1,28 @@
+{
+  "id": "T2P-12",
+  "version": "1",
+  "module": "T2P",
+  "title": "Traffic in year of completion A = P(1 + r)^x (IRC:37-2018 eq 4.6)",
+  "code_ref": "t2p.initial_traffic",
+  "internal_consistency": false,
+  "standard_id": "IRC:37",
+  "edition": "IRC:37-2018",
+  "clause_no": "4.6.1",
+  "evidence_phrases": [
+    "The traffic in the year of completion of construction may be estimated using equation 4.6.",
+    "A = P(1 + r)x"
+  ],
+  "formula": {
+    "expr": "P*(1+r)**x",
+    "text_layer": "A = P(1 + r)x",
+    "note": "exponent position restored from typography (superscript lost in text layer); pending expert verification"
+  },
+  "applicability_rule": "T2P-08",
+  "inputs": [
+    "traffic.P",
+    "traffic.r",
+    "traffic.x",
+    "traffic.A"
+  ],
+  "tolerance_rel": 0.01
+}

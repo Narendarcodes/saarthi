@@ -1,0 +1,23 @@
+{
+  "id": "T2P-08",
+  "version": "1",
+  "module": "T2P",
+  "title": "IRC:37-2018 applicability (cl. 2.1 scope)",
+  "code_ref": "applicability.resolve_irc37",
+  "internal_consistency": false,
+  "standard_id": "IRC:37",
+  "edition": "IRC:37-2018",
+  "clause_no": "2.1",
+  "evidence_phrases": [
+    "The Guidelines shall apply to the design of new flexible pavements and reconstruction of damaged pavements for roads with a design traffic of two million standard axle (msa) load repetitions or more.",
+    "For the roads with a design traffic of less than 2 msa, IRC:SP:72[5] shall be adopted for pavement design."
+  ],
+  "applicability": {
+    "inputs": [
+      "project.pavement_type",
+      "project.work_type",
+      "pavement.design_msa"
+    ],
+    "inside": "flexible AND (new OR reconstruction) AND design msa >= 2"
+  }
+}

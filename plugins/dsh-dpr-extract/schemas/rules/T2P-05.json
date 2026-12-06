@@ -1,0 +1,19 @@
+{
+  "id": "T2P-05",
+  "version": "1",
+  "module": "T2P",
+  "title": "Design traffic recomputed with the formula stated in the report",
+  "code_ref": "t2p.recompute_design_msa",
+  "internal_consistency": true,
+  "inputs": [
+    "traffic.msa_formula",
+    "traffic.A",
+    "traffic.D",
+    "traffic.F",
+    "traffic.r",
+    "traffic.n",
+    "pavement.design_msa"
+  ],
+  "method": "recompute only when the report states the cumulative formula; IRC:37-2018 eq 4.5 body is not in the text layer (Needs extraction), so it is never used as the formula source",
+  "tolerance_rel": 0.005
+}

@@ -1,0 +1,13 @@
+{
+  "id": "T2P-07",
+  "version": "1",
+  "module": "T2P",
+  "title": "Survey dates consistent across reports",
+  "code_ref": "t2p.survey_dates",
+  "internal_consistency": true,
+  "inputs": [
+    "traffic.survey_date",
+    "pavement.survey_date"
+  ],
+  "method": "compare text"
+}

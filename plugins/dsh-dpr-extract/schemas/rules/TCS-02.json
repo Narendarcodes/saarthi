@@ -1,0 +1,11 @@
+{
+  "id": "TCS-02",
+  "version": "1",
+  "module": "TCS",
+  "title": "Stated length = To - From",
+  "code_ref": "tcs.length",
+  "internal_consistency": true,
+  "inputs": [
+    "tcs.row"
+  ]
+}

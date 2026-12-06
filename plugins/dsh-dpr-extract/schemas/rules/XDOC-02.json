@@ -1,0 +1,15 @@
+{
+  "id": "XDOC-02",
+  "version": "1",
+  "module": "XDOC",
+  "title": "A summary count equals the number of rows it summarises",
+  "code_ref": "xdoc.summary_count",
+  "internal_consistency": true,
+  "inputs": [
+    "xdoc.summary_count",
+    "xdoc.summary_row"
+  ],
+  "method": "count(rows of type T in group G) == stated total for T in G",
+  "severity_on_fail": "Major for Schedule A/B, Minor for other documents",
+  "approved_by_owner": "2026-12-05 23:31 IST"
+}

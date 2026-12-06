@@ -1,0 +1,11 @@
+{
+  "id": "TCS-04",
+  "version": "1",
+  "module": "TCS",
+  "title": "Duplicate serial numbers / identical rows",
+  "code_ref": "tcs.duplicates",
+  "internal_consistency": true,
+  "inputs": [
+    "tcs.row"
+  ]
+}

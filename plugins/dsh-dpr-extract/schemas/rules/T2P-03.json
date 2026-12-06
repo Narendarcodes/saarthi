@@ -1,0 +1,13 @@
+{
+  "id": "T2P-03",
+  "version": "1",
+  "module": "T2P",
+  "title": "Traffic count location used for projection matches adopted counts",
+  "code_ref": "t2p.count_location",
+  "internal_consistency": true,
+  "inputs": [
+    "traffic.count_location",
+    "pavement.count_location"
+  ],
+  "method": "compare text"
+}

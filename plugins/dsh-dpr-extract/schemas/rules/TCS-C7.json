@@ -1,0 +1,15 @@
+{
+  "id": "TCS-C7",
+  "version": "1",
+  "module": "TCS",
+  "title": "Tables that cite a TCS id match the TCS schedule chainages",
+  "code_ref": "xdoc.tcs_anchored",
+  "internal_consistency": true,
+  "inputs": [
+    "tcs.row",
+    "xdoc.tcs_ref_row"
+  ],
+  "method": "each cited row's From/To equals a TCS schedule row, or a contiguous run of rows, with the same TCS id",
+  "severity_on_fail": "Major",
+  "approved_by_owner": "2026-12-05 23:31 IST"
+}

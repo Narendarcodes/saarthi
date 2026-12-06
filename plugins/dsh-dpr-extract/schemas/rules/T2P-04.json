@@ -1,0 +1,13 @@
+{
+  "id": "T2P-04",
+  "version": "1",
+  "module": "T2P",
+  "title": "Growth rates per vehicle group consistent",
+  "code_ref": "t2p.growth_consistency",
+  "internal_consistency": true,
+  "inputs": [
+    "traffic.growth.*",
+    "pavement.growth.*"
+  ],
+  "method": "compare exact"
+}

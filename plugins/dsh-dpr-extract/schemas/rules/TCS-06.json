@@ -1,0 +1,11 @@
+{
+  "id": "TCS-06",
+  "version": "1",
+  "module": "TCS",
+  "title": "Every TCS id exists in the drawing register",
+  "code_ref": "tcs.register",
+  "internal_consistency": true,
+  "inputs": [
+    "tcs.row"
+  ]
+}

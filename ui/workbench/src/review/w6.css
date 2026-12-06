@@ -1,0 +1,17 @@
+/* W6 Observation letter. Reuses W1/W4/W5 tokens: warm neutrals, one blue accent, hairlines, no gradients. */
+.hy-w6 { max-width: 920px; }
+.hy-w6-count { margin: 0; font-size: 14px; color: var(--hy-ink); }
+.hy-w6-paper { background: #fff; border: 1px solid var(--hy-line); border-radius: 12px; padding: 40px 48px; font-size: 15px; line-height: 1.55; color: var(--hy-ink); }
+.hy-w6-paper p { margin: 0 0 10px; }
+.hy-w6-paper h3 { font-size: 15px; font-weight: 600; margin: 22px 0 6px; }
+.hy-w6-title { font-weight: 600; }
+.hy-w6-item { padding-left: 1.4em; text-indent: -1.4em; margin-top: 8px !important; }
+.hy-w6-ref { padding-left: 1.4em; font-size: 13px; color: #4a463f; }
+.hy-w6-note { font-size: 13px; color: #4a463f; font-style: italic; }
+.hy-w6-ph { font-size: 13px; color: #4a463f; border: 1px dashed #d6d2c9; border-radius: 6px; padding: 1px 6px; display: inline-block; }
+@media print {
+  .hy-w6-print h2 { font-size: 11pt; margin: 12px 0 4px; }
+  .hy-w6-print p { font-weight: 400 !important; margin: 0 0 6px !important; }
+  .hy-w6-print .hy-w6-title { font-weight: 700 !important; }
+  .hy-w6-print .hy-w6-ref, .hy-w6-print .hy-w6-note { font-size: 9pt; }
+}

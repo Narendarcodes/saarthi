@@ -1,0 +1,11 @@
+{
+  "id": "TCS-05",
+  "version": "1",
+  "module": "TCS",
+  "title": "Gaps and overlaps vs expected coverage",
+  "code_ref": "tcs.coverage",
+  "internal_consistency": true,
+  "inputs": [
+    "tcs.row"
+  ]
+}

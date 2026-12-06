@@ -1,0 +1,23 @@
+{
+  "id": "T2P-11",
+  "version": "1",
+  "module": "T2P",
+  "title": "Design period vs IRC:37-2018 cl. 4.3.1 recommendation (advisory)",
+  "code_ref": "t2p.design_period",
+  "internal_consistency": false,
+  "standard_id": "IRC:37",
+  "edition": "IRC:37-2018",
+  "clause_no": "4.3.1",
+  "evidence_phrases": [
+    "It is recommended that a design period of 20 years may be adopted for the structural design of pavements for National Highways, State Highways and Urban Roads."
+  ],
+  "threshold": {
+    "recommended_years_NH": 20
+  },
+  "advisory": true,
+  "applicability_rule": "T2P-08",
+  "inputs": [
+    "traffic.design_period",
+    "project.road_category"
+  ]
+}

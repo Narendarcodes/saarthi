@@ -1,0 +1,11 @@
+{
+  "id": "TCS-08",
+  "version": "1",
+  "module": "TCS",
+  "title": "Table continuation across PDF pages (no lost/duplicated rows, serials contiguous)",
+  "code_ref": "tcs.continuation",
+  "internal_consistency": true,
+  "inputs": [
+    "tcs.row"
+  ]
+}

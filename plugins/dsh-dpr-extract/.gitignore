@@ -1,0 +1,8 @@
+# NHAI data and run outputs never enter the repo
+*.pdf
+*.png
+*.zip
+data/
+out/
+**/__pycache__/
+.pytest_cache/

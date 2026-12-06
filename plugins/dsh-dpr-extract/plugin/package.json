@@ -1,0 +1,24 @@
+{
+  "name": "dsh-dpr-extract",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Saarthi DSH plugin: dpr_* tools over the local Python sidecar.",
+  "type": "module",
+  "main": "src/index.ts",
+  "license": "MIT",
+  "scripts": {
+    "test": "node --experimental-strip-types --test tests/sidecar.test.ts",
+    "test:register": "tsx --test tests/register.test.ts",
+    "typecheck": "tsc -b tsconfig.json"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "workspace:~",
+    "@deepseek-ai/schemastery": "workspace:~",
+    "@deepseek-ai/dsh-tools": "workspace:*"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "workspace:~",
+    "@deepseek-ai/schemastery": "workspace:~",
+    "@deepseek-ai/dsh-tools": "workspace:*"
+  }
+}

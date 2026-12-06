@@ -1,0 +1,21 @@
+{
+  "id": "T2P-10",
+  "version": "1",
+  "module": "T2P",
+  "title": "Growth rate not below the 5 per cent minimum (IRC:37-2018 cl. 4.2.2)",
+  "code_ref": "t2p.growth_minimum",
+  "internal_consistency": false,
+  "standard_id": "IRC:37",
+  "edition": "IRC:37-2018",
+  "clause_no": "4.2.2",
+  "evidence_phrases": [
+    "a minimum annual growth rate of 5 per cent should be used for commercial vehicles for estimating the design traffic."
+  ],
+  "threshold": {
+    "min_growth_pct": 5.0
+  },
+  "applicability_rule": "T2P-08",
+  "inputs": [
+    "pavement.growth.*"
+  ]
+}

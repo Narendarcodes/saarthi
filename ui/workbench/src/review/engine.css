@@ -1,0 +1,26 @@
+/* Knowledge Base, Model Hub, Settings, documents: live engine data. Warm neutrals, one blue accent, text >= 12px,
+   light-dark() so both themes hold 4.5:1. */
+.hy-eng { --e-ink: light-dark(#1c1b18, #ece8e0); --e-muted: light-dark(#5c5850, #c9c4ba); --e-line: light-dark(#e5e2db, #3b3934);
+  --e-sunk: light-dark(#f6f4ef, #2a2925); --e-accent: light-dark(#1f4aa8, #8fb0ff);
+  color: var(--e-ink); font-size: 14px; max-width: 1180px; display: flex; flex-direction: column; gap: 16px; }
+.hy-eng h1 { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -0.02em; }
+.hy-eng h2 { margin: 0 0 8px; font-size: 15px; font-weight: 600; }
+.hy-eng__sub, .hy-eng__muted { margin: 4px 0 0; font-size: 13px; color: var(--e-muted); }
+.hy-eng__stats { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 0; padding: 0; list-style: none; }
+.hy-eng__stats b { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; display: block; }
+.hy-eng__stats span { font-size: 12px; color: var(--e-muted); }
+.hy-eng__card { border: 1px solid var(--e-line); border-radius: 12px; padding: 14px 16px; }
+.hy-eng table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.hy-eng th, .hy-eng td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--e-line); vertical-align: top; }
+.hy-eng thead th { font-size: 12px; font-weight: 600; color: var(--e-muted); background: var(--e-sunk); position: sticky; top: 0; }
+.hy-eng td.num, .hy-eng th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.hy-eng .hy-mono { font-size: 12px; }
+.hy-eng__tag { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--e-line); color: var(--e-muted); white-space: nowrap; }
+.hy-eng__tag[data-k='ok'] { color: light-dark(#14653a, #7bd69c); border-color: currentColor; }
+.hy-eng__tag[data-k='warn'] { color: light-dark(#8a4a06, #f5b85c); border-color: currentColor; }
+.hy-eng dl { margin: 0; display: grid; grid-template-columns: 220px 1fr; gap: 8px 16px; }
+.hy-eng dt { font-weight: 600; }
+.hy-eng dd { margin: 0; color: var(--e-muted); }
+.hy-eng a { color: var(--e-accent); }
+.hy-eng__scroll { max-height: 520px; overflow: auto; border: 1px solid var(--e-line); border-radius: 10px; }
+.hy-eng__scroll table th, .hy-eng__scroll table td { border-bottom: 1px solid var(--e-line); }

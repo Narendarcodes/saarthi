@@ -1,0 +1,11 @@
+{
+  "id": "TCS-03",
+  "version": "1",
+  "module": "TCS",
+  "title": "Rows ordered by chainage",
+  "code_ref": "tcs.ordering",
+  "internal_consistency": true,
+  "inputs": [
+    "tcs.row"
+  ]
+}

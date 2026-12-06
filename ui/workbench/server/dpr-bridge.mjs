@@ -1,0 +1,151 @@
+// Dev-only local bridge: Ask sidebar -> read-only dpr_* tools in the Python sidecar.
+// Enabled only when HYPERION_SIDECAR_DIR is set; loopback callers only; no shell. Optional LLM (A14):
+// POST /ask runs llm-ask.mjs only when HYPERION_LLM_BASE_URL + HYPERION_LLM_MODEL are set.
+// Same argv contract as plugins/dsh-dpr-extract/plugin/src/sidecar.ts.
+import {execFile} from 'node:child_process';
+import {createReadStream, mkdtempSync, readFileSync, rmSync, statSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {askLlm, llmConfig} from './llm-ask.mjs';
+import {handleReview} from './review.mjs';
+
+export const ASK_TOOLS = ['dpr_findings', 'dpr_standards_search', 'dpr_evidence_search', 'dpr_facts'];
+const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
+
+function runTool(cwd, name, args) {
+  return new Promise(resolve => {
+    execFile(process.env.HYPERION_PYTHON || 'python3', ['-m', 'hyperion_extract.cli', 'tool', name, JSON.stringify(args)],
+      {cwd, timeout: 120_000, maxBuffer: 32 * 1024 * 1024, windowsHide: true}, (err, stdout) => {
+        const line = String(stdout).trim().split('\n').pop() || '';
+        try {
+          const env = JSON.parse(line);
+          if (env && typeof env === 'object' && 'ok' in env) return resolve(env);
+        } catch { /* fall through */ }
+        resolve({ok: false, tool: name, error: `sidecar failed${err ? `: ${err.message.split('\n')[0]}` : ''}`});
+      });
+  });
+}
+
+/** Evidence viewer: id = core.document_revisions.id (UUID). The sidecar returns only a registered storage path. */
+export const DOC_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+function sidecarDocPath(cwd, id) {
+  return new Promise(resolve => {
+    execFile(process.env.HYPERION_PYTHON || 'python3', ['-m', 'hyperion_extract.cli', 'doc-path', id],
+      {cwd, timeout: 30_000, windowsHide: true}, (_err, stdout) => {
+        try {
+          const env = JSON.parse(String(stdout).trim().split('\n').pop() || '');
+          resolve(env?.ok && typeof env.path === 'string' ? env.path : null);
+        } catch { resolve(null); }
+      });
+  });
+}
+
+/** GET /doc/<id>: stream the registered PDF. 404 for a malformed id (incl. any path), unknown id or missing file. */
+export async function serveDoc(url, res, resolvePath) {
+  const id = decodeURIComponent(String(url).slice('/doc/'.length).split('?')[0]);
+  if (!DOC_ID.test(id)) return send(res, 404, {ok: false, error: 'unknown document'});
+  const path = await resolvePath(id);
+  let size;
+  try { const st = path ? statSync(path) : null; size = st?.isFile() ? st.size : undefined; } catch { size = undefined; }
+  if (size === undefined) return send(res, 404, {ok: false, error: 'unknown document'});
+  res.statusCode = 200;
+  res.setHeader('content-type', 'application/pdf');
+  res.setHeader('content-length', String(size));
+  res.setHeader('cache-control', 'no-store');
+  createReadStream(path).pipe(res);
+}
+
+function send(res, code, body) {
+  res.statusCode = code;
+  res.setHeader('content-type', 'application/json');
+  res.setHeader('cache-control', 'no-store');
+  res.end(JSON.stringify(body));
+}
+
+/** Live snapshot (findings + extraction status) straight from the engine: the same JSON export-workbench writes. */
+function liveSnapshot(cwd, project) {
+  return new Promise(resolve => {
+    const dir = mkdtempSync(join(tmpdir(), 'hy-snap-'));
+    const out = join(dir, 'snapshot.json');
+    execFile(process.env.HYPERION_PYTHON || 'python3', ['-m', 'hyperion_extract.cli', 'export-workbench', project, out],
+      {cwd, timeout: 120_000, windowsHide: true}, err => {
+        let snap = null;
+        try { if (!err) snap = JSON.parse(readFileSync(out, 'utf8')); } catch { snap = null; }
+        rmSync(dir, {recursive: true, force: true});
+        resolve(snap);
+      });
+  });
+}
+
+/** Officer identity recorded on every decision (W4). Set by whoever runs the bridge, never by the page. */
+export const reviewerName = () => (process.env.HYPERION_REVIEWER || '').trim() || 'Reviewing officer (demo)';
+
+/** Vite plugin. Health: GET /api/dpr/health. Live data: GET /api/dpr/snapshot (findings), GET /api/dpr/catalog (standards, rules, documents, runs, models). Decisions (W4): GET|POST /api/dpr/review. Call: POST /api/dpr/tool {name, args}. Source PDF: GET /api/dpr/doc/<revision id>. */
+export function dprBridge() {
+  return {
+    name: 'saarthi-dpr-bridge',
+    configureServer(server) {
+      const cwd = process.env.HYPERION_SIDECAR_DIR;
+      server.middlewares.use('/api/dpr', (req, res) => {
+        if (!LOOPBACK.has(req.socket.remoteAddress || '')) return send(res, 403, {ok: false, error: 'loopback only'});
+        if (!cwd) return send(res, 404, {ok: false, error: 'bridge disabled: HYPERION_SIDECAR_DIR not set'});
+        if (req.method === 'GET' && req.url === '/health') {
+          return send(res, 200, {ok: true, project: process.env.HYPERION_PROJECT || null,
+            edition: process.env.HYPERION_STD_EDITION || 'IRC:37-2018', tools: ASK_TOOLS, llm: llmConfig()?.model ?? null, review: true, reviewer: reviewerName()});
+        }
+        if (req.method === 'GET' && req.url?.startsWith('/doc/')) return serveDoc(req.url, res, id => sidecarDocPath(cwd, id));
+        const project = process.env.HYPERION_PROJECT || '';
+        if (req.method === 'GET' && (req.url === '/snapshot' || req.url === '/catalog')) {
+          if (!project) return send(res, 404, {ok: false, error: 'HYPERION_PROJECT not set'});
+          if (req.url === '/catalog') return void runTool(cwd, 'dpr_catalog', {project}).then(env => send(res, env.ok ? 200 : 502, env));
+          return void liveSnapshot(cwd, project).then(snap => (snap ? send(res, 200, snap) : send(res, 502, {ok: false, error: 'export failed'})));
+        }
+        if (req.method === 'POST' && req.url === '/ask') {
+          const cfg = llmConfig();
+          if (!cfg) return send(res, 404, {ok: false, error: 'no LLM configured'});
+          let body = '';
+          req.on('data', c => { body += c; if (body.length > 65536) req.destroy(); });
+          req.on('end', async () => {
+            let q;
+            try { q = String(JSON.parse(body).question ?? '').trim(); } catch { return send(res, 400, {ok: false, error: 'bad json'}); }
+            const ctx = {project: process.env.HYPERION_PROJECT || null, edition: process.env.HYPERION_STD_EDITION || 'IRC:37-2018'};
+            const run = (n, a) => runTool(cwd, n, a);
+            if (String(req.headers.accept || '').includes('application/x-ndjson')) {
+              // Phase 2: stream AG-UI-named events as NDJSON so the sidebar shows real steps while the model works.
+              res.statusCode = 200;
+              res.setHeader('content-type', 'application/x-ndjson');
+              res.setHeader('cache-control', 'no-store');
+              const emit = ev => res.write(JSON.stringify(ev) + '\n');
+              try { await askLlm(q, ctx, run, {cfg, emit}); }
+              catch (e) { emit({type: 'RUN_ERROR', error: String(e?.message ?? e)}); }
+              return res.end();
+            }
+            try { send(res, 200, {ok: true, ...(await askLlm(q, ctx, run, {cfg}))}); }
+            catch (e) { send(res, 200, {ok: false, error: String(e?.message ?? e)}); }
+          });
+          return;
+        }
+        if (req.url === '/review' || req.url?.startsWith('/review?')) {
+          // W4: the only write path. Ask (/tool) stays read-only; dpr_review is reachable only from here.
+          let body = '';
+          req.on('data', c => { body += c; if (body.length > 65536) req.destroy(); });
+          req.on('end', async () => {
+            const [code, out] = await handleReview(req.method, req.url, body, reviewerName(), (n, a) => runTool(cwd, n, a));
+            send(res, code, out);
+          });
+          return;
+        }
+        if (req.method !== 'POST' || req.url !== '/tool') return send(res, 404, {ok: false, error: 'not found'});
+        let body = '';
+        req.on('data', c => { body += c; if (body.length > 65536) req.destroy(); });
+        req.on('end', async () => {
+          let msg;
+          try { msg = JSON.parse(body); } catch { return send(res, 400, {ok: false, error: 'bad json'}); }
+          if (!ASK_TOOLS.includes(msg?.name)) return send(res, 400, {ok: false, error: 'tool not allowed from Ask (read-only tools only)'});
+          send(res, 200, await runTool(cwd, msg.name, msg.args && typeof msg.args === 'object' ? msg.args : {}));
+        });
+      });
+    },
+  };
+}

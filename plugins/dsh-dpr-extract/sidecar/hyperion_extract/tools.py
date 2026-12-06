@@ -1,0 +1,269 @@
+"""A8: the dpr_* tool layer (ARCHITECTURE rev 5 §9.4). One JSON object in, one JSON object out.
+
+The DSH TypeScript plugin (``plugins/dsh-dpr-extract/plugin``) and the workbench export call these
+through ``python -m hyperion_extract.cli tool <name> '<json>'``. Everything runs locally:
+``ensure_local_dsn`` refuses a non-local Postgres unless HYPERION_ALLOW_REMOTE_DB=1 is set on
+purpose, and no tool calls a remote API.
+
+Deterministic Python stays authoritative: tools report rule outcomes, they never approve a rule.
+"""
+from __future__ import annotations
+
+import os
+import re
+from pathlib import Path
+from urllib.parse import urlparse
+
+from psycopg.conninfo import conninfo_to_dict
+
+from . import applicability, facts, findings, rag, registry, standards, t2p, tcs
+from .embed import get_embedder
+
+LOCAL_HOSTS = {"", "localhost", "127.0.0.1", "::1"}
+REVIEW_ACTIONS = {"accept": "accepted", "modify": "modified", "reject": "rejected"}
+
+
+class ToolError(ValueError):
+    """Bad tool input; the message is safe to show to the model and the officer."""
+
+
+def ensure_local_dsn(dsn: str | None = None) -> None:
+    dsn = dsn or os.environ.get("HYPERION_DSN", "")
+    if os.environ.get("HYPERION_ALLOW_REMOTE_DB") == "1":
+        return
+    host = urlparse(dsn).hostname if "://" in dsn else conninfo_to_dict(dsn).get("host")
+    hosts = {h.strip() for h in (host or "").split(",")}
+    if not all(h in LOCAL_HOSTS or h.startswith("/") for h in hosts):
+        raise ToolError(f"refusing non-local database host {host!r}: Saarthi is local only (set HYPERION_ALLOW_REMOTE_DB=1 to override)")
+
+
+def _req(args: dict, *keys: str) -> list:
+    missing = [k for k in keys if args.get(k) in (None, "")]
+    if missing:
+        raise ToolError(f"missing required argument(s): {', '.join(missing)}")
+    return [args[k] for k in keys]
+
+
+def _existing_file(p: str) -> Path:
+    path = Path(p).expanduser()
+    if not path.is_file():
+        raise ToolError(f"file not found: {p}")
+    return path
+
+
+def dpr_register(conn, args, emb):
+    project, pdf, doc_type = _req(args, "project", "pdf", "doc_type")
+    return registry.register_document(conn, project, _existing_file(pdf), doc_type, args.get("revision", "R0"))
+
+
+def dpr_ingest(conn, args, emb):
+    (rev,) = _req(args, "revision_id")
+    return registry.ingest_revision(conn, rev, embedder=emb, force=bool(args.get("force", False)))
+
+
+def std_ingest(conn, args, emb):
+    pdf, url, edition = _req(args, "pdf", "source_url", "edition")
+    return standards.ingest_standard(conn, _existing_file(pdf), url, expected={"edition": edition}, embedder=emb)
+
+
+def dpr_facts(conn, args, emb):
+    (project,) = _req(args, "project")
+    rows = facts.active_facts(conn, project, args.get("prefix"))
+    rows = [{**r, "page": r["pdf_page_index"] + 1, "cite": rag.cite(r.get("filename"), r["pdf_page_index"], r.get("printed_page_label"))} for r in rows]
+    return {"project": project, "count": len(rows), "facts": rows,
+            "note": "page = physical PDF page (1-based); printed_page_label = number printed on the page; cite = ready citation"}
+
+
+def dpr_evidence_search(conn, args, emb):
+    project, query = _req(args, "project", "query")
+    return rag.search(conn, "evidence", query, project_id=project, embedder=emb)
+
+
+def dpr_standards_search(conn, args, emb):
+    query, edition = _req(args, "query", "edition")
+    return rag.search(conn, "standards", query, edition=edition, embedder=emb)
+
+
+def dpr_applicability(conn, args, emb):
+    (project,) = _req(args, "project")
+    return applicability.resolve_irc37(conn, project)
+
+
+def dpr_validate(conn, args, emb):
+    (project,) = _req(args, "project")
+    cov = args.get("coverage")
+    if cov is not None and (not isinstance(cov, list) or len(cov) != 2):
+        raise ToolError("coverage must be [from_chainage, to_chainage]")
+    res = t2p.run(conn, project) + tcs.run(conn, project, tuple(cov) if cov else None)
+    states = [r["state"] for r in res]
+    return {"project": project, "counts": {s: states.count(s) for s in sorted(set(states))},
+            "finding_ids": [r["finding_id"] for r in res if r["finding_id"]],
+            "lineage_violations": findings.lineage_violations(conn, project)}
+
+
+def _findings(conn, project, finding_id=None):
+    sql = ("SELECT f.id, f.state, f.severity, f.message, f.review_status, v.rule_id, v.rule_version, v.computed, "
+           "ru.title, ru.module, ru.approval_status, ru.internal_consistency "
+           "FROM validation.findings f JOIN validation.validation_runs v ON v.id=f.validation_run_id "
+           "JOIN validation.rules ru ON (ru.id, ru.version)=(v.rule_id, v.rule_version) WHERE v.project_id=%s")
+    params = [project]
+    if finding_id:
+        sql += " AND f.id=%s"
+        params.append(finding_id)
+    out = []
+    # doc_id = core.document_revisions.id of the cited revision (the view carries its sha256, not its id).
+    rev_ids = {r["sha256"]: str(r["id"]) for r in conn.execute(
+        "SELECT r.id, r.sha256 FROM core.document_revisions r JOIN core.source_documents d ON d.id=r.source_document_id WHERE d.project_id=%s",
+        (project,)).fetchall()}
+    for f in conn.execute(sql + " ORDER BY ru.module, v.rule_id, f.created_at", params).fetchall():
+        lin = findings.lineage(conn, f["id"])
+        clause = next(({"standard": l["standard_id"], "edition": l["edition"], "clause_no": l["clause_no"], "page": l["clause_page"]}
+                       for l in lin if l["clause_no"]), None)
+        out.append({**f, "clause": clause, "evidence": [
+            {"document": l["filename"], "doc_id": rev_ids.get(l["revision_sha256"]), "revision": l["revision_label"], "revision_sha256": l["revision_sha256"],
+             "pdf_page_index": l["pdf_page_index"], "printed_page": l["printed_page_label"],
+             "page": None if l["pdf_page_index"] is None else l["pdf_page_index"] + 1,
+             "cite": rag.cite(l["filename"], l["pdf_page_index"], l["printed_page_label"]), "label": l["label"],
+             "raw_value": l["raw_value"], "normalized_value": l["normalized_value"], "unit": l["unit"], "bbox": l["bbox"],
+             "fact_status": l["fact_status"], "engine": l["engine"], "extraction_mode": l["extraction_mode"],
+             "applicability": l["applicability"]} for l in lin],
+            "lineage_problem": conn.execute("SELECT validation.check_finding_lineage(%s) p", (f["id"],)).fetchone()["p"]})
+    return out
+
+
+def dpr_findings(conn, args, emb):
+    (project,) = _req(args, "project")
+    rows = _findings(conn, project, args.get("finding_id"))
+    return {"project": project, "count": len(rows), "findings": rows}
+
+
+def dpr_review(conn, args, emb):
+    finding_id, action, reviewer = _req(args, "finding_id", "action", "reviewer")
+    if action not in REVIEW_ACTIONS and action != "comment":
+        raise ToolError("action must be accept, modify, reject or comment")
+    if action in ("modify", "reject") and not args.get("reason"):
+        raise ToolError(f"{action} needs a reason")
+    prev = conn.execute("SELECT state, message, review_status FROM validation.findings WHERE id=%s", (finding_id,)).fetchone()
+    if prev is None:
+        raise ToolError(f"unknown finding {finding_id}")
+    from psycopg.types.json import Json
+    row = conn.execute(
+        "INSERT INTO validation.review_decisions (target_type, target_id, action, previous_value, corrected_value, reviewer, reason) "
+        "VALUES ('finding',%s,%s,%s,%s,%s,%s) RETURNING id",
+        (str(finding_id), action, Json(dict(prev)), Json(args.get("corrected")) if args.get("corrected") is not None else None,
+         reviewer, args.get("reason"))).fetchone()
+    if action in REVIEW_ACTIONS:
+        conn.execute("UPDATE validation.findings SET review_status=%s WHERE id=%s", (REVIEW_ACTIONS[action], finding_id))
+    return {"decision_id": row["id"], "finding_id": finding_id, "review_status": REVIEW_ACTIONS.get(action, prev["review_status"])}
+
+
+def dpr_review_history(conn, args, emb):
+    """Read-only: the append-only officer decision log (validation.review_decisions) for one finding or a whole
+    project, oldest first. The workbench W4 audit trail reads this; decisions are written only by dpr_review."""
+    finding_id, project = args.get("finding_id"), args.get("project")
+    if not finding_id and not project:
+        raise ToolError("finding_id or project is required")
+    sql = ("SELECT d.id, d.target_id AS finding_id, d.action, d.corrected_value, d.reviewer, d.reason, d.created_at "
+           "FROM validation.review_decisions d WHERE d.target_type='finding'")
+    params = []
+    if finding_id:
+        sql += " AND d.target_id=%s"
+        params.append(str(finding_id))
+    if project:
+        sql += (" AND d.target_id IN (SELECT f.id::text FROM validation.findings f "
+                "JOIN validation.validation_runs v ON v.id=f.validation_run_id WHERE v.project_id=%s)")
+        params.append(project)
+    rows = conn.execute(sql + " ORDER BY d.created_at, d.id", params).fetchall()
+    return {"count": len(rows), "decisions": [dict(r) for r in rows]}
+
+
+def dpr_extract_status(conn, args, emb):
+    (project,) = _req(args, "project")
+    rows = conn.execute(
+        "SELECT er.engine, er.mode, er.vram_check, er.status, count(*) n FROM core.extraction_runs er "
+        "JOIN core.document_revisions dr ON dr.id=er.revision_id JOIN core.source_documents sd ON sd.id=dr.source_document_id "
+        "WHERE sd.project_id=%s GROUP BY 1,2,3,4 ORDER BY 1,2", (project,)).fetchall()
+    return {"project": project, "runs": rows, "live_runs": sum(r["n"] for r in rows if r["mode"] == "live"),
+            "note": "mock/replay runs make no hardware claim"}
+
+
+def dpr_catalog(conn, args, emb):
+    """Read-only catalogue for the workbench (Knowledge Base, Documents, Engine screens): what the engine actually
+    holds. Standards with clause/chunk counts, rules with approval status and last result, registered documents
+    with revision, pages and fact counts, extraction runs, embedding models. Nothing here is invented or cached."""
+    (project,) = _req(args, "project")
+    standards = conn.execute(
+        "SELECT d.standard_id, d.title, d.issuer, e.edition, e.status, e.page_count, e.revision_sha256, "
+        "(SELECT count(*) FROM standards.clauses c WHERE c.edition_id=e.id) clauses, "
+        "(SELECT count(*) FROM standards.chunks k WHERE k.edition_id=e.id AND k.is_active) chunks, "
+        "(SELECT count(*) FROM standards.clauses c WHERE c.edition_id=e.id AND c.verification_status<>'unverified') clauses_verified, "
+        "(SELECT count(DISTINCT r.id) FROM validation.rules r WHERE r.edition=e.edition) rules "
+        "FROM standards.editions e JOIN standards.documents d ON d.id=e.document_id ORDER BY d.standard_id, e.edition").fetchall()
+    rules = conn.execute(
+        "SELECT r.id, r.version, r.module, r.title, r.approval_status, r.internal_consistency, r.standard_id, r.edition, "
+        "c.clause_no, (SELECT vr.result_state FROM validation.validation_runs vr WHERE vr.rule_id=r.id AND vr.rule_version=r.version "
+        "AND vr.project_id=%s ORDER BY vr.started_at DESC LIMIT 1) last_state, "
+        "(SELECT count(*) FROM validation.validation_runs vr WHERE vr.rule_id=r.id AND vr.rule_version=r.version AND vr.project_id=%s) runs "
+        "FROM validation.rules r LEFT JOIN standards.clauses c ON c.id=r.clause_id ORDER BY r.module, r.id, r.version",
+        (project, project)).fetchall()
+    documents = conn.execute(
+        "SELECT dr.id, sd.filename, sd.doc_type, dr.revision_label, dr.sha256, dr.bytes, dr.page_count, dr.processing_status, "
+        "dr.registered_at, "
+        "(SELECT count(*) FROM core.page_classifications pc WHERE pc.revision_id=dr.id) pages_classified, "
+        "(SELECT count(*) FROM core.page_classifications pc WHERE pc.revision_id=dr.id AND pc.text_layer_usable) pages_text, "
+        "(SELECT count(*) FROM core.engineering_facts f WHERE f.revision_id=dr.id AND f.is_active) facts, "
+        "(SELECT count(*) FROM core.evidence_chunks ch WHERE ch.revision_id=dr.id AND ch.is_active) chunks "
+        "FROM core.document_revisions dr JOIN core.source_documents sd ON sd.id=dr.source_document_id "
+        "WHERE sd.project_id=%s AND dr.superseded_by IS NULL ORDER BY sd.doc_type, sd.filename", (project,)).fetchall()
+    models = conn.execute("SELECT id, name, revision, dims, is_mock FROM core.embedding_models ORDER BY created_at").fetchall()
+    for d in documents:
+        d["registered_at"] = d["registered_at"].isoformat() if d.get("registered_at") else None
+        d["id"] = str(d["id"])
+    return {"project": project, "standards": standards, "rules": rules, "documents": documents,
+            "extraction": dpr_extract_status(conn, {"project": project}, None), "embedding_models": models}
+
+
+TOOLS = {f.__name__: f for f in (dpr_register, dpr_ingest, std_ingest, dpr_facts, dpr_evidence_search, dpr_standards_search,
+                                 dpr_applicability, dpr_validate, dpr_findings, dpr_review, dpr_review_history,
+                                 dpr_extract_status, dpr_catalog)}
+WRITES = {"dpr_register", "dpr_ingest", "std_ingest", "dpr_applicability", "dpr_validate", "dpr_review",
+          "dpr_evidence_search", "dpr_standards_search"}  # searches log a retrieval_run row
+
+
+def run_tool(conn, name: str, args: dict, embedder=None) -> dict:
+    if name not in TOOLS:
+        raise ToolError(f"unknown tool {name!r}; known: {', '.join(sorted(TOOLS))}")
+    if not isinstance(args, dict):
+        raise ToolError("tool arguments must be a JSON object")
+    try:
+        needs = name in ("dpr_ingest", "std_ingest", "dpr_evidence_search", "dpr_standards_search")
+        out = TOOLS[name](conn, args, embedder or (get_embedder() if needs else None))
+        conn.commit() if name in WRITES else conn.rollback()
+        return out
+    except Exception:
+        conn.rollback()
+        raise
+
+
+_UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+
+
+def document_path(conn, doc_id: str) -> str:
+    """Local path of a registered revision (doc_id = core.document_revisions.id). Only registered paths are
+    returned, never one built from the caller's input, so there is no path traversal; ToolError if unknown/missing."""
+    if not isinstance(doc_id, str) or not _UUID.match(doc_id):
+        raise ToolError("unknown document")
+    row = conn.execute("SELECT storage_uri FROM core.document_revisions WHERE id=%s", (doc_id,)).fetchone()
+    if row is None or not row["storage_uri"] or not os.path.isfile(row["storage_uri"]):
+        raise ToolError("unknown document")
+    return row["storage_uri"]
+
+
+def export_workbench(conn, project: str) -> dict:
+    """Snapshot for the workbench (read-only). Contains project data: write it outside git."""
+    fs = _findings(conn, project)
+    states = [f["state"] for f in fs]
+    return {"schema": "hyperion.workbench.v1", "project": project, "sample": False,
+            "summary": {"findings": len(fs), "by_state": {s: states.count(s) for s in sorted(set(states))},
+                        "lineage_violations": sum(1 for f in fs if f["lineage_problem"])},
+            "extraction": dpr_extract_status(conn, {"project": project}, None), "findings": fs}

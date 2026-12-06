@@ -1,0 +1,13 @@
+{
+  "id": "T2P-01",
+  "version": "1",
+  "module": "T2P",
+  "title": "VDF per vehicle class: Traffic report vs Pavement report",
+  "code_ref": "t2p.vdf_consistency",
+  "internal_consistency": true,
+  "inputs": [
+    "traffic.vdf.*",
+    "pavement.vdf.*"
+  ],
+  "method": "compare exact (normalised)"
+}

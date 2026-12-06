@@ -1,0 +1,14 @@
+{
+  "id": "T2P-06",
+  "version": "1",
+  "module": "T2P",
+  "title": "Cumulative MSA = running sum of yearly MSA",
+  "code_ref": "t2p.cumulative",
+  "internal_consistency": true,
+  "inputs": [
+    "traffic.msa.year.*",
+    "traffic.msa.cum.*"
+  ],
+  "method": "arithmetic",
+  "tolerance_abs": 0.01
+}

@@ -1,0 +1,173 @@
+/**
+ * W4 Finding and officer decision: pure model (Node-testable, no React).
+ * Decisions are written to the sidecar's append-only review log (validation.review_decisions via dpr_review)
+ * through the dev bridge (server/review.mjs). Nothing here touches localStorage: when the sidecar is not
+ * reachable the screen says "Not saved: sidecar offline" instead of keeping a private copy.
+ */
+import type {EvidenceSource} from '../evidence/source.ts';
+import {toSource, type SnapshotEvidence, type SnapshotFinding} from '../data/lineage.ts';
+import {readable} from '../corridor/brief.ts';
+
+export type DecisionId = 'accept_observation' | 'not_applicable' | 'disagree' | 'needs_site_verification';
+export type LogDecision = DecisionId | 'unlock';
+
+export const DECISION_OPTIONS: {id: DecisionId; label: string; noteRequired: boolean; hint: string}[] = [
+  {id: 'accept_observation', label: 'Accept as observation', noteRequired: false, hint: 'Locks the item. The wording below goes into the letter.'},
+  {id: 'not_applicable', label: 'Not applicable', noteRequired: true, hint: 'Note required: why the check does not apply here.'},
+  {id: 'disagree', label: 'Disagree', noteRequired: true, hint: 'Note required: why the result is wrong.'},
+  {id: 'needs_site_verification', label: 'Needs site verification', noteRequired: false, hint: 'Keeps the item open until it is checked on site.'},
+];
+
+export const decisionLabel = (d: LogDecision | null | undefined): string =>
+  d === 'unlock' ? 'Unlocked' : (DECISION_OPTIONS.find(o => o.id === d)?.label ?? 'No decision');
+
+export const needsNote = (d: LogDecision): boolean => d === 'unlock' || !!DECISION_OPTIONS.find(o => o.id === d)?.noteRequired;
+
+/** Client-side check mirroring the bridge's (server/review.mjs); returns an error message or null. */
+export function validateDecision(d: LogDecision, note: string): string | null {
+  if (needsNote(d) && !note.trim()) return d === 'unlock' ? 'Say why you are unlocking this item.' : `A note is required for "${decisionLabel(d)}".`;
+  return null;
+}
+
+/** One row of validation.review_decisions as dpr_review_history returns it. */
+export type LogEntry = {
+  id: string;
+  finding_id: string;
+  action: 'accept' | 'modify' | 'reject' | 'comment';
+  corrected_value: {decision?: LogDecision; observation?: string | null; rule_version?: string; revision_sha256?: string[]} | null;
+  reviewer: string;
+  reason: string | null;
+  created_at: string;
+};
+
+/** Body for POST /api/dpr/review. The reviewer is added by the bridge, never by the page. */
+export function reviewRequest(f: SnapshotFinding, decision: LogDecision, note: string, observation: string) {
+  return {
+    finding_id: f.id,
+    decision,
+    note: note.trim(),
+    observation: observation.trim(),
+    rule_version: f.rule_version,
+    revision_sha256: [...new Set(f.evidence.map(e => e.revision_sha256))],
+  };
+}
+
+export function byFinding(entries: LogEntry[]): Map<string, LogEntry[]> {
+  const m = new Map<string, LogEntry[]>();
+  for (const e of entries) {
+    const list = m.get(e.finding_id) ?? [];
+    list.push(e);
+    m.set(e.finding_id, list);
+  }
+  for (const list of m.values()) list.sort((a, b) => a.created_at.localeCompare(b.created_at));
+  return m;
+}
+
+const decisionOf = (e: LogEntry): LogDecision | null => {
+  const d = e.corrected_value?.decision;
+  if (d) return d;
+  // Rows written outside the workbench (CLI/tests) carry only the dpr_review action.
+  return e.action === 'accept' ? 'accept_observation' : null;
+};
+
+export type DecisionState = {decision: DecisionId | null; locked: boolean; observation: string | null; last: LogEntry | null};
+
+/** Current state from the log (oldest first): last decision wins; Accept locks; an explicit unlock opens it again. */
+export function currentState(entries: LogEntry[] | undefined): DecisionState {
+  const s: DecisionState = {decision: null, locked: false, observation: null, last: null};
+  for (const e of entries ?? []) {
+    const d = decisionOf(e);
+    s.last = e;
+    if (e.corrected_value?.observation) s.observation = e.corrected_value.observation;
+    if (d === 'unlock') { s.locked = false; continue; }
+    if (d) { s.decision = d; s.locked = d === 'accept_observation'; }
+  }
+  return s;
+}
+
+/** Up to two side-by-side source panes: the first cited page of each distinct document. */
+export function paneSources(f: SnapshotFinding): EvidenceSource[] {
+  const seen = new Set<string>();
+  const out: EvidenceSource[] = [];
+  for (const e of f.evidence) {
+    if (seen.has(e.document)) continue;
+    seen.add(e.document);
+    out.push({...toSource(e), cell: readable(e)});
+    if (out.length === 2) break;
+  }
+  return out;
+}
+
+export type ValueTable = {columns: {doc: string; page: number; printed: string | null}[]; rows: {label: string; cells: (string | null)[]; current: boolean; state: string; findingId: string}[]};
+
+const cite = (e: SnapshotEvidence) => `${e.document}#${e.pdf_page_index}`;
+/** A cell value in words: structured (JSON) evidence reads like "TCS row 6: 120+200 to 120+620, TCS-11B", never raw JSON. */
+const val = (e: SnapshotEvidence) => (/^\s*[{[]/.test(e.raw_value ?? '') ? readable(e) : [e.raw_value, e.unit].filter(Boolean).join(' ') || null);
+
+/**
+ * Value table for the finding. When the finding compares one value per document (T2P), sibling findings of the
+ * same rule on the same pages join as rows, so VDF shows LCV, Bus, 2-axle... together. Otherwise each cited
+ * value is one row under its document's column.
+ */
+export function valueTable(all: SnapshotFinding[], f: SnapshotFinding): ValueTable {
+  const cols: SnapshotEvidence[] = [];
+  for (const e of f.evidence) if (!cols.some(c => cite(c) === cite(e))) cols.push(e);
+  const columns = cols.map(e => ({doc: e.document, page: e.pdf_page_index + 1, printed: e.printed_page}));
+  const key = (x: SnapshotFinding) => `${x.rule_id}|${x.evidence.map(cite).join('|')}`;
+  const paired = f.evidence.length === cols.length && cols.length >= 2;
+  if (paired) {
+    const sibs = all.filter(x => x.evidence.length === cols.length && key(x) === key(f));
+    return {columns, rows: sibs.map(x => ({label: x.evidence[0]?.label ?? x.rule_id, cells: x.evidence.map(val), current: x.id === f.id, state: x.state, findingId: x.id}))};
+  }
+  return {columns, rows: f.evidence.map(e => ({label: e.label, cells: cols.map(c => (cite(c) === cite(e) ? val(e) : null)), current: true, state: f.state, findingId: f.id}))};
+}
+
+const shortDoc = (d: string) => d.replace(/\.pdf$/i, '').replace(/^NH\s*\d+[A-Z]?\s*-?\s*/i, '').trim() || d;
+
+/** Plain-words title: for a two-document comparison, what differs and where; otherwise the rule title. */
+export function plainTitle(f: SnapshotFinding): string {
+  const docs = [...new Set(f.evidence.map(e => e.document))];
+  if (f.evidence.length === 2 && docs.length === 2) {
+    const [a, b] = f.evidence;
+    const where = `${shortDoc(a.document)} p. ${a.pdf_page_index + 1}: ${val(a) ?? '—'}; ${shortDoc(b.document)} p. ${b.pdf_page_index + 1}: ${val(b) ?? '—'}`;
+    const s = f.state.toUpperCase();
+    if (s.startsWith('FAIL')) return `${a.label} does not match between reports (${where})`;
+    if (s.startsWith('PASS')) return `${a.label} matches between reports (${where})`;
+    return `${a.label} could not be confirmed between reports (${where})`;
+  }
+  return `${f.title}: ${f.state.toLowerCase()}`;
+}
+
+/** IST wall-clock for an ISO timestamp, e.g. "06 Dec 2026, 01:00 IST". */
+export function fmtIST(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  const p = new Intl.DateTimeFormat('en-GB', {timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'}).formatToParts(d);
+  const g = (t: string) => p.find(x => x.type === t)?.value ?? '';
+  return `${g('day')} ${g('month')} ${g('year')}, ${g('hour')}:${g('minute')} IST`;
+}
+
+export type AuditStep = {kind: 'Extracted' | 'Rule' | 'Result' | 'Officer'; what: string; who: string; when: string; ruleVersion: string; revision: string};
+
+const NOT_IN_SNAPSHOT = 'time not in snapshot';
+
+/** Audit trail: extracted -> rule -> result -> officer. Every step names time, user, rule version and revision. */
+export function auditTrail(f: SnapshotFinding, entries: LogEntry[] | undefined): AuditStep[] {
+  const revs = [...new Set(f.evidence.map(e => e.revision_sha256.slice(0, 12)))].join(', ');
+  const steps: AuditStep[] = f.evidence.map(e => ({
+    kind: 'Extracted' as const,
+    what: `${e.label} = ${val(e) ?? '—'} · ${e.document} p. ${e.pdf_page_index + 1} · fact ${e.fact_status}`,
+    who: `${e.engine ?? 'manual'}${e.extraction_mode ? ` (${e.extraction_mode})` : ''}`,
+    when: NOT_IN_SNAPSHOT,
+    ruleVersion: '—',
+    revision: `${e.revision} ${e.revision_sha256.slice(0, 12)}`,
+  }));
+  steps.push({kind: 'Rule', what: `${f.rule_id} ${f.title} · rule ${f.approval_status}`, who: 'rule engine', when: NOT_IN_SNAPSHOT, ruleVersion: f.rule_version, revision: revs});
+  steps.push({kind: 'Result', what: `${f.state}: ${f.message}`, who: 'rule engine', when: NOT_IN_SNAPSHOT, ruleVersion: f.rule_version, revision: revs});
+  for (const e of entries ?? []) {
+    const d = decisionOf(e);
+    steps.push({kind: 'Officer', what: `${d ? decisionLabel(d) : e.action}${e.reason ? ` · "${e.reason}"` : ''}`, who: e.reviewer, when: fmtIST(e.created_at),
+      ruleVersion: e.corrected_value?.rule_version ?? '—', revision: (e.corrected_value?.revision_sha256 ?? []).map(r => r.slice(0, 12)).join(', ') || '—'});
+  }
+  return steps;
+}

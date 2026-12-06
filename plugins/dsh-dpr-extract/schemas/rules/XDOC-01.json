@@ -1,0 +1,14 @@
+{
+  "id": "XDOC-01",
+  "version": "1",
+  "module": "XDOC",
+  "title": "Structure totals agree across documents",
+  "code_ref": "xdoc.structure_totals",
+  "internal_consistency": true,
+  "inputs": [
+    "xdoc.structure_total"
+  ],
+  "method": "per structure type, every stated count equals the reference document's count (Schedule B, the contract document); without a reference, any disagreement is reported without picking a value",
+  "severity_on_fail": "Major if the reference differs from another document; Minor if only non-reference documents disagree",
+  "approved_by_owner": "2026-12-05 23:31 IST"
+}

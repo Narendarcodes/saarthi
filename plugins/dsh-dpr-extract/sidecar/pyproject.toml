@@ -1,0 +1,23 @@
+[project]
+name = "hyperion-extract"
+version = "0.1.0"
+description = "Saarthi DPR sidecar: ingestion, extraction adapters (mock/replay; live = hardware task), facts, lineage, T2P/TCS, two-corpus RAG. Local only."
+requires-python = ">=3.10"
+dependencies = ["pymupdf>=1.24,<2", "numpy>=1.26", "pillow>=10", "psycopg[binary]>=3.2"]
+# PyMuPDF: AGPL-3.0 (O1). Pinned below 2.x until Phase A is re-tested on 2.x.
+
+[project.optional-dependencies]
+test = ["pytest>=8"]
+tables = ["pdfplumber==0.11.11"]  # table-geometry verification only (ARCHITECTURE §4.1a); not wired yet
+gpu = ["pynvml"]                  # VRAM release check; live inference is a hardware acceptance task
+embed = ["sentence-transformers>=5", "torch", "torchvision"]  # real EmbeddingGemma 2 on CPU (HYPERION_EMBED_MODEL); CI stays on the mock
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["hyperion_extract*"]

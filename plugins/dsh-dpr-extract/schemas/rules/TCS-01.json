@@ -1,0 +1,11 @@
+{
+  "id": "TCS-01",
+  "version": "1",
+  "module": "TCS",
+  "title": "From/To parse and From < To",
+  "code_ref": "tcs.parse_order",
+  "internal_consistency": true,
+  "inputs": [
+    "tcs.row"
+  ]
+}

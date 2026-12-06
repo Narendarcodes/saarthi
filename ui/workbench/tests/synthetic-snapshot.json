@@ -1,0 +1,127 @@
+{
+ "schema": "hyperion.workbench.v1",
+ "project": "TEST-PRJ",
+ "sample": false,
+ "summary": {
+  "findings": 2,
+  "by_state": {},
+  "lineage_violations": 0
+ },
+ "findings": [
+  {
+   "id": "f54b4185-f25a-465f-acc5-8fc20f32c2ea",
+   "state": "Failed",
+   "severity": "error",
+   "message": "VDF.MCV: traffic.pdf p1 = 5.11 vs pavement.pdf p1 = 1.20",
+   "review_status": "open",
+   "rule_id": "T2P-01",
+   "rule_version": "1",
+   "computed": {
+    "a": "5.11",
+    "b": "1.20"
+   },
+   "title": "VDF per vehicle class: Traffic report vs Pavement report",
+   "module": "T2P",
+   "approval_status": "pending_expert_verification",
+   "internal_consistency": true,
+   "clause": null,
+   "evidence": [
+    {
+     "document": "traffic.pdf",
+     "revision": "R0",
+     "revision_sha256": "c2384199cc16ecce60778d5173e549073bf6a815fb2e9d474072c1b7e0deefb0",
+     "pdf_page_index": 0,
+     "printed_page": null,
+     "label": "t.vdf.mcv",
+     "raw_value": "5.11",
+     "normalized_value": "5.11",
+     "unit": null,
+     "bbox": null,
+     "fact_status": "verified",
+     "engine": "xiaomi-region",
+     "extraction_mode": "mock",
+     "applicability": null
+    },
+    {
+     "document": "pavement.pdf",
+     "revision": "R0",
+     "revision_sha256": "3e9d8e3c299bc0dba2493f894cf73a780f76910867412518ae957b12d123b08d",
+     "pdf_page_index": 0,
+     "printed_page": null,
+     "label": "p.vdf.mcv",
+     "raw_value": "1.20",
+     "normalized_value": "1.2",
+     "unit": null,
+     "bbox": null,
+     "fact_status": "verified",
+     "engine": "xiaomi-region",
+     "extraction_mode": "mock",
+     "applicability": null
+    }
+   ],
+   "lineage_problem": null
+  },
+  {
+   "id": "62941d2d-0c3c-4808-918c-468e3044d2f0",
+   "state": "Review required",
+   "severity": "warning",
+   "message": "LDF 0.40 vs IRC:37-2018 cl. 4.5.1.3 value 0.5 for two lane two way [rule pending expert verification]",
+   "review_status": "open",
+   "rule_id": "T2P-09",
+   "rule_version": "1",
+   "computed": {
+    "expected": {
+     "ldf": 0.5,
+     "subclause": "4.5.1.3"
+    },
+    "deterministic_outcome": "Failed"
+   },
+   "title": "Adopted LDF matches IRC:37-2018 cl. 4.5.1 for the carriageway type",
+   "module": "T2P",
+   "approval_status": "pending_expert_verification",
+   "internal_consistency": false,
+   "clause": {
+    "standard": "IRC:37",
+    "edition": "IRC:37-2018",
+    "clause_no": "4.5.1",
+    "page": 2
+   },
+   "evidence": [
+    {
+     "document": "pavement.pdf",
+     "revision": "R0",
+     "revision_sha256": "3e9d8e3c299bc0dba2493f894cf73a780f76910867412518ae957b12d123b08d",
+     "pdf_page_index": 0,
+     "printed_page": null,
+     "label": "p.ldf",
+     "raw_value": "0.40",
+     "normalized_value": "0.4",
+     "unit": null,
+     "bbox": null,
+     "fact_status": "verified",
+     "engine": "xiaomi-region",
+     "extraction_mode": "mock",
+     "applicability": "NEEDS_REVIEW"
+    },
+    {
+     "document": "pavement.pdf",
+     "revision": "R0",
+     "revision_sha256": "3e9d8e3c299bc0dba2493f894cf73a780f76910867412518ae957b12d123b08d",
+     "pdf_page_index": 0,
+     "printed_page": null,
+     "label": "prj.ct",
+     "raw_value": "two lane two way",
+     "normalized_value": null,
+     "unit": null,
+     "bbox": null,
+     "fact_status": "human_corrected",
+     "engine": "human",
+     "extraction_mode": null,
+     "applicability": "NEEDS_REVIEW"
+    }
+   ],
+   "lineage_problem": null
+  }
+ ],
+ "_note": "SYNTHETIC test data from sidecar tests/dbfixtures.py (mock extraction). Not NHAI data."
+}

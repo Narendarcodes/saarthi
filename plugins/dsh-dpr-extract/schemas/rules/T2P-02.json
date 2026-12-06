@@ -1,0 +1,13 @@
+{
+  "id": "T2P-02",
+  "version": "1",
+  "module": "T2P",
+  "title": "LDF consistent across reports",
+  "code_ref": "t2p.ldf_consistency",
+  "internal_consistency": true,
+  "inputs": [
+    "traffic.ldf",
+    "pavement.ldf"
+  ],
+  "method": "compare exact"
+}

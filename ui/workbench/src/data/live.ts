@@ -1,0 +1,45 @@
+/**
+ * Live engine data (owner 6 Dec 11:06 IST: everything real, nothing hard-coded).
+ * Findings come from the engine through the dev bridge (GET /api/dpr/snapshot runs export-workbench on demand).
+ * When the engine is not running, the last export written by the engine (public/data/hyperion-workbench.json)
+ * is used and the screens say so. The catalogue (standards, rules, documents, runs, models) is live only.
+ */
+import {parseSnapshot, SNAPSHOT_URL, type Snapshot} from './lineage';
+
+export type DataSource = 'live' | 'export' | 'none';
+
+const getJson = (url: string) => fetch(url, {cache: 'no-store'}).then(r => (r.ok ? r.json() : null)).catch(() => null);
+
+let snap: Promise<{snapshot: Snapshot | null; source: DataSource}> | null = null;
+export function loadSnapshot(): Promise<{snapshot: Snapshot | null; source: DataSource}> {
+  snap ??= getJson('/api/dpr/snapshot').then(async j => {
+    const live = parseSnapshot(j);
+    if (live) return {snapshot: live, source: 'live' as const};
+    const exp = parseSnapshot(await getJson(SNAPSHOT_URL));
+    return {snapshot: exp, source: exp ? ('export' as const) : ('none' as const)};
+  });
+  return snap;
+}
+
+export type CatalogStandard = {standard_id: string; title: string; issuer: string; edition: string; status: string; page_count: number;
+  revision_sha256: string; clauses: number; chunks: number; clauses_verified: number; rules: number};
+export type CatalogRule = {id: string; version: string; module: string; title: string; approval_status: string; internal_consistency: boolean;
+  standard_id: string | null; edition: string | null; clause_no: string | null; last_state: string | null; runs: number};
+export type CatalogDocument = {id: string; filename: string; doc_type: string; revision_label: string; sha256: string; bytes: number;
+  page_count: number; processing_status: string; registered_at: string | null; pages_classified: number; pages_text: number; facts: number; chunks: number};
+export type CatalogRun = {engine: string; mode: string; vram_check: string; status: string; n: number};
+export type Catalog = {project: string; standards: CatalogStandard[]; rules: CatalogRule[]; documents: CatalogDocument[];
+  extraction: {runs: CatalogRun[]; live_runs: number}; embedding_models: {id: string; name: string; revision: string; dims: number; is_mock: boolean}[]};
+export type Health = {ok: boolean; project: string | null; edition: string; llm: string | null; reviewer: string; review: boolean};
+
+let cat: Promise<Catalog | null> | null = null;
+export function loadCatalog(): Promise<Catalog | null> {
+  cat ??= getJson('/api/dpr/catalog').then(j => (j?.ok && j.result && Array.isArray(j.result.documents) ? (j.result as Catalog) : null));
+  return cat;
+}
+
+let health: Promise<Health | null> | null = null;
+export function loadHealth(): Promise<Health | null> {
+  health ??= getJson('/api/dpr/health').then(j => (j?.ok ? (j as Health) : null));
+  return health;
+}
