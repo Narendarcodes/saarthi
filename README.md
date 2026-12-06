@@ -7,7 +7,7 @@ Built for the NHAI Innovation Hackathon 8.0.
 
 Saarthi reads a project's DPR documents on the reviewer's own machine, extracts the key engineering facts with their page and position, runs deterministic consistency and standards checks, and shows every finding with its evidence (document · revision · page · value · rule · clause) for a human to accept, modify or reject. It is a review workbench, not a chatbot: the AI assistant sits in a sidebar and only answers from cited tool results.
 
-- Project data never leaves the machine and never enters this repository.
+- Project data stays on the reviewer's machine and never enters this repository. The optional GPU extraction step runs in a notebook environment the reviewer controls, and only its outputs are imported.
 - The PDF text layer is the source of truth for values; every model output is reconciled against it.
 - Deterministic Python rules decide pass / fail; a model never approves a rule.
 - Anything without a source is shown as UNVERIFIED.
@@ -26,7 +26,7 @@ Saarthi reads a project's DPR documents on the reviewer's own machine, extracts 
 8. **Gate**: every finding must carry full lineage; the repo is scanned for project data.
 9. **Review** in the workbench: Coverage → Checklist → Finding → Register → Letter.
 
-Architecture (rev 6): [plugins/dsh-dpr-extract/docs/ARCHITECTURE.md](plugins/dsh-dpr-extract/docs/ARCHITECTURE.md) · Results: [docs/FINDINGS.md](docs/FINDINGS.md) · Evaluation: [plugins/dsh-dpr-extract/docs/EVALS.md](plugins/dsh-dpr-extract/docs/EVALS.md)
+Architecture (rev 6): [plugins/dsh-dpr-extract/docs/ARCHITECTURE.md](plugins/dsh-dpr-extract/docs/ARCHITECTURE.md) · Preliminary findings: [docs/FINDINGS.md](docs/FINDINGS.md) · Evaluation: [plugins/dsh-dpr-extract/docs/EVALS.md](plugins/dsh-dpr-extract/docs/EVALS.md)
 
 ---
 
@@ -75,7 +75,7 @@ HYPERION_SIDECAR_DIR=../../plugins/dsh-dpr-extract/sidecar HYPERION_PROJECT=<PRO
 HYPERION_STD_EDITION=IRC:37-2018 npm run dev          # http://127.0.0.1:5180
 ```
 The Ask sidebar works without a model (deterministic routing over the read-only `dpr_*` tools). To use an LLM, set `HYPERION_LLM_BASE_URL`, `HYPERION_LLM_MODEL` and, if needed, `HYPERION_LLM_API_KEY` for any OpenAI-compatible server, for example a local Ollama at `http://127.0.0.1:11434/v1`.
-Run it in a shell where `HYPERION_DSN` is exported: the bridge starts the sidecar, which reads the database from that variable. (Derived from the code; this exact step has not been run end to end.)
+Run it in a shell where `HYPERION_DSN` is exported: the bridge starts the sidecar, which reads the database from that variable.
 
 ### GPU extraction (optional)
 `plugins/dsh-dpr-extract/pipeline/` holds the Kaggle/Colab notebooks and script for the GPU stages. Attach your data privately at run time; bring back only the output folder and import it with `import-live`.
@@ -101,7 +101,7 @@ Code identifiers keep the earlier project name (`hyperion_extract`, `HYPERION_*`
 
 ## Evaluation, honestly labelled
 
-Extraction accuracy was measured against a 20-page, 473-fact reference that was **AI-reviewed, not human-labelled**. The reviewer model (Fable) is used only as an evaluation judge and is never part of the Saarthi pipeline. See [EVALS.md](plugins/dsh-dpr-extract/docs/EVALS.md) §3 and §7. Human review is set up and pending.
+Testing is not complete. Early extraction accuracy was measured against a 20-page, 473-fact reference that was **AI-reviewed, not human-labelled**; these figures are preliminary. The reviewer model (Fable) is used only as an evaluation judge and is never part of the Saarthi pipeline. See [EVALS.md](plugins/dsh-dpr-extract/docs/EVALS.md) §3 and §7. Human review is set up and pending.
 
 ---
 

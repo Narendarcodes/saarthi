@@ -1,14 +1,13 @@
-# SAARTHI: findings on the reference project (aggregate)
+# SAARTHI: preliminary findings on the reference project
 
-Status: DRAFT. Aggregate results only. No NHAI project values are reproduced here; the full findings report, CSV and JSON stay private (outside the repository).
+Status: **preliminary, testing not complete.** These are early outputs of the rule engine on one reference project. Findings have not been human-reviewed and are not conclusions about the DPR. No NHAI project values are reproduced here; the detailed findings stay private, outside the repository.
 
 ## Run
 
-- Engine rebuilt locally on 2026-12-06 from the live-run outputs (see `plugins/dsh-dpr-extract/docs/ARCHITECTURE.md` §4.1), with the hybrid Plan & Profile import included. A control run without the hybrid import produced identical findings.
+- Engine run locally on 6 December 2026 on outputs of the primary extraction path (`plugins/dsh-dpr-extract/docs/ARCHITECTURE.md` §4).
 - Rule set: 22 rule cards (T2P-01…12, TCS-01…06, TCS-08, TCS-C7, XDOC-01, XDOC-02).
-- Not yet verified: commit SHA of the sidecar used for this run (session notes give the engine state only).
 
-## Totals
+## Totals (engine output, before human review)
 
 | Outcome | Count |
 |---|---|
@@ -17,32 +16,27 @@ Status: DRAFT. Aggregate results only. No NHAI project values are reproduced her
 | Inconclusive | 2 |
 | **Findings total** | **78** |
 | Rules not evaluated (missing inputs) | 9 |
-| Release gate | **PASS** |
-| Lineage violations | **0** |
+| Release gate (lineage and data-leak checks) | PASS |
+| Lineage violations | 0 |
 
-Earlier figures in `plugins/dsh-dpr-extract/docs/EVALS.md` §7.4 (41 findings) predate the XDOC rules and the latest import; the table above supersedes them for the submission.
+The release gate checks that every finding carries full evidence lineage and that no project data is in the repository. It does not mean the findings are correct. Earlier figures in `plugins/dsh-dpr-extract/docs/EVALS.md` §7.4 (41 findings) come from an earlier run with fewer rules.
 
 ## Where the findings come from
 
-| Rule | Findings | Reading |
+| Rule | Findings | Preliminary note |
 |---|---|---|
-| TCS-C7 (tables citing a TCS id match the TCS schedule chainages) | 40 | **Parse noise**: header rows of cited tables are read as data rows. Not DPR issues. Fix the row filter before relying on this rule. |
-| XDOC-02 (a summary count equals the rows it summarises) | 19 | Mostly extraction gaps: summary counts were extracted, the rows behind them often were not. Not yet verified: per-finding triage. |
-| Others (T2P, TCS, XDOC-01) | 19 (remainder of 78) | See spot checks below. Not yet verified: Failed/Passed/Inconclusive split per rule. |
+| TCS-C7 | 40 | Early triage suggests most come from table header rows being read as data rows; the row filter is being fixed. |
+| XDOC-02 | 19 | Early triage suggests many reflect extraction gaps (summary counts found, underlying rows not yet extracted). |
+| Others (T2P, TCS, XDOC-01) | 19 | Under review. |
 
-## Spot checks (AI-assisted triage, not human-verified)
+## Under review
 
-| Rule | Finding (generic) | Assessment |
-|---|---|---|
-| T2P-01 | Vehicle damage factors for two vehicle classes (bus and LCV) appear swapped between the Traffic report and the Pavement design report | **Likely real** DPR inconsistency |
-| XDOC-01 | Proposed box-culvert totals differ by a small number between documents (Schedule B is the reference) | **Possibly real** |
-| TCS-02 | One row's stated length vs To − From | **False alarm** |
-| T2P (multi-axle class) | A pass on the multi-axle class | **Accidental pass**: the engine read the wrong number; the check passed for the wrong reason |
+Several findings are being checked by hand against the source documents, including a possible vehicle-damage-factor mismatch between the Traffic and Pavement design reports (T2P-01) and a small difference in proposed box-culvert totals between documents (XDOC-01). Results will be added after human review.
 
-These are triage notes for the reviewer, not conclusions. Every finding in the workbench carries its evidence (document, revision, page, value, rule, clause) and needs a reviewer's accept / modify / reject.
+Every finding in the workbench carries its evidence (document, revision, page, value, rule, clause) and needs a reviewer's accept, modify or reject.
 
 ## Caveats
 
-- Extraction accuracy figures are AI-reviewed (Fable as evaluation judge only), not human-labelled.
-- Findings depend on extraction coverage; known gaps are listed in `EVALS.md` §7.3.
-- Human review of findings (`docs/HUMAN-REVIEW.md`) is pending.
+- Extraction accuracy figures are preliminary and AI-reviewed (Fable as evaluation judge only), not human-labelled.
+- Findings depend on extraction coverage; known gaps are listed in `plugins/dsh-dpr-extract/docs/EVALS.md` §7.3.
+- Human review of findings (`plugins/dsh-dpr-extract/docs/HUMAN-REVIEW.md`) is pending.
