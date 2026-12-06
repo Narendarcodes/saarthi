@@ -1,4 +1,4 @@
-"""Import a GPU pipeline run (pipeline/hyperion_gpu_pipeline.py on Kaggle or Colab) as LIVE extraction runs.
+"""Import a GPU pipeline run (pipeline/hyperion_gpu_pipeline.py) as LIVE extraction runs.
 
 The run folder (outside git) holds run_manifest.json, facts.jsonl, page_classes.jsonl, drawings.jsonl,
 vlm_calls.jsonl and embeddings.npz. Every document is matched to a registered revision by SHA-256.
@@ -7,6 +7,10 @@ from the manifest, one engine_output artifact per page (the model's raw answer i
 re-checked against the local text layer by the normal reconcile step, so a model value that is not
 printed on the page is stored as a conflict, never as verified. Page classifications and drawing
 understanding are stored as artifacts. Chunk embeddings are matched to local chunks by text SHA-256.
+
+Model names come only from what the run itself wrote (run_manifest.json "models", or a record's own
+"model" field). Nothing here names a model: a stage whose model the run did not record is stored as
+NOT_RECORDED (VLM facts and drawings), or not stored at all (layout engine, embeddings), never guessed.
 """
 from __future__ import annotations
 
@@ -21,7 +25,28 @@ from .reconcile import reconcile_fact
 from .replay import row_bbox
 from .textlayer import load_pdf_page
 
-EMBED_MODEL_ID = "google/embeddinggemma-300m@kaggle-transformers-1"
+NOT_RECORDED = "not recorded"
+
+
+def recorded(v) -> str | None:
+    """A model field exactly as the run wrote it, or None when the run left it out or empty."""
+    s = str(v).strip() if v is not None else ""
+    return s or None
+
+
+def embedding_model(man: dict, vec_dims: int | None = None) -> dict | None:
+    """The embedding model the run recorded, as a core.embedding_models row, or None if it recorded none.
+
+    The pipeline writes ids like "<repo id> (weights from <local dir>)"; the local dir is dropped so the
+    row names the model, not the machine it ran on. dims come from the manifest, else from the vectors."""
+    e = ((man.get("models") or {}).get("embeddings")) or {}
+    raw = recorded(e.get("id"))
+    if raw is None:
+        return None
+    name = raw.split(" (weights from ", 1)[0].strip() or raw
+    rev = recorded(e.get("revision"))
+    return {"id": f"{name}@{rev}" if rev else name, "name": name, "revision": rev or NOT_RECORDED,
+            "dims": int(e.get("dims") or vec_dims or 0), "prompts": e.get("prompts") or {}}
 
 
 def _jsonl(p: Path) -> list[dict]:
@@ -41,7 +66,7 @@ def _artifact(conn, run_id, rev_id, kind, page_index, payload):
         (run_id, rev_id, kind, json.dumps({"page": page_index}), f"p{page_index}", json.dumps(payload, default=str), ps)).fetchone()["id"]
 
 
-def import_run(conn, project_id: str, run_dir: str | Path, embed_model_id: str = EMBED_MODEL_ID) -> dict:
+def import_run(conn, project_id: str, run_dir: str | Path, embed_model_id: str | None = None) -> dict:
     d = Path(run_dir)
     man = json.loads((d / "run_manifest.json").read_text())
     if man.get("dry_run"):
@@ -50,8 +75,10 @@ def import_run(conn, project_id: str, run_dir: str | Path, embed_model_id: str =
     params = "live:" + hashlib.sha256(json.dumps(man, sort_keys=True).encode()).hexdigest()[:16]
     device = ", ".join(man.get("gpu") or []) or ("cpu (%s cores)" % man.get("cpu_count") if man.get("device") == "cpu" else "unknown")
     host = man.get("host") or "remote"
-    vlm = man["models"]["vlm"]
-    lay = man["models"]["layout_ocr_tables"]
+    models = man.get("models") or {}
+    vlm, lay = models.get("vlm") or {}, models.get("layout_ocr_tables") or {}
+    vlm_id, vlm_rev = recorded(vlm.get("id")), recorded(vlm.get("revision"))
+    lay_engine = recorded(lay.get("engine"))
     out = {"runs": 0, "facts": 0, "by_status": {}, "page_classes": 0, "drawings": 0, "skipped_docs": [], "embeddings": {}}
     runs: dict[tuple, str] = {}
 
@@ -83,15 +110,16 @@ def import_run(conn, project_id: str, run_dir: str | Path, embed_model_id: str =
         rid = run_for(r["id"], "stage1", "page-classifier", man["pipeline_version"], None)
         _artifact(conn, rid, r["id"], "page_class", pc["page_index"], pc)
         out["page_classes"] += 1
-        if pc.get("docling_tables"):
-            run_for(r["id"], "stage2", "docling", lay.get("version") or "?", lay.get("docling_ibm_models"))
+        if pc.get("docling_tables") and lay_engine:
+            run_for(r["id"], "stage2", lay_engine, recorded(lay.get("version")) or NOT_RECORDED, recorded(lay.get("docling_ibm_models")))
 
     # drawing understanding (stage 3, VLM)
     for dr in drawings:
         r = revs.get(dr["source_sha256"])
         if not r:
             continue
-        rid = run_for(r["id"], "stage3", "qwen2.5-vl", vlm["id"], vlm.get("revision"))
+        model = recorded(dr.get("model")) or vlm_id or NOT_RECORDED
+        rid = run_for(r["id"], "stage3", model, model, vlm_rev)
         _artifact(conn, rid, r["id"], "drawing_understanding", dr["page_index"], dr)
         out["drawings"] += 1
 
@@ -108,8 +136,10 @@ def import_run(conn, project_id: str, run_dir: str | Path, embed_model_id: str =
         pc = conn.execute("SELECT printed_page_label FROM core.page_classifications WHERE revision_id=%s AND pdf_page_index=%s", (r["id"], pi)).fetchone()
         if pc is None:
             continue
-        rid = run_for(r["id"], "stage3", "qwen2.5-vl", vlm["id"], vlm.get("revision"))
-        art = _artifact(conn, rid, r["id"], "engine_output", pi, {"engine": "qwen2.5-vl", "mode": "live", "model": vlm["id"], "model_revision": vlm.get("revision"),
+        model = recorded(f.get("model")) or vlm_id or NOT_RECORDED
+        model_rev = recorded(f.get("model_revision")) or vlm_rev
+        rid = run_for(r["id"], "stage3", model, model, model_rev)
+        art = _artifact(conn, rid, r["id"], "engine_output", pi, {"engine": model, "mode": "live", "model": model, "model_revision": model_rev,
                                                                "device": device, "calls": raw_by_page.get((f["source_sha256"], pi), [])})
         cand = Candidate(fact_key=f["fact_key"], label=f["label"], parameter_code=f["code"], raw_value=f["raw_value"],
                          raw_unit=f.get("unit"), bbox=f.get("bbox"), extra={"stage": f.get("stage")})
@@ -122,9 +152,9 @@ def import_run(conn, project_id: str, run_dir: str | Path, embed_model_id: str =
                 cand.bbox = row_bbox(pymupdf.open(str(r["storage_uri"]))[pi], toks) or cand.bbox
         else:
             needle = f["raw_value"]
-        fr = reconcile_fact(cand.fact_key, layer, ("qwen2.5-vl", needle))
+        fr = reconcile_fact(cand.fact_key, layer, (model, needle))
         fr.value = f["raw_value"]
-        fr.engine = "qwen2.5-vl"
+        fr.engine = model
         if cand.bbox is None and fr.evidence:
             cand.bbox = fr.evidence[0]["bbox"]
         upsert_fact(conn, project_id, r["id"], pi, pc["printed_page_label"], cand, fr, art)
@@ -136,21 +166,27 @@ def import_run(conn, project_id: str, run_dir: str | Path, embed_model_id: str =
     if npz.exists():
         import numpy as np
         z = np.load(npz, allow_pickle=False)
-        e = man["models"]["embeddings"]
-        conn.execute("INSERT INTO core.embedding_models (id, name, revision, dims, prompt_template, dtype, is_mock) VALUES (%s,%s,%s,%s,%s,'float32',false) "
-                     "ON CONFLICT (id) DO NOTHING",
-                     (embed_model_id, "google/embeddinggemma-300m (sentence-transformers, text tower, fp32)", embed_model_id.split("@")[-1],
-                      int(e.get("dims", 768)), json.dumps(e.get("prompts") or {})))
-        vec = {s: v for s, v in zip(z["chunk_sha"].tolist(), z["chunk_vec"])}
-        for corpus, chunks, table in (("evidence", "core.evidence_chunks", "core.evidence_embeddings"), ("standards", "standards.chunks", "standards.embeddings")):
-            n = miss = 0
-            for row in conn.execute(f"SELECT id, text FROM {chunks} WHERE is_active").fetchall():
-                v = vec.get(hashlib.sha256(row["text"].encode()).hexdigest())
-                if v is None:
-                    miss += 1; continue
-                conn.execute(f"INSERT INTO {table} (chunk_id, model_id, embedding) VALUES (%s,%s,%s::vector) ON CONFLICT DO NOTHING",
-                             (row["id"], embed_model_id, "[" + ",".join(f"{float(x):.6f}" for x in v) + "]"))
-                n += 1
-            out["embeddings"][corpus] = {"stored": n, "missing": miss}
+        cv = z["chunk_vec"]
+        em = embedding_model(man, int(cv.shape[1]) if cv.ndim == 2 and cv.shape[0] else None)
+        if embed_model_id:  # explicit caller override; still never a built-in name
+            em = {**(em or {"name": embed_model_id, "revision": NOT_RECORDED, "dims": int(cv.shape[1]) if cv.ndim == 2 else 0, "prompts": {}}),
+                  "id": embed_model_id}
+        if em is None:
+            out["embeddings"] = {"skipped": "run_manifest.json records no embedding model"}
+        else:
+            conn.execute("INSERT INTO core.embedding_models (id, name, revision, dims, prompt_template, dtype, is_mock) VALUES (%s,%s,%s,%s,%s,'float32',false) "
+                         "ON CONFLICT (id) DO NOTHING",
+                         (em["id"], em["name"], em["revision"], em["dims"], json.dumps(em["prompts"])))
+            vec = {s: v for s, v in zip(z["chunk_sha"].tolist(), z["chunk_vec"])}
+            for corpus, chunks, table in (("evidence", "core.evidence_chunks", "core.evidence_embeddings"), ("standards", "standards.chunks", "standards.embeddings")):
+                n = miss = 0
+                for row in conn.execute(f"SELECT id, text FROM {chunks} WHERE is_active").fetchall():
+                    v = vec.get(hashlib.sha256(row["text"].encode()).hexdigest())
+                    if v is None:
+                        miss += 1; continue
+                    conn.execute(f"INSERT INTO {table} (chunk_id, model_id, embedding) VALUES (%s,%s,%s::vector) ON CONFLICT DO NOTHING",
+                                 (row["id"], em["id"], "[" + ",".join(f"{float(x):.6f}" for x in v) + "]"))
+                    n += 1
+                out["embeddings"][corpus] = {"stored": n, "missing": miss}
     conn.commit()
     return out
