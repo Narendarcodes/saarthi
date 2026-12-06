@@ -28,9 +28,9 @@ flowchart LR
   classDef store fill:#fff9db,stroke:#e67700
   classDef human fill:#ebfbee,stroke:#2b8a3e
 
-  IN["DPR PDFs + Standards<br/>private, never in git"]
+  IN["NHAI DPR datasets + Standards<br/>not stored in git"]
 
-  subgraph GPU["Optional GPU notebooks"]
+  subgraph GPU["Optional local GPU - open-weight models"]
     EXT["Layout, table and drawing extraction<br/>(VLM / OCR plugins)"]:::gpu
     EMB["Embeddings"]:::gpu
   end
@@ -61,7 +61,7 @@ flowchart LR
   WB -- "accept / modify / reject" --> DB
 ```
 
-Blue = CPU on the reviewer's machine. Red = optional GPU notebooks, run in an environment the reviewer controls; only their outputs are imported. Yellow = local storage. Green = human review.
+Blue = CPU on the reviewer's machine. Red = optional local GPU stage, open-weight models. Yellow = local storage. Green = human review.
 
 ---
 
@@ -73,7 +73,7 @@ Commands are subcommands of `python -m hyperion_extract.cli` (`sidecar/hyperion_
 2. **Standards** – `ingest-standard <pdf> --source-url … --edition IRC:37-2018` builds clause-aware chunks for the standards corpus. The PDF itself stays local (copyrighted).
 3. **Rules** – `load-rules` loads `schemas/rules/*.json` into `validation.rules` (`rules.py`).
 4. **Register + ingest** – `register <project> <pdf> <doc_type> --ingest` records SHA-256, document type and revision, then runs the CPU baseline: PyMuPDF text layer with word bboxes and PDF health checks (`textlayer.py`: junk layer, hidden white text, lost superscripts, image-only pages/regions, microtext) and the rule-based page router (`router.py`). Document types used for the reference project: `traffic_report`, `pavement_report`, `main_report`, `schedule_a`…`schedule_d`, `tcs_drawing`, `tcs_schedule`, `plan_profile`.
-5. **GPU extraction (optional, offline)** – notebooks in `pipeline/` (§4). Outputs (`facts.jsonl`, `page_classes.jsonl`, `drawings.jsonl`, `vlm_calls.jsonl`, `docling/*.json`, `embeddings.npz`, `run_manifest.json`) are imported with `import-live <project> <run_dir>` (`live_import.py`).
+5. **GPU extraction (optional, local)** – `pipeline/` (§4). Outputs (`facts.jsonl`, `page_classes.jsonl`, `drawings.jsonl`, `vlm_calls.jsonl`, `docling/*.json`, `embeddings.npz`, `run_manifest.json`) are imported with `import-live <project> <run_dir>` (`live_import.py`).
 6. **Reconcile** – every fact is re-checked against the registered PDF's text layer (`reconcile.py`): `verified`, `ocr_sourced` (corroborated or not), `conflict` (both values kept), `unextracted`. Hidden-text carriers are never evidence. A value the model read but the page does not print becomes a conflict.
 7. **Embeddings** – `embed-backfill` (or imported vectors) fills the evidence and standards corpora.
 8. **Validate** – deterministic Python rules write findings with evidence links (`t2p.py`, `tcs.py`, `xdoc.py`, `validators.py`, `applicability.py`, `findings.py`).
@@ -85,11 +85,11 @@ Commands are subcommands of `python -m hyperion_extract.cli` (`sidecar/hyperion_
 
 ## 4. Extraction engines (pluggable)
 
-GPU extraction is optional and runs offline in notebooks (`pipeline/`). Whatever engine is used, its outputs are imported with `import-live` and every value is reconciled against the local PDF text layer, which stays the source of truth.
+GPU extraction is optional and runs locally with open-weight models (`pipeline/`). Whatever engine is used, its outputs are imported with `import-live` and every value is reconciled against the local PDF text layer, which stays the source of truth.
 
-- **Primary path:** Docling layout and tables plus Qwen2.5-VL (7B or 3B, chosen by available VRAM) for targeted facts and drawing reads (`pipeline/hyperion_gpu_pipeline.py`, Colab notebooks A and B).
+- **Primary path:** Docling layout and tables plus Qwen2.5-VL (7B or 3B, chosen by available VRAM) for targeted facts and drawing reads (`pipeline/hyperion_gpu_pipeline.py`).
 - **Drawing path under evaluation:** Xiaomi OCR-0 (KIE mode) and IBM Granite Docling 2B for Plan & Profile sheets. This path is experimental and not yet tested end to end; it does not feed any rule.
-- **Embeddings:** EmbeddingGemma-300m (768-d), computed in a notebook or on CPU with `embed-backfill`.
+- **Embeddings:** EmbeddingGemma-300m (768-d), computed on the GPU stage or on CPU with `embed-backfill`.
 
 ---
 
@@ -155,7 +155,7 @@ Rule logic lives in Python (`t2p.py`, `tcs.py`, `xdoc.py`, `validators.py`); car
 ## 10. Current status and known limitations
 
 - End-to-end testing is not complete; findings in `docs/FINDINGS.md` are preliminary and under review.
-- GPU engines ran in notebooks, not under the designed lifecycle manager; no VRAM-release claims.
+- The GPU stage runs as a batch step; the designed per-model lifecycle manager is not yet hardware-verified.
 - The experimental drawing path (§4) is not yet tested and does not feed any rule. A Plan & Profile ↔ Schedule B structure rule is proposed, not built.
 - The importer records a single engine label for imported facts; per-engine labelling is pending.
 - Some extraction gaps are known (`plugins/dsh-dpr-extract/docs/EVALS.md` §7.3), and TCS-C7 is sensitive to table header rows.

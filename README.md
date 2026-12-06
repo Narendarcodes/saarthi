@@ -7,7 +7,7 @@ Built for the NHAI Innovation Hackathon 8.0.
 
 Saarthi reads a project's DPR documents on the reviewer's own machine, extracts the key engineering facts with their page and position, runs deterministic consistency and standards checks, and shows every finding with its evidence (document · revision · page · value · rule · clause) for a human to accept, modify or reject. It is a review workbench, not a chatbot: the AI assistant sits in a sidebar and only answers from cited tool results.
 
-- Project data stays on the reviewer's machine and never enters this repository. The optional GPU extraction step runs in a notebook environment the reviewer controls, and only its outputs are imported.
+- Runs fully locally: every model is open-weight and runs on the reviewer's own hardware, with no cloud API. Project data never enters this repository.
 - The PDF text layer is the source of truth for values; every model output is reconciled against it.
 - Deterministic Python rules decide pass / fail; a model never approves a rule.
 - Anything without a source is shown as UNVERIFIED.
@@ -19,7 +19,7 @@ Saarthi reads a project's DPR documents on the reviewer's own machine, extracts 
 1. **Register** each document (SHA-256, type, revision).
 2. **Text layer** with word coordinates and PDF health checks (PyMuPDF): hidden text, junk layers, lost superscripts, image-only pages.
 3. **Route** pages by class (report, table/schedule, drawing, …).
-4. **Extract** hard pages and drawings with GPU models in an offline notebook (Docling + Qwen2.5-VL), then **import** the outputs.
+4. **Extract** hard pages and drawings with open-weight GPU models running locally (Docling + Qwen2.5-VL), then **import** the outputs.
 5. **Reconcile** every fact against the local text layer: verified, OCR-sourced, conflict or unextracted.
 6. **Index** narrative evidence and standards clauses for cited search (PostgreSQL + pgvector, EmbeddingGemma-300m).
 7. **Validate** with 22 rule cards: Traffic ↔ Pavement (T2P), TCS schedule integrity (TCS), cross-document (XDOC).
@@ -58,7 +58,7 @@ $C load-rules
 $C register <PROJECT> "/path/to/Traffic Survey Report.pdf" traffic_report --ingest
 #   repeat for: pavement_report, main_report, schedule_a, schedule_b, schedule_c,
 #   schedule_d, tcs_drawing, tcs_schedule, plan_profile
-$C import-live <PROJECT> /path/to/gpu-run-output      # optional: outputs of pipeline/ notebooks
+$C import-live <PROJECT> /path/to/gpu-run-output      # optional: outputs of the local GPU stage
 $C embed-backfill                                     # optional: needs HYPERION_EMBED_MODEL
 $C validate <PROJECT>
 $C gate <PROJECT> /tmp/saarthi-gate --repo-root ../../..
@@ -78,7 +78,7 @@ The Ask sidebar works without a model (deterministic routing over the read-only 
 Run it in a shell where `HYPERION_DSN` is exported: the bridge starts the sidecar, which reads the database from that variable.
 
 ### GPU extraction (optional)
-`plugins/dsh-dpr-extract/pipeline/` holds the Kaggle/Colab notebooks and script for the GPU stages. Attach your data privately at run time; bring back only the output folder and import it with `import-live`.
+`plugins/dsh-dpr-extract/pipeline/` holds the GPU extraction stage (open-weight models on a local GPU). Import its output folder with `import-live`.
 
 ---
 
@@ -89,7 +89,7 @@ Run it in a shell where `HYPERION_DSN` is exported: the bridge starts the sideca
 | `plugins/dsh-dpr-extract/sidecar/` | Python sidecar `hyperion_extract`: ingestion, text layer, router, reconciliation, RAG, rules, gate, CLI |
 | `plugins/dsh-dpr-extract/plugin/` | DSH (Cordis) plugin exposing the `dpr_*` tools |
 | `plugins/dsh-dpr-extract/schemas/` | SQL migrations and rule cards (`rules/*.json`) |
-| `plugins/dsh-dpr-extract/pipeline/` | GPU notebooks and pipeline script |
+| `plugins/dsh-dpr-extract/pipeline/` | Local GPU extraction stage |
 | `plugins/dsh-dpr-extract/docs/` | Design of record, evaluation, CI gates, human-review protocol |
 | `ui/workbench/` | Reviewer workbench (React 19 + Vite + TypeScript, own npm lockfile) |
 | `.github/workflows/hyperion-ci.yml` | Saarthi CI (Node static + plugin, Python SDK, sidecar on Postgres 17 + pgvector) |
