@@ -93,7 +93,7 @@ Run it in a shell where `HYPERION_DSN` is exported: the bridge starts the sideca
 | `plugins/dsh-dpr-extract/docs/` | Design of record, evaluation, CI gates, human-review protocol |
 | `ui/workbench/` | Reviewer workbench (React 19 + Vite + TypeScript, own npm lockfile) |
 | `.github/workflows/hyperion-ci.yml` | Saarthi CI (Node static + plugin, Python SDK, sidecar on Postgres 17 + pgvector) |
-| everything else (`apps/`, `packages/`, `vendor/`, `python/`, …) | DeepSeek Harness runtime this project is forked from |
+| everything else (`apps/`, `packages/`, `vendor/`, `python/`, …) | Agent runtime Saarthi builds on (MIT; see [NOTICE](NOTICE)) |
 
 Code identifiers keep the earlier project name (`hyperion_extract`, `HYPERION_*`) on purpose.
 
@@ -107,8 +107,7 @@ Testing is not complete. Early extraction accuracy was measured against a 20-pag
 
 ## Credits
 
-- **DeepSeek Harness** (MIT, © 2026 DeepSeek) — the agent runtime this repository is forked from: <https://github.com/deepseek-ai/deepseek-harness>. See [NOTICE](NOTICE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
-- Cordis framework (MIT), vendored by DeepSeek Harness under `vendor/`.
+- Agent runtime and Cordis framework (MIT) — licence notices in [NOTICE](NOTICE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 - PyMuPDF, Docling, Qwen2.5-VL, EmbeddingGemma, PostgreSQL and pgvector — used under their own licences; models are downloaded at run time, not redistributed.
 - SAARTHI logo and mark: the owner's own artwork, used as given.
 - Built by Golla Narendar for the NHAI Innovation Hackathon 8.0.
