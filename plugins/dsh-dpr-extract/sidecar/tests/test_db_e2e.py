@@ -401,3 +401,16 @@ def test_revalidate_supersedes_instead_of_appending(conn, world):
     same = [f for f in again if (f["rule_id"], f["rule_version"], f["message"]) == keys[0]]
     assert same and same[0]["review_status"] == "accepted"
     assert G.lineage_check(conn, PID)["findings"] == len(again)
+
+
+def test_search_rows_carry_openable_doc_ids(conn, world):
+    """P0-2: every evidence / standards / fact row the Ask panel turns into a chip carries a doc_id the
+    /api/dpr/doc route can open (a registered revision or a registered standard edition)."""
+    ev = T.run_tool(conn, "dpr_evidence_search", {"project": PID, "query": "carriageway width"})
+    std = T.run_tool(conn, "dpr_standards_search", {"query": "design period", "edition": "IRC:37-2018"})
+    fx = T.run_tool(conn, "dpr_facts", {"project": PID})
+    rows = (ev.get("results") or []) + (std.get("results") or []) + fx["facts"][:5]
+    assert rows
+    for r in rows:
+        assert r.get("doc_id"), r
+        assert T.document_path(conn, r["doc_id"])

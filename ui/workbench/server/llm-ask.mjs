@@ -56,8 +56,8 @@ export function mintSources(name, args, result, start) {
     if (!result || result.abstained || !result.results?.length) return {sources, digest: 'ABSTAINED: no source found.', next: n};
     for (const h of result.results.slice(0, 5)) {
       if (h.page == null) continue;
-      if (name === 'dpr_standards_search') add({doc: args.edition, page: h.page, cell: `cl. ${h.clause_no ?? '?'}`}, h.text);
-      else add({doc: h.document ?? `${args.project} evidence`, page: h.page + 1, printed: h.printed_page ?? null, cell: h.chunk_type, docId: h.doc_id ?? null}, h.text);
+      if (name === 'dpr_standards_search') add({doc: args.edition, page: h.page, cell: `cl. ${h.clause_no ?? '?'}`, docId: h.doc_id ?? null}, h.text);
+      else add({doc: h.document ?? `${args.project} evidence`, page: h.page + 1, printed: h.printed_page ?? null, cell: h.chunk_type, docId: h.doc_id ?? h.revision_id ?? null}, h.text);
     }
   } else if (name === 'dpr_findings') {
     for (const f of (result?.findings ?? []).slice(0, 12)) {

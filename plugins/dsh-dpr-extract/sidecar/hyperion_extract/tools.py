@@ -69,19 +69,28 @@ def std_ingest(conn, args, emb):
 def dpr_facts(conn, args, emb):
     (project,) = _req(args, "project")
     rows = facts.active_facts(conn, project, args.get("prefix"))
-    rows = [{**r, "page": r["pdf_page_index"] + 1, "cite": rag.cite(r.get("filename"), r["pdf_page_index"], r.get("printed_page_label"))} for r in rows]
+    rows = [{**r, "doc_id": str(r["revision_id"]) if r.get("revision_id") else r.get("doc_id"), "page": r["pdf_page_index"] + 1, "cite": rag.cite(r.get("filename"), r["pdf_page_index"], r.get("printed_page_label"))} for r in rows]
     return {"project": project, "count": len(rows), "facts": rows,
             "note": "page = physical PDF page (1-based); printed_page_label = number printed on the page; cite = ready citation"}
 
 
 def dpr_evidence_search(conn, args, emb):
     project, query = _req(args, "project", "query")
-    return rag.search(conn, "evidence", query, project_id=project, embedder=emb)
+    out = rag.search(conn, "evidence", query, project_id=project, embedder=emb)
+    for r in out.get("results") or []:  # P0-2: chips open the cited revision via /api/dpr/doc/<doc_id>
+        if r.get("revision_id"):
+            r["doc_id"] = r["revision_id"]
+    return out
 
 
 def dpr_standards_search(conn, args, emb):
     query, edition = _req(args, "query", "edition")
-    return rag.search(conn, "standards", query, edition=edition, embedder=emb)
+    out = rag.search(conn, "standards", query, edition=edition, embedder=emb)
+    ed = conn.execute("SELECT id FROM standards.editions WHERE edition=%s", (edition,)).fetchone()
+    for r in out.get("results") or []:  # P0-2: IRC chips open the standard PDF (edition id) at the clause page
+        if ed:
+            r["doc_id"] = str(ed["id"])
+    return out
 
 
 def dpr_applicability(conn, args, emb):
@@ -271,6 +280,8 @@ def document_path(conn, doc_id: str) -> str:
     if not isinstance(doc_id, str) or not _UUID.match(doc_id):
         raise ToolError("unknown document")
     row = conn.execute("SELECT storage_uri FROM core.document_revisions WHERE id=%s", (doc_id,)).fetchone()
+    if row is None:  # P0-2: a registered standard edition (IRC chips); still only registered paths
+        row = conn.execute("SELECT storage_uri FROM standards.editions WHERE id=%s", (doc_id,)).fetchone()
     if row is None or not row["storage_uri"] or not os.path.isfile(row["storage_uri"]):
         raise ToolError("unknown document")
     return row["storage_uri"]
