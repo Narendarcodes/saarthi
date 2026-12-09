@@ -28,7 +28,7 @@ def conn(tmp_path_factory):
     dsn = psycopg.conninfo.make_conninfo(DSN, dbname=name)
     c = db.connect(dsn)
     assert db.migrate(c) == ["0001_core.sql", "0002_standards.sql", "0003_validation.sql", "0004_views_grants.sql",
-                              "0005_xdoc_module.sql"]
+                              "0005_xdoc_module.sql", "0006_supersede_runs.sql"]
     assert db.migrate(c) == []
     yield c
     c.close()
@@ -385,3 +385,19 @@ def test_document_path_registered_only(conn, world):
     t2p.run(conn, PID)
     ev = [e for f in export_workbench(conn, PID)["findings"] for e in f["evidence"]]
     assert ev and all(e["doc_id"] for e in ev if e["document"])
+
+
+def test_revalidate_supersedes_instead_of_appending(conn, world):
+    """P0-1: running dpr_validate twice must not double the findings, and officer decisions carry over."""
+    first = T.run_tool(conn, "dpr_validate", {"project": PID})
+    live = T.run_tool(conn, "dpr_findings", {"project": PID})["findings"]
+    keys = [(f["rule_id"], f["rule_version"], f["message"]) for f in live]
+    assert len(keys) == len(set(keys)) and len(live) == len(first["finding_ids"])
+    target = live[0]
+    T.run_tool(conn, "dpr_review", {"finding_id": str(target["id"]), "action": "accept", "reviewer": "test"})
+    T.run_tool(conn, "dpr_validate", {"project": PID})
+    again = T.run_tool(conn, "dpr_findings", {"project": PID})["findings"]
+    assert len(again) == len(live)
+    same = [f for f in again if (f["rule_id"], f["rule_version"], f["message"]) == keys[0]]
+    assert same and same[0]["review_status"] == "accepted"
+    assert G.lineage_check(conn, PID)["findings"] == len(again)

@@ -94,7 +94,17 @@ def dpr_validate(conn, args, emb):
     cov = args.get("coverage")
     if cov is not None and (not isinstance(cov, list) or len(cov) != 2):
         raise ToolError("coverage must be [from_chainage, to_chainage]")
+    # P0-1: this pass replaces the previous one. Remember officer decisions so an unchanged finding keeps them.
+    prior = {(r["rule_id"], r["rule_version"], r["message"]): r["review_status"] for r in conn.execute(
+        "SELECT v.rule_id, v.rule_version, f.message, f.review_status FROM validation.findings f "
+        "JOIN validation.validation_runs v ON v.id=f.validation_run_id "
+        "WHERE v.project_id=%s AND v.superseded_at IS NULL AND f.review_status<>'open'", (project,)).fetchall()}
+    conn.execute("UPDATE validation.validation_runs SET superseded_at=now() WHERE project_id=%s AND superseded_at IS NULL", (project,))
     res = t2p.run(conn, project) + tcs.run(conn, project, tuple(cov) if cov else None)
+    for (rid, rver, msg), status in prior.items():
+        conn.execute("UPDATE validation.findings f SET review_status=%s FROM validation.validation_runs v "
+                     "WHERE v.id=f.validation_run_id AND v.project_id=%s AND v.superseded_at IS NULL "
+                     "AND v.rule_id=%s AND v.rule_version=%s AND f.message=%s", (status, project, rid, rver, msg))
     states = [r["state"] for r in res]
     return {"project": project, "counts": {s: states.count(s) for s in sorted(set(states))},
             "finding_ids": [r["finding_id"] for r in res if r["finding_id"]],
@@ -106,6 +116,8 @@ def _findings(conn, project, finding_id=None):
            "ru.title, ru.module, ru.approval_status, ru.internal_consistency "
            "FROM validation.findings f JOIN validation.validation_runs v ON v.id=f.validation_run_id "
            "JOIN validation.rules ru ON (ru.id, ru.version)=(v.rule_id, v.rule_version) WHERE v.project_id=%s")
+    if not finding_id:
+        sql += " AND v.superseded_at IS NULL"  # P0-1: live pass only (a direct id lookup still resolves old findings)
     params = [project]
     if finding_id:
         sql += " AND f.id=%s"
@@ -115,7 +127,12 @@ def _findings(conn, project, finding_id=None):
     rev_ids = {r["sha256"]: str(r["id"]) for r in conn.execute(
         "SELECT r.id, r.sha256 FROM core.document_revisions r JOIN core.source_documents d ON d.id=r.source_document_id WHERE d.project_id=%s",
         (project,)).fetchall()}
-    for f in conn.execute(sql + " ORDER BY ru.module, v.rule_id, f.created_at", params).fetchall():
+    seen = set()
+    for f in conn.execute(sql + " ORDER BY ru.module, v.rule_id, f.created_at DESC", params).fetchall():
+        key = (f["rule_id"], f["rule_version"], f["message"])
+        if key in seen:  # guard: never show the same finding twice
+            continue
+        seen.add(key)
         lin = findings.lineage(conn, f["id"])
         clause = next(({"standard": l["standard_id"], "edition": l["edition"], "clause_no": l["clause_no"], "page": l["clause_page"]}
                        for l in lin if l["clause_no"]), None)
@@ -202,8 +219,8 @@ def dpr_catalog(conn, args, emb):
     rules = conn.execute(
         "SELECT r.id, r.version, r.module, r.title, r.approval_status, r.internal_consistency, r.standard_id, r.edition, "
         "c.clause_no, (SELECT vr.result_state FROM validation.validation_runs vr WHERE vr.rule_id=r.id AND vr.rule_version=r.version "
-        "AND vr.project_id=%s ORDER BY vr.started_at DESC LIMIT 1) last_state, "
-        "(SELECT count(*) FROM validation.validation_runs vr WHERE vr.rule_id=r.id AND vr.rule_version=r.version AND vr.project_id=%s) runs "
+        "AND vr.project_id=%s AND vr.superseded_at IS NULL ORDER BY vr.started_at DESC LIMIT 1) last_state, "
+        "(SELECT count(*) FROM validation.validation_runs vr WHERE vr.rule_id=r.id AND vr.rule_version=r.version AND vr.project_id=%s AND vr.superseded_at IS NULL) runs "
         "FROM validation.rules r LEFT JOIN standards.clauses c ON c.id=r.clause_id ORDER BY r.module, r.id, r.version",
         (project, project)).fetchall()
     documents = conn.execute(

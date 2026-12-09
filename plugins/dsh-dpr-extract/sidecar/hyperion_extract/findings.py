@@ -53,4 +53,4 @@ def lineage(conn, finding_id) -> list[dict]:
 def lineage_violations(conn, project_id) -> list[dict]:
     return conn.execute(
         "SELECT f.id, validation.check_finding_lineage(f.id) AS problem FROM validation.findings f JOIN validation.validation_runs v ON v.id=f.validation_run_id "
-        "WHERE v.project_id=%s AND validation.check_finding_lineage(f.id) IS NOT NULL", (project_id,)).fetchall()
+        "WHERE v.project_id=%s AND v.superseded_at IS NULL AND validation.check_finding_lineage(f.id) IS NOT NULL", (project_id,)).fetchall()
