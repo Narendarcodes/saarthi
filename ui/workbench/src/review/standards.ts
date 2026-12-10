@@ -43,6 +43,28 @@ export function missingStandards(c: Pick<Check, 'clause' | 'title' | 'message'>,
   return citedCodes([c.clause ?? '', c.title, c.message, basis].join(' ')).filter(code => !inLibrary(code, lib));
 }
 
+const FIELD: Record<string, string> = {label: 'row', sr: 'row', from: 'from', to: 'to', length: 'length', tcs_id: 'TCS id', table: '', type: 'type', group: 'group', ref: 'ref', count: 'count'};
+
+/**
+ * A structured fact (a table row stored as JSON) read as words, keeping every value as extracted:
+ * 'xdoc.tcs_ref_row X_SB_p026-r1' + '{"label":"1","from":"116+670","to":"120+620","tcs_id":""}' -> 'tcs ref row: row 1 · from 116+670 · to 120+620 · TCS id (blank)'.
+ * Plain values pass through unchanged.
+ */
+export function valueText(label: string, value: string): string {
+  const name = label.split(' ')[0].replace(/^.*\./, '').replace(/_/g, ' ');
+  let obj: Record<string, unknown> | null = null;
+  if (/^\s*\{/.test(value)) { try { const o = JSON.parse(value); if (o && typeof o === 'object' && !Array.isArray(o)) obj = o; } catch { obj = null; } }
+  if (!obj) return `${label}: ${value}`;
+  const parts: string[] = [];
+  for (const [k, v] of Object.entries(obj)) {
+    if (k === 'fid' || !(k in FIELD)) continue;
+    const s = v === null || v === undefined ? '' : String(v).trim();
+    const f = FIELD[k];
+    parts.push(f ? (s ? `${f} ${s}` : `${f} (blank)`) : s);
+  }
+  return `${name}: ${parts.filter(Boolean).join(' · ')}`;
+}
+
 export type DprSide = {label: 'DPR'; items: {text: string; source: EvidenceSource}[]};
 export type StandardSide = {label: 'Standard'; text: string; note?: string};
 
@@ -51,7 +73,7 @@ export type StandardSide = {label: 'Standard'; text: string; note?: string};
  * Standard: the code clause; a check with no clause tests the DPR against itself and says so.
  */
 export function checkSides(c: Pick<Check, 'values' | 'clause'>, basis = '', max = 2): {dpr: DprSide; standard: StandardSide} {
-  const dpr: DprSide = {label: 'DPR', items: c.values.slice(0, max).map(v => ({text: `${v.label}: ${v.value}`, source: v.source}))};
+  const dpr: DprSide = {label: 'DPR', items: c.values.slice(0, max).map(v => ({text: valueText(v.label, v.value), source: v.source}))};
   const codes = citedCodes(basis);
   const agree = c.values.length > 1 ? 'the DPR values must agree with each other' : 'consistency check within the DPR';
   const standard: StandardSide = c.clause

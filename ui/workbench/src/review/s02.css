@@ -50,8 +50,8 @@
 
 /* Evaluation Centre */
 .hy-ec__tabs, .hy-ec__filters { overflow-x: auto; scrollbar-width: thin; }
-.hy-w1 .hy-ec__tabs a, .hy-ec__tabs a, .hy-ec__tabs button { font: inherit; font-size: 14px; padding: 8px 12px; border: 0; background: none; color: light-dark(#4a463f, #d3cec4); text-decoration: none; border-bottom: 2px solid transparent; display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; cursor: pointer; }
-.hy-w1 .hy-ec__tabs a[data-active], .hy-ec__tabs button[aria-selected='true'] { color: var(--hy-ink); border-bottom-color: var(--hy-ink); font-weight: 600; }
+.hy-w1 .hy-ec__tabs a, .hy-ec__tabs a, .hy-ec__tabs button { color: light-dark(#4a463f, #d3cec4) !important; font: inherit; font-size: 14px; padding: 8px 12px; border: 0; background: none; color: light-dark(#4a463f, #d3cec4); text-decoration: none; border-bottom: 2px solid transparent; display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; cursor: pointer; }
+.hy-w1 .hy-ec__tabs a[data-active], .hy-ec__tabs button[aria-selected='true'] { color: var(--hy-ink) !important; border-bottom-color: var(--hy-ink); font-weight: 600; }
 .hy-ec__tabs i { font-style: normal; font-size: 11px; background: #fdecec; color: #b91c1c; border-radius: 999px; padding: 0 6px; }
 .hy-ec__filters { margin-top: 10px; }
 .hy-ec__filters a { font-size: 12px; padding: 4px 11px; border: 1px solid var(--color-border, var(--hy-line)); border-radius: 999px; color: var(--hy-ink) !important; text-decoration: none; white-space: nowrap; display: inline-flex; gap: 4px; }
@@ -111,3 +111,12 @@
 .hy-rh__model { max-width: 220px; overflow-wrap: anywhere; font-size: 12px; }
 .hy-ask__logged { margin: 0; font-size: 12px; color: light-dark(#5c5850, #c9c4ba); }
 .hy-ask__logged[data-ok='false'] { color: light-dark(#8a3b12, #f0b48a); }
+
+.hy-rh__scroll { overflow-x: auto; border: 1px solid var(--hy-line); border-radius: 10px; }
+@media (max-width: 639px) {
+  .hy-rh__scroll { border: 0; overflow: visible; }
+  .hy-rh__table .num { text-align: left; }
+  /* Finding view (opened from Overview / Evaluation Centre links): the values table scrolls in its own box on a phone. */
+  .hy-w4-table { display: block; overflow-x: auto; max-width: 100%; }
+}
+@media (min-width: 640px) { .hy-rh__table td:first-child, .hy-rh__table td:nth-child(2) { white-space: nowrap; } }

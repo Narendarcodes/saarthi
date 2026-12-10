@@ -82,7 +82,7 @@ export function ReviewRunW7({projectId}: {projectId: string}) {
             {families.map(f => <button key={f} type="button" aria-pressed={family === f} onClick={() => setFamily(f)}>{f}</button>)}
           </div>
           <p className="hy-w1__muted">One row per recorded tool run, newest first. “—” means the run did not record it.</p>
-          <div className="hy-eng__scroll hy-rh__scroll">
+          <div className="hy-rh__scroll">
             <table className="hy-rh__table hy-stack">
               <thead><tr><th scope="col">Time (IST)</th><th scope="col">Tool</th><th scope="col">Target</th><th scope="col" className="num">Duration</th><th scope="col">Status</th><th scope="col">Model</th><th scope="col" className="num">Tokens</th></tr></thead>
               <tbody>{rows.map((t, i) => (

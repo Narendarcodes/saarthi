@@ -8,7 +8,7 @@ import {groupSources, SOURCE_GROUPS} from '../src/review/sources.ts';
 import {buildActions, mainResults, type ActionState} from '../src/review/overview.ts';
 import {filterChecks} from '../src/review/evalFilter.ts';
 import {EVAL_TABS, evalHref, hrefFor, parseHash} from '../src/routes.ts';
-import {checkSides, citedCodes, libraryOf, missingStandards} from '../src/review/standards.ts';
+import {checkSides, citedCodes, libraryOf, missingStandards, valueText} from '../src/review/standards.ts';
 import {PURPOSE} from '../src/review/purpose.ts';
 import {pdfBytes, wrap, winAnsi} from '../src/register/pdf.ts';
 import {fmtMs, groupByDay, parseActivity, toolFamily} from '../src/review/activity.ts';
@@ -164,6 +164,11 @@ test('AC2.6 every check row names its sides DPR and Standard, never A/B', () => 
   assert.deepEqual(s.dpr.items.map(i => i.text), ['VDF: 2.1', 'VDF: 3.4']);
   assert.equal(s.standard.text, 'No code clause');
   assert.equal(checkSides({...CHECKS[0], clause: 'IRC:37-2018 cl. 4.6'}).standard.text, 'IRC:37-2018 cl. 4.6');
+  // a row stored as JSON reads as words, every extracted value kept
+  assert.equal(valueText('xdoc.tcs_ref_row X_SB_p026-r1', '{"label": "1", "from": "116+670", "to": "120+620", "tcs_id": "", "table": "Schedule B 5.4", "fid": "X"}'),
+    'tcs ref row: row 1 · from 116+670 · to 120+620 · TCS id (blank) · Schedule B 5.4');
+  assert.equal(valueText('VDF', '2.1'), 'VDF: 2.1');
+  assert.equal(valueText('x', '{not json'), 'x: {not json');
   for (const f of ['screens/EvaluationCentre.tsx', 'screens/FindingDecision.tsx', 'review/standards.ts']) {
     assert.ok(!/\b(Source|Side|Value) [AB]\b/.test(src(f)), f);
   }
