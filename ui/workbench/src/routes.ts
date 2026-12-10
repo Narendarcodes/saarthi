@@ -13,6 +13,7 @@ export const WORKSPACE_SCREENS = [
   {id: 'model-hub', label: 'Model Hub', nav: true},
   {id: 'settings', label: 'Settings', nav: true},
   {id: 'help', label: 'Help', nav: true},
+  {id: 'new-project', label: 'New project', nav: false},
 ] as const;
 
 export const PROJECT_SCREENS = [

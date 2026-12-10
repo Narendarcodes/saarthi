@@ -16,7 +16,7 @@ from urllib.parse import urlparse
 
 from psycopg.conninfo import conninfo_to_dict
 
-from . import activity, applicability, facts, findings, project_facts, rag, registry, standards, t2p, tcs
+from . import activity, applicability, project_setup, facts, findings, project_facts, rag, registry, standards, t2p, tcs
 from .embed import get_embedder
 
 LOCAL_HOSTS = {"", "localhost", "127.0.0.1", "::1"}
@@ -99,6 +99,8 @@ def dpr_applicability(conn, args, emb):
 
 
 def dpr_validate(conn, args, emb):
+    if args.get("project"):
+        _setup(project_setup.require_complete, conn, args["project"])
     (project,) = _req(args, "project")
     cov = args.get("coverage")
     if cov is not None and (not isinstance(cov, list) or len(cov) != 2):
@@ -294,11 +296,45 @@ def dpr_project_facts(conn, args, emb):
     return project_facts.run(conn, project)
 
 
+def _setup(fn, *a):
+    try:
+        return fn(*a)
+    except project_setup.SetupError as e:
+        raise ToolError(str(e))
+
+
+def dpr_setup_projects(conn, args, emb):
+    """Spec 03: every project with its completeness (read-only)."""
+    return {"projects": project_setup.list_projects(conn)}
+
+
+def dpr_setup_create(conn, args, emb):
+    """Spec 03 AC3.6: create a project (name, NH, state, design chainage)."""
+    return _setup(project_setup.create, conn, args)
+
+
+def dpr_setup_import(conn, args, emb):
+    """Spec 03 AC3.7: register + classify every PDF in a folder under HYPERION_IMPORT_ROOT."""
+    return _setup(project_setup.import_folder, conn, args)
+
+
+def dpr_setup_doc_type(conn, args, emb):
+    """Spec 03 AC3.8: officer sets a document's type; logged to the review log."""
+    return _setup(project_setup.set_doc_type, conn, args)
+
+
+def dpr_setup_documents(conn, args, emb):
+    """Spec 03 AC3.7/3.9: a project's documents with classification + completeness (read-only)."""
+    (project,) = _req(args, "project")
+    return {"project": project, "documents": project_setup.documents(conn, project), "completeness": project_setup.completeness(conn, project)}
+
+
 TOOLS = {f.__name__: f for f in (dpr_register, dpr_ingest, std_ingest, dpr_facts, dpr_evidence_search, dpr_standards_search,
                                  dpr_applicability, dpr_validate, dpr_findings, dpr_review, dpr_review_history,
                                  dpr_extract_status, dpr_catalog, dpr_requirement_review, dpr_requirement_decisions,
-                                 dpr_ask_log, dpr_activity, dpr_project_facts)}
-WRITES = {"dpr_ask_log", "dpr_project_facts", "dpr_register", "dpr_ingest", "std_ingest", "dpr_applicability", "dpr_validate", "dpr_review", "dpr_requirement_review",
+                                 dpr_ask_log, dpr_activity, dpr_project_facts, dpr_setup_projects, dpr_setup_create,
+                                 dpr_setup_import, dpr_setup_doc_type, dpr_setup_documents)}
+WRITES = {"dpr_setup_create", "dpr_setup_import", "dpr_setup_doc_type", "dpr_ask_log", "dpr_project_facts", "dpr_register", "dpr_ingest", "std_ingest", "dpr_applicability", "dpr_validate", "dpr_review", "dpr_requirement_review",
           "dpr_evidence_search", "dpr_standards_search"}  # searches log a retrieval_run row
 
 

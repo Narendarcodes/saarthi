@@ -473,3 +473,17 @@ pre, code { white-space: pre-wrap; overflow-wrap: anywhere; }
 }
 .hy-ask-btn__mark { transform: translateY(1px); }
 .hy-chip--evidence { font-family: var(--font-family-body); font-size: 12px; line-height: 1.35; padding: 3px 8px; gap: 6px; }
+
+/* Spec 03: New project */
+.hy-np__grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin: 8px 0 12px; }
+.hy-np__field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.hy-np__field span { font-size: 0.85rem; color: var(--color-text-secondary, #555); }
+.hy-np__field input, .hy-np select { font: inherit; padding: 6px 8px; border: 1px solid var(--color-border); border-radius: 8px; min-width: 0; max-width: 100%; background: inherit; color: inherit; }
+.hy-np__field--grow { flex: 1 1 280px; }
+.hy-np__row { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; }
+.hy-np__table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.hy-np__table th, .hy-np__table td { text-align: left; padding: 8px; border-bottom: 1px solid var(--color-border); vertical-align: top; overflow-wrap: anywhere; }
+.hy-np__table tr[data-check] { background: color-mix(in srgb, #F2B705 12%, transparent); }
+.hy-np__table select { margin-right: 6px; margin-bottom: 4px; }
+.hy-np__quote { font-size: 0.85rem; color: var(--color-text-secondary, #555); }
+.hy-np__err { border: 1px solid #c0392b; border-radius: 8px; padding: 8px 12px; color: #c0392b; }

@@ -20,6 +20,7 @@ const Report = lazy(() => import('./screens/Report').then(m => ({default: m.Repo
 const ReviewRunW7 = lazy(() => import('./screens/ReviewRunW7').then(m => ({default: m.ReviewRunW7})));
 const KnowledgeBase = lazy(() => import('./screens/KnowledgeBase').then(m => ({default: m.KnowledgeBase})));
 const ModelHub = lazy(() => import('./screens/ModelHub').then(m => ({default: m.ModelHub})));
+const NewProject = lazy(() => import('./screens/NewProject').then(m => ({default: m.NewProject})));
 const Settings = lazy(() => import('./screens/Settings').then(m => ({default: m.Settings})));
 const ProjectHome = lazy(() => import('./screens/ProjectHome').then(m => ({default: m.ProjectHome})));
 const Help = lazy(() => import('./screens/Help').then(m => ({default: m.Help})));
@@ -34,6 +35,7 @@ function Screen({route}: {route: Route}) {
   if (route.kind === 'workspace' && route.screen === 'model-hub') return <ModelHub />;
   if (route.kind === 'workspace' && route.screen === 'settings') return <Settings />;
   if (route.kind === 'workspace' && route.screen === 'help') return <Help />;
+  if (route.kind === 'workspace' && route.screen === 'new-project') return <NewProject />;
   // Spec 02 AC2.5: Review Desk and the old Corridor link both open the Evaluation Centre (parseHash maps them).
   if (route.kind === 'project' && route.screen === 'evaluation-centre') return <EvaluationCentre projectId={route.projectId} tab={route.tab} query={route.query} />;
   if (route.kind === 'project' && (route.screen === 'report' || route.screen === 'register')) return <Report projectId={route.projectId} tab="register" />;

@@ -20,3 +20,10 @@ An officer creates a project from the dashboard, imports its DPR documents, and 
 
 ## Out of scope
 KB import (04), auth/roles (05). Officer type changes are logged with the reviewer name the bridge has today.
+
+## Result (10 Dec 2026)
+- AC3.1-3.5: `hyperion_extract/doc_classify.py` + `tests/test_doc_classify.py`. Live NH753B 10/10 agree with stored types.
+- AC3.6-3.9: `project_setup.py` (create, import folder under HYPERION_IMPORT_ROOT, officer type change -> review log target_type 'document', completeness), tools `dpr_setup_*`, migration 0008 (source_documents.classification; target_type 'document'), `dpr_validate` refuses an incomplete project created through this flow (engine/CLI projects are not gated). Bridge `/api/dpr/setup` (server/setup.mjs; reviewer from the bridge). Screen `#/new-project`; Projects shows New project + created projects with Complete/Incomplete.
+- A file already imported into another project is refused with a clear message (sha256 is unique across projects).
+- Tests: sidecar 92/92 (test_spec03.py against Postgres), workbench 144/144, tsc clean. Screens 390/768/1440: no overflow (work/screens/spec03/). Live demo project NH999X "Spec 03 demo (temporary)" with 4 synthetic PDFs: 3 classified at 100%, minutes -> needs check; officer confirm -> Complete.
+- Not built: browser file upload (import is a folder path on the box, as AC3.7 allows).

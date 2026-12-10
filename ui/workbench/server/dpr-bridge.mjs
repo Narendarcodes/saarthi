@@ -10,6 +10,7 @@ import {askLlm, llmConfig, probeLlm} from './llm-ask.mjs';
 import {handleReview} from './review.mjs';
 import {askLogArgs} from './asklog.mjs';
 import {draftLetter} from './letter-llm.mjs';
+import {handleSetup} from './setup.mjs';
 
 export const ASK_TOOLS = ['dpr_findings', 'dpr_standards_search', 'dpr_evidence_search', 'dpr_facts'];
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
@@ -194,6 +195,16 @@ export function dprBridge() {
             try { b = JSON.parse(body); } catch { return send(res, 400, {ok: false, error: 'bad json'}); }
             const env = await runTool(cwd, 'dpr_requirement_review', {req_id: String(b.req_id ?? ''), action: String(b.action ?? ''), reason: b.reason ? String(b.reason).slice(0, 500) : undefined, reviewer: reviewerName()});
             send(res, env.ok ? 200 : 400, env);
+          });
+          return;
+        }
+        // Spec 03: New project flow (create, import + classify, officer type changes, completeness).
+        if (req.url === '/setup' || req.url?.startsWith('/setup/') || req.url?.startsWith('/setup?')) {
+          let body = '';
+          req.on('data', c => { body += c; if (body.length > 16384) req.destroy(); });
+          req.on('end', async () => {
+            const [code, out] = await handleSetup(req.method, req.url, body, reviewerName(), (n, a) => runTool(cwd, n, a));
+            send(res, code, out);
           });
           return;
         }

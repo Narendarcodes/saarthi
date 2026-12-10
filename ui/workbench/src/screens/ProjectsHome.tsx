@@ -13,6 +13,33 @@ import type {ProjectSummary} from '../data/projects';
 import {hrefFor} from '../routes';
 import {HighwayScene} from '../welcome/HighwayScene';
 import {HalftoneShader} from '../brand/HalftoneShader';
+import {useEffect, useState} from 'react';
+import {completenessLine, type SetupProject} from '../setup/setupModel';
+
+/** Spec 03: projects made with New project, with their completeness (AC3.9). */
+function SetupProjects({skip}: {skip: string | null}) {
+  const [list, setList] = useState<SetupProject[]>([]);
+  useEffect(() => { fetch('/api/dpr/setup').then(r => r.json()).then(j => setList(j?.ok ? j.result.projects.filter((p: SetupProject) => p.setup && p.id !== skip) : [])).catch(() => {}); }, [skip]);
+  if (!list.length) return null;
+  return (
+    <VStack gap={2}>
+      {list.map(p => {
+        const l = completenessLine(p.completeness);
+        return (
+          <Card key={p.id} padding={4}>
+            <HStack hAlign="between" vAlign="center" gap={3}>
+              <VStack gap={0.5}>
+                <Link href={`#/new-project?id=${encodeURIComponent(p.id)}`}><Text size="lg" weight="semibold">{p.name}</Text></Link>
+                <Text type="supporting" color="secondary">{[p.setup?.nh, p.setup?.state].filter(Boolean).join(' · ')}{p.setup?.nh || p.setup?.state ? ' · ' : ''}{l.text}</Text>
+              </VStack>
+              <Badge label={l.label} variant={l.label === 'Complete' ? 'success' : 'warning'} />
+            </HStack>
+          </Card>
+        );
+      })}
+    </VStack>
+  );
+}
 
 /**
  * Projects = welcome screen. Every number comes from the local engine outputs (useLocalData):
@@ -81,7 +108,7 @@ function EmptyProjects() {
     <Card padding={5}>
       <VStack gap={2}>
         <Heading level={2}>No projects yet</Heading>
-        <Text color="secondary">Projects appear here once their DPR has been reviewed.</Text>
+        <Text color="secondary">Start with New project: import the DPR documents and Saarthi classifies them.</Text>
         <Link href="#/help#setup">How to add a project</Link>
       </VStack>
     </Card>
@@ -111,7 +138,10 @@ export function ProjectsHome() {
         ) : null}
       </HighwayScene>
       <div className="hy-dash-logo"><img src="/brand/saarthi-logo.png" alt="Saarthi" /></div>
-      <Heading level={1}>Projects</Heading>
+      <HStack hAlign="between" vAlign="center" gap={3}>
+        <Heading level={1}>Projects</Heading>
+        <a className="hy-hw__btn hy-hw__btn--primary" href="#/new-project">New project</a>
+      </HStack>
       {!loaded ? <Spinner label="Loading projects" /> : projects.length === 0 ? <EmptyProjects /> : (
         <>
           <div className="hy-stat-grid">
@@ -123,6 +153,7 @@ export function ProjectsHome() {
           {projects.map(p => <ProjectCard key={p.id} p={p} />)}
         </>
       )}
+      <SetupProjects skip={first?.id ?? null} />
     </VStack>
   );
 }
