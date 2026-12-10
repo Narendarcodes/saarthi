@@ -28,7 +28,7 @@ def conn(tmp_path_factory):
     dsn = psycopg.conninfo.make_conninfo(DSN, dbname=name)
     c = db.connect(dsn)
     assert db.migrate(c) == ["0001_core.sql", "0002_standards.sql", "0003_validation.sql", "0004_views_grants.sql",
-                              "0005_xdoc_module.sql", "0006_supersede_runs.sql"]
+                              "0005_xdoc_module.sql", "0006_supersede_runs.sql", "0007_ask_log.sql"]
     assert db.migrate(c) == []
     yield c
     c.close()

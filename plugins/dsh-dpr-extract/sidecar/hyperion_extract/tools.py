@@ -16,7 +16,7 @@ from urllib.parse import urlparse
 
 from psycopg.conninfo import conninfo_to_dict
 
-from . import applicability, facts, findings, rag, registry, standards, t2p, tcs
+from . import activity, applicability, facts, findings, project_facts, rag, registry, standards, t2p, tcs
 from .embed import get_embedder
 
 LOCAL_HOSTS = {"", "localhost", "127.0.0.1", "::1"}
@@ -272,10 +272,33 @@ def dpr_requirement_decisions(conn, args, emb):
     return {"decisions": {r["req_id"]: {**dict(r), "created_at": r["created_at"].isoformat()} for r in rows}}
 
 
+def dpr_ask_log(conn, args, emb):
+    """Spec 02 AC2.11: append one Ask question + answer summary + sources to the review log (target_type 'ask')."""
+    try:
+        return activity.dpr_ask_log(conn, args, emb)
+    except activity.AskLogError as e:
+        raise ToolError(str(e))
+
+
+def dpr_activity(conn, args, emb):
+    """Spec 02 AC2.10: read-only activity timeline + telemetry rows for one project."""
+    try:
+        return activity.dpr_activity(conn, args, emb)
+    except activity.AskLogError as e:
+        raise ToolError(str(e))
+
+
+def dpr_project_facts(conn, args, emb):
+    """Spec 02 AC2.1: (re)read the main report's project identity facts (project.*) from its text layer."""
+    (project,) = _req(args, "project")
+    return project_facts.run(conn, project)
+
+
 TOOLS = {f.__name__: f for f in (dpr_register, dpr_ingest, std_ingest, dpr_facts, dpr_evidence_search, dpr_standards_search,
                                  dpr_applicability, dpr_validate, dpr_findings, dpr_review, dpr_review_history,
-                                 dpr_extract_status, dpr_catalog, dpr_requirement_review, dpr_requirement_decisions)}
-WRITES = {"dpr_register", "dpr_ingest", "std_ingest", "dpr_applicability", "dpr_validate", "dpr_review", "dpr_requirement_review",
+                                 dpr_extract_status, dpr_catalog, dpr_requirement_review, dpr_requirement_decisions,
+                                 dpr_ask_log, dpr_activity, dpr_project_facts)}
+WRITES = {"dpr_ask_log", "dpr_project_facts", "dpr_register", "dpr_ingest", "std_ingest", "dpr_applicability", "dpr_validate", "dpr_review", "dpr_requirement_review",
           "dpr_evidence_search", "dpr_standards_search"}  # searches log a retrieval_run row
 
 
