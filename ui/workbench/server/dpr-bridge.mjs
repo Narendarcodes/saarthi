@@ -9,6 +9,7 @@ import {join} from 'node:path';
 import {askLlm, llmConfig, probeLlm} from './llm-ask.mjs';
 import {handleReview} from './review.mjs';
 import {askLogArgs} from './asklog.mjs';
+import {draftLetter} from './letter-llm.mjs';
 
 export const ASK_TOOLS = ['dpr_findings', 'dpr_standards_search', 'dpr_evidence_search', 'dpr_facts'];
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
@@ -89,7 +90,7 @@ export function postAllowed(h) {
 }
 export const reviewerName = () => (process.env.HYPERION_REVIEWER || '').trim() || 'Unidentified';
 
-/** Vite plugin. Health: GET /api/dpr/health. Live data: GET /api/dpr/snapshot (findings), GET /api/dpr/catalog (standards, rules, documents, runs, models). Decisions (W4): GET|POST /api/dpr/review. Spec 02: GET /api/dpr/project-facts, GET /api/dpr/activity, POST /api/dpr/ask-log. Call: POST /api/dpr/tool {name, args}. Source PDF: GET /api/dpr/doc/<revision id>. */
+/** Vite plugin. Health: GET /api/dpr/health. Live data: GET /api/dpr/snapshot (findings), GET /api/dpr/catalog (standards, rules, documents, runs, models). Decisions (W4): GET|POST /api/dpr/review. Spec 02: GET /api/dpr/project-facts, GET /api/dpr/activity, POST /api/dpr/ask-log. Spec 06: POST /api/dpr/letter-draft. Call: POST /api/dpr/tool {name, args}. Source PDF: GET /api/dpr/doc/<revision id>. */
 export function dprBridge() {
   return {
     name: 'saarthi-dpr-bridge',
@@ -103,7 +104,7 @@ export function dprBridge() {
         if (req.method !== 'GET' && req.method !== 'HEAD' && !postAllowed(req.headers)) return send(res, 403, {ok: false, error: 'workbench header or origin check failed'});
         if (req.method === 'GET' && req.url === '/health') {
           return void probeLlm().then(p => send(res, 200, {ok: true, project: process.env.HYPERION_PROJECT || null,
-            edition: process.env.HYPERION_STD_EDITION || 'IRC:37-2018', tools: ASK_TOOLS, llm: llmConfig()?.model ?? null, llm_ok: p.ok, llm_reason: p.reason,
+            edition: process.env.HYPERION_STD_EDITION || 'IRC:37-2018', tools: ASK_TOOLS, llm: llmConfig()?.model ?? null, llm_local: llmConfig() ? /^https?:\/\/(localhost|127\.|\[::1\])/.test(llmConfig().baseUrl) : null, llm_ok: p.ok, llm_reason: p.reason,
             review: true, reviewer: reviewerName(), embed: process.env.HYPERION_EMBED_MODEL || null}));
         }
         if (req.method === 'GET' && req.url?.startsWith('/doc/')) return serveDoc(req.url, res, id => sidecarDocPath(cwd, id));
@@ -130,6 +131,31 @@ export function dprBridge() {
             if (!a.ok) return send(res, 400, a);
             const env = await runTool(cwd, 'dpr_ask_log', a.args);
             send(res, env.ok ? 200 : 502, env);
+          });
+          return;
+        }
+        // Spec 06: the observation letter's narrative drafted by the configured model under the No-source-no-claim guard.
+        // The page sends the structured observations it built from stored findings; the draft is logged (model, ms, tokens).
+        if (req.method === 'POST' && req.url === '/letter-draft') {
+          const cfg = llmConfig();
+          let body = '';
+          req.on('data', c => { body += c; if (body.length > 400_000) req.destroy(); });
+          req.on('end', async () => {
+            let b;
+            try { b = JSON.parse(body); } catch { return send(res, 400, {ok: false, error: 'bad json'}); }
+            if (!cfg) return send(res, 200, {ok: false, offline: true, error: 'no LLM configured'});
+            const p = await probeLlm();
+            if (p.ok === false) return send(res, 200, {ok: false, offline: true, model: cfg.model, error: p.reason});
+            const log = extra => runTool(cwd, 'dpr_ask_log', {...askLogArgs({question: 'Draft observation letter', mode: 'model', model: cfg.model, tools: ['letter_draft'], ...extra}, reviewerName(), project).args});
+            try {
+              const out = await draftLetter(b, {cfg});
+              await log({answer: (out.summary.find(x => x.verified)?.text ?? '').slice(0, 600) || `Letter drafted (${out.dropped} sentences dropped)`, ms: out.ms, tokens: out.tokens});
+              send(res, 200, {ok: true, ...out});
+            } catch (e) {
+              const error = String(e?.message ?? e).slice(0, 200);
+              await log({error});
+              send(res, 200, {ok: false, model: cfg.model, error});
+            }
           });
           return;
         }

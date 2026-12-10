@@ -40,20 +40,21 @@ const width = (codes: number[], font: Font, size: number) =>
   codes.reduce((w, c) => w + ((c >= 32 && c <= 126 ? (font === 'F2' ? BOLD : HELV)[c - 32] : 556) / 1000) * size, 0);
 
 /** Greedy word wrap to maxWidth points; a word longer than a line is broken. */
-export function wrap(text: string, font: Font, size: number, maxWidth: number): number[][] {
+export function wrap(text: string, font: Font, size: number, maxWidth: number, firstWidth = maxWidth): number[][] {
   const words = text.split(/ +/).filter(Boolean).map(winAnsi);
   const lines: number[][] = [];
   let cur: number[] = [];
   const sp = [32];
+  const lim = () => (lines.length ? maxWidth : firstWidth);
   for (let w of words) {
-    while (width(w, font, size) > maxWidth) {   // hard-break a very long token
+    while (width(w, font, size) > lim()) {   // hard-break a very long token
       let n = w.length;
-      while (n > 1 && width(w.slice(0, n), font, size) > maxWidth) n--;
+      while (n > 1 && width(w.slice(0, n), font, size) > lim()) n--;
       if (cur.length) { lines.push(cur); cur = []; }
       lines.push(w.slice(0, n)); w = w.slice(n);
     }
     const next = cur.length ? [...cur, ...sp, ...w] : w;
-    if (width(next, font, size) <= maxWidth) cur = next; else { lines.push(cur); cur = w; }
+    if (width(next, font, size) <= lim()) cur = next; else { if (cur.length || lines.length) lines.push(cur); else lines.push([]); cur = w; }
   }
   if (cur.length || !lines.length) lines.push(cur);
   return lines;
@@ -62,7 +63,9 @@ export function wrap(text: string, font: Font, size: number, maxWidth: number): 
 const STYLE: Record<DocxPara['style'], {font: Font; size: number; before: number; after: number; indent: number; grey: boolean}> = {
   title: {font: 'F2', size: 12, before: 6, after: 6, indent: 0, grey: false},
   heading: {font: 'F2', size: 11, before: 12, after: 4, indent: 0, grey: false},
+  subheading: {font: 'F2', size: 10.5, before: 8, after: 3, indent: 0, grey: true},
   body: {font: 'F1', size: 11, before: 0, after: 6, indent: 0, grey: false},
+  kv: {font: 'F1', size: 10, before: 0, after: 2, indent: 18, grey: false},
   item: {font: 'F1', size: 11, before: 4, after: 2, indent: 18, grey: false},
   ref: {font: 'F1', size: 10, before: 0, after: 4, indent: 18, grey: true},
   note: {font: 'F3', size: 10, before: 0, after: 6, indent: 0, grey: true},
@@ -71,7 +74,7 @@ const STYLE: Record<DocxPara['style'], {font: Font; size: number; before: number
 const str = (codes: number[]) => '(' + codes.map(c => (c === 40 || c === 41 || c === 92 ? '\\' + String.fromCharCode(c)
   : c > 126 ? '\\' + c.toString(8).padStart(3, '0') : String.fromCharCode(c))).join('') + ')';
 
-type Line = {x: number; y: number; font: Font; size: number; grey: boolean; codes: number[]};
+type Line = {x: number; y: number; font: Font; size: number; grey: boolean; codes: number[]; label?: number[]};
 
 export function layout(paras: DocxPara[]): Line[][] {
   const pages: Line[][] = [[]];
@@ -80,12 +83,15 @@ export function layout(paras: DocxPara[]): Line[][] {
     const st = STYLE[p.style];
     const lh = st.size * 1.35;
     const first = p.style === 'item' ? M : M + st.indent;   // hanging indent for numbered items
-    const lines = wrap(p.text, st.font, st.size, W - 2 * M - st.indent);
+    const label = p.label ? winAnsi(p.label) : undefined;
+    const lw = label ? width(label, 'F2', st.size) : 0;
+    const lines = wrap(p.text, st.font, st.size, W - 2 * M - st.indent, W - 2 * M - st.indent - lw);
     y -= st.before;
+    if (p.style === 'heading' && y - lh * 3 < M + 18) { pages.push([]); y = H - M; }   // keep a heading with its first lines
     lines.forEach((codes, i) => {
       if (y - lh < M + 18) { pages.push([]); y = H - M; }
       y -= lh;
-      pages[pages.length - 1].push({x: i === 0 ? first : M + st.indent, y, font: st.font, size: st.size, grey: st.grey, codes});
+      pages[pages.length - 1].push({x: i === 0 ? first : M + st.indent, y, font: st.font, size: st.size, grey: st.grey, codes, ...(i === 0 && label ? {label} : {})});
     });
     y -= st.after;
   }
@@ -102,7 +108,7 @@ export function pdfBytes(paras: DocxPara[], title = 'Observation letter'): Uint8
   const f3 = add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Oblique /Encoding /WinAnsiEncoding >>');
   const kids: number[] = [];
   pages.forEach((lines, i) => {
-    const body = lines.map(l => `BT ${l.grey ? '0.29 0.27 0.25' : '0 0 0'} rg /${l.font} ${l.size} Tf ${l.x.toFixed(2)} ${l.y.toFixed(2)} Td ${str(l.codes)} Tj ET`);
+    const body = lines.map(l => `BT ${l.grey ? '0.29 0.27 0.25' : '0 0 0'} rg ${l.label ? `/F2 ${l.size} Tf ${l.x.toFixed(2)} ${l.y.toFixed(2)} Td ${str(l.label)} Tj /${l.font} ${l.size} Tf ${str(l.codes)} Tj` : `/${l.font} ${l.size} Tf ${l.x.toFixed(2)} ${l.y.toFixed(2)} Td ${str(l.codes)} Tj`} ET`);
     const foot = winAnsi(`${title} · page ${i + 1} of ${pages.length}`);
     body.push(`BT 0.36 0.35 0.31 rg /F1 8 Tf ${M} ${(M / 2).toFixed(2)} Td ${str(foot)} Tj ET`);
     const content = body.join('\n');
