@@ -3,6 +3,7 @@ import {Spinner} from '@astryxdesign/core/Spinner';
 import {useEngine} from '../data/useSnapshot';
 import {EngineOffline} from './EngineOffline';
 import '../review/engine.css';
+import {canAdmin, useAuth} from '../auth/auth';
 import {APPROVAL, importErrors, readLines, type KbEdition, type MissingCode} from '../review/kbModel';
 
 /**
@@ -14,7 +15,8 @@ const H = {'content-type': 'application/json', 'x-saarthi-client': 'workbench'};
 const post = (b: object) => fetch('/api/dpr/kb', {method: 'POST', headers: H, body: JSON.stringify(b)}).then(r => r.json());
 
 export function KnowledgeBase() {
-  const {catalog, loaded} = useEngine();
+  const {catalog, health, loaded} = useEngine();
+  const admin = canAdmin(useAuth());
   const [kb, setKb] = useState<{editions: KbEdition[]; missing: MissingCode[]} | null>(null);
   const [form, setForm] = useState({issuer: 'IRC', edition: '', pdf: ''});
   const [busy, setBusy] = useState<string | null>(null);
@@ -78,7 +80,8 @@ export function KnowledgeBase() {
                 <input value={form.pdf} onChange={e => setForm({...form, pdf: e.target.value})} placeholder="/data/home/saarthi/src/inputs/IRC58-2015.pdf" />
               </label>
             </div>
-            <button type="button" className="hy-hw__btn hy-hw__btn--primary" onClick={doImport} disabled={!!busy}>Import and read</button>
+            {admin ? <button type="button" className="hy-hw__btn hy-hw__btn--primary" onClick={doImport} disabled={!!busy}>Import and read</button>
+              : <p className="hy-eng__muted">Only an Admin can import standards.</p>}
           </section>
           {kb?.missing.length ? (
             <section className="hy-eng__card" aria-labelledby="hy-kb-miss">
@@ -97,7 +100,7 @@ export function KnowledgeBase() {
           <section className="hy-eng__card" aria-labelledby="hy-kb-std">
             <h2 id="hy-kb-std">Standards and what Saarthi read</h2>
             {catalog.standards.length ? catalog.standards.map(s => {
-              const lines = readLines(reportFor(s.edition));
+              const lines = readLines(reportFor(s.edition), health?.embed ?? null);
               return (
                 <article key={`${s.standard_id}-${s.edition}`} className="hy-kb__std">
                   <h3>{s.edition} <span className="hy-eng__muted">{s.title}</span></h3>
@@ -110,7 +113,7 @@ export function KnowledgeBase() {
           </section>
           <section className="hy-eng__card" aria-labelledby="hy-kb-rules">
             <h2 id="hy-kb-rules">Rules</h2>
-            <p className="hy-eng__sub">A rule's Passed or Failed result counts only once an expert approves it. Changes reach findings at the next check run.</p>
+            <p className="hy-eng__sub">A rule's Passed or Failed result counts only once an expert approves it. Changes reach findings at the next check run.{admin ? '' : ' Only an Admin can confirm or reject rules.'}</p>
             <table className="hy-stack hy-np__table">
               <thead><tr><th scope="col">Rule</th><th scope="col">Check</th><th scope="col">Basis</th><th scope="col">Approval</th></tr></thead>
               <tbody>{catalog.rules.map(r => {
@@ -122,7 +125,7 @@ export function KnowledgeBase() {
                     <td>{r.internal_consistency ? 'Consistency check' : `${r.edition ?? r.standard_id ?? ''}${r.clause_no ? ` cl. ${r.clause_no}` : ''}`}</td>
                     <td>
                       <span className="hy-eng__tag" data-k={r.approval_status === 'expert_confirmed' ? 'ok' : 'warn'}>{APPROVAL[r.approval_status] ?? r.approval_status}</span>
-                      {r.approval_status === 'pending_expert_verification' ? (
+                      {r.approval_status === 'pending_expert_verification' && admin ? (
                         <div className="hy-kb__act">
                           <button type="button" className="hy-hw__btn" disabled={!!busy} onClick={() => review(r.id, String(r.version), 'accept')}>Confirm</button>
                           <button type="button" className="hy-hw__btn" disabled={!!busy} onClick={() => setReject({key, reason: ''})}>Reject</button>

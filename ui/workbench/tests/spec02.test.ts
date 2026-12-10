@@ -275,7 +275,7 @@ test('AC2.11 an Ask turn becomes one review-log entry: question, answer summary,
   assert.equal(askLogArgs({question: 'q', mode: 'x'}, 'Officer A', 'P1').args.mode, 'tools');
   const bridge = readFileSync(new URL('../server/dpr-bridge.mjs', import.meta.url), 'utf8');
   assert.match(bridge, /req\.url === '\/ask-log'/);
-  assert.match(bridge, /askLogArgs\(b, reviewerName\(\), project\)/);
+  assert.match(bridge, /askLogArgs\(b, (?:reviewerName|who)\(\), project\)/);
   assert.match(src('ask/AskSidebar.tsx'), /\/api\/dpr\/ask-log/);
 });
 

@@ -12,6 +12,8 @@ import {askLogArgs} from './asklog.mjs';
 import {draftLetter} from './letter-llm.mjs';
 import {handleSetup} from './setup.mjs';
 import {handleKb} from './kb.mjs';
+import {authEnabled, gate, login, logout, sessionFrom} from './auth.mjs';
+import {detect, useModel} from './models.mjs';
 
 export const ASK_TOOLS = ['dpr_findings', 'dpr_standards_search', 'dpr_evidence_search', 'dpr_facts'];
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
@@ -104,10 +106,31 @@ export function dprBridge() {
         // Audit P0-4 stop-gap: every write/POST must carry the workbench header and come from this origin.
         // A cross-site form or fetch cannot set a custom header without a CORS preflight, which we never grant.
         if (req.method !== 'GET' && req.method !== 'HEAD' && !postAllowed(req.headers)) return send(res, 403, {ok: false, error: 'workbench header or origin check failed'});
+        // Spec 05: local sign-in. who() = the signed-in name (or HYPERION_REVIEWER when sign-in is off).
+        const who = () => sessionFrom(req.headers)?.name || reviewerName();
+        const readBody = fn => { let b = ''; req.on('data', c => { b += c; if (b.length > 8192) req.destroy(); }); req.on('end', () => fn(b)); };
+        if (req.url === '/auth/me') return send(res, 200, {ok: true, enabled: authEnabled(), user: sessionFrom(req.headers) ? {name: sessionFrom(req.headers).name, role: sessionFrom(req.headers).role} : null});
+        if (req.method === 'POST' && req.url === '/auth/logout') { res.setHeader('set-cookie', logout(req.headers)); return send(res, 200, {ok: true}); }
+        if (req.method === 'POST' && req.url === '/auth/login') {
+          return readBody(b => {
+            let j; try { j = JSON.parse(b); } catch { return send(res, 400, {ok: false, error: 'bad json'}); }
+            const r = login(j?.name, j?.password);
+            if (!r.ok) return send(res, 401, r);
+            res.setHeader('set-cookie', r.cookie);
+            send(res, 200, {ok: true, user: r.user});
+          });
+        }
+        const denied = gate(req.method, req.url, req.headers);
+        if (denied) return send(res, denied[0], denied[1]);
+        // Spec 05: Model Hub auto-detect (read for anyone signed in; switching the model is Admin only via gate()).
+        if (req.method === 'GET' && req.url === '/models/detect') return void detect().then(d => send(res, 200, {ok: true, result: {servers: d}}));
+        if (req.method === 'POST' && req.url === '/models/use') {
+          return readBody(async b => { let j; try { j = JSON.parse(b); } catch { return send(res, 400, {ok: false, error: 'bad json'}); } const [c, o] = await useModel(j); send(res, c, o); });
+        }
         if (req.method === 'GET' && req.url === '/health') {
           return void probeLlm().then(p => send(res, 200, {ok: true, project: process.env.HYPERION_PROJECT || null,
             edition: process.env.HYPERION_STD_EDITION || 'IRC:37-2018', tools: ASK_TOOLS, llm: llmConfig()?.model ?? null, llm_local: llmConfig() ? /^https?:\/\/(localhost|127\.|\[::1\])/.test(llmConfig().baseUrl) : null, llm_ok: p.ok, llm_reason: p.reason,
-            review: true, reviewer: reviewerName(), embed: process.env.HYPERION_EMBED_MODEL || null}));
+            review: true, reviewer: who(), auth: authEnabled(), embed: process.env.HYPERION_EMBED_MODEL || null}));
         }
         if (req.method === 'GET' && req.url?.startsWith('/doc/')) return serveDoc(req.url, res, id => sidecarDocPath(cwd, id));
         const project = process.env.HYPERION_PROJECT || '';
@@ -129,7 +152,7 @@ export function dprBridge() {
           req.on('end', async () => {
             let b;
             try { b = JSON.parse(body); } catch { return send(res, 400, {ok: false, error: 'bad json'}); }
-            const a = askLogArgs(b, reviewerName(), project);
+            const a = askLogArgs(b, who(), project);
             if (!a.ok) return send(res, 400, a);
             const env = await runTool(cwd, 'dpr_ask_log', a.args);
             send(res, env.ok ? 200 : 502, env);
@@ -148,7 +171,7 @@ export function dprBridge() {
             if (!cfg) return send(res, 200, {ok: false, offline: true, error: 'no LLM configured'});
             const p = await probeLlm();
             if (p.ok === false) return send(res, 200, {ok: false, offline: true, model: cfg.model, error: p.reason});
-            const log = extra => runTool(cwd, 'dpr_ask_log', {...askLogArgs({question: 'Draft observation letter', mode: 'model', model: cfg.model, tools: ['letter_draft'], ...extra}, reviewerName(), project).args});
+            const log = extra => runTool(cwd, 'dpr_ask_log', {...askLogArgs({question: 'Draft observation letter', mode: 'model', model: cfg.model, tools: ['letter_draft'], ...extra}, who(), project).args});
             try {
               const out = await draftLetter(b, {cfg});
               await log({answer: (out.summary.find(x => x.verified)?.text ?? '').slice(0, 600) || `Letter drafted (${out.dropped} sentences dropped)`, ms: out.ms, tokens: out.tokens});
@@ -194,7 +217,7 @@ export function dprBridge() {
           req.on('end', async () => {
             let b;
             try { b = JSON.parse(body); } catch { return send(res, 400, {ok: false, error: 'bad json'}); }
-            const env = await runTool(cwd, 'dpr_requirement_review', {req_id: String(b.req_id ?? ''), action: String(b.action ?? ''), reason: b.reason ? String(b.reason).slice(0, 500) : undefined, reviewer: reviewerName()});
+            const env = await runTool(cwd, 'dpr_requirement_review', {req_id: String(b.req_id ?? ''), action: String(b.action ?? ''), reason: b.reason ? String(b.reason).slice(0, 500) : undefined, reviewer: who()});
             send(res, env.ok ? 200 : 400, env);
           });
           return;
@@ -204,7 +227,7 @@ export function dprBridge() {
           let body = '';
           req.on('data', c => { body += c; if (body.length > 16384) req.destroy(); });
           req.on('end', async () => {
-            const [code, out] = await handleKb(req.method, req.url, body, reviewerName(), project, (n, a) => runTool(cwd, n, a));
+            const [code, out] = await handleKb(req.method, req.url, body, who(), project, (n, a) => runTool(cwd, n, a));
             send(res, code, out);
           });
           return;
@@ -214,7 +237,7 @@ export function dprBridge() {
           let body = '';
           req.on('data', c => { body += c; if (body.length > 16384) req.destroy(); });
           req.on('end', async () => {
-            const [code, out] = await handleSetup(req.method, req.url, body, reviewerName(), (n, a) => runTool(cwd, n, a));
+            const [code, out] = await handleSetup(req.method, req.url, body, who(), (n, a) => runTool(cwd, n, a));
             send(res, code, out);
           });
           return;
@@ -224,7 +247,7 @@ export function dprBridge() {
           let body = '';
           req.on('data', c => { body += c; if (body.length > 65536) req.destroy(); });
           req.on('end', async () => {
-            const [code, out] = await handleReview(req.method, req.url, body, reviewerName(), (n, a) => runTool(cwd, n, a));
+            const [code, out] = await handleReview(req.method, req.url, body, who(), (n, a) => runTool(cwd, n, a));
             send(res, code, out);
           });
           return;

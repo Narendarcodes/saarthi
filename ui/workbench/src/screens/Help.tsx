@@ -57,11 +57,32 @@ export function Help() {
       <section id="setup">
         <h2>Add a project</h2>
         <ol>
-          <li>Add the DPR volumes and Schedule B to the review engine and run the review.</li>
-          <li>Export the results to <code>public/data/hyperion-workbench.json</code>.</li>
-          <li>For the corridor, run <code>scripts/extract_corridor.py</code> on Schedule B to create <code>public/data/corridor.json</code>.</li>
-          <li>Reload. The project appears under Projects.</li>
+          <li>On Projects, choose New project and enter the name, NH number, state and design chainage.</li>
+          <li>Enter the folder on this machine that holds the DPR PDFs and choose Import and classify.</li>
+          <li>Check the type Saarthi gave each document. It shows the title words and page it went by. Change any that are wrong; every change is logged.</li>
+          <li>When the badge reads Complete (every document classified and a main report present), checks can run.</li>
         </ol>
+      </section>
+
+      <section id="knowledge-base">
+        <h2>Standards and rules</h2>
+        <ul>
+          <li>An Admin imports IRC or MoRTH standards from a PDF on this machine. The edition printed in the PDF must match the one entered.</li>
+          <li>Each standard says what Saarthi read (clauses, tables, equations) and what it did not (figures, charts, scanned pages). Values in figures need an expert.</li>
+          <li>Codes the DPR cites that are not in the library are listed; checks that rely on them can't be confirmed yet.</li>
+          <li>A rule's Passed or Failed counts only after an Admin confirms it. Reject needs a reason.</li>
+          <li>EPC Schedules A to D are project documents, not standards, so they stay with the project.</li>
+        </ul>
+      </section>
+
+      <section id="roles">
+        <h2>Sign-in and roles</h2>
+        <ul>
+          <li>Admin: sets up models, imports standards, confirms or rejects rules, and reviews.</li>
+          <li>Reviewer: reviews projects, records decisions and drafts letters.</li>
+          <li>Accounts live on this machine only. To add one, the Admin runs <code>node ui/workbench/server/auth.mjs add "Name" admin</code> (or <code>reviewer</code>) and types the password. Sign-in turns on with the first account.</li>
+          <li>Sessions end after 12 hours or when the server restarts. Five wrong passwords lock that name for 5 minutes.</li>
+        </ul>
       </section>
 
       <section id="review">

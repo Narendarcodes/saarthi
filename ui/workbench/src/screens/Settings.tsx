@@ -4,6 +4,7 @@ import {EngineOffline} from './EngineOffline';
 import '../review/engine.css';
 import {SegmentedControl, SegmentedControlItem} from '@astryxdesign/core/SegmentedControl';
 import {useColorMode, type ColorMode} from '../shell/colorMode';
+import {roleLabel, useAuth} from '../auth/auth';
 
 /**
  * Settings: what this workspace is actually configured to do, read from the running engine. The review rules
@@ -12,6 +13,7 @@ import {useColorMode, type ColorMode} from '../shell/colorMode';
 export function Settings() {
   const {health, loaded} = useEngine();
   const {mode, setMode} = useColorMode();
+  const auth = useAuth();
   if (!loaded) return <Spinner label="Loading settings" />;
   return (
     <section className="hy-eng" aria-labelledby="hy-set">
@@ -23,6 +25,16 @@ export function Settings() {
           <SegmentedControlItem value="dark" label="Dark" />
           <SegmentedControlItem value="system" label="Match device" />
         </SegmentedControl>
+      </section>
+      <section className="hy-eng__card" aria-labelledby="hy-set-a">
+        <h2 id="hy-set-a">Account</h2>
+        {auth.enabled && auth.user ? (
+          <>
+            <dl><dt>Signed in as</dt><dd>{auth.user.name}</dd><dt>Role</dt><dd>{roleLabel(auth.user.role)}</dd></dl>
+            <p className="hy-eng__muted">{auth.user.role === 'admin' ? 'You can set up models, import standards and confirm or reject rules.' : 'You can review projects. Model setup, standards and rule decisions are for an Admin.'}</p>
+            <button type="button" className="hy-hw__btn" onClick={() => void auth.signOut()}>Sign out</button>
+          </>
+        ) : <p className="hy-eng__muted">Sign-in is off on this machine, so the reviewing officer below is used for every decision. An Admin turns it on by adding accounts (Help, Sign-in and roles).</p>}
       </section>
       <section className="hy-eng__card" aria-labelledby="hy-set-w">
         <h2 id="hy-set-w">Workspace</h2>

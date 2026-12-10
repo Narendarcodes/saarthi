@@ -9,7 +9,7 @@ export type MissingCode = {code: string; page: number; doc: string};
 
 const n = (k: number, one: string, many = `${one}s`) => `${k} ${k === 1 ? one : many}`;
 
-export function readLines(r: ParseReport | null): {ok: string[]; gaps: string[]} {
+export function readLines(r: ParseReport | null, activeEmbed: string | null = null): {ok: string[]; gaps: string[]} {
   if (!r) return {ok: ['Imported before Spec 04: clauses and passages are in the library.'], gaps: ['No read report for this edition. Re-import to get one.']};
   const ok = [`${n(r.clauses, 'clause')} and ${n(r.tables, 'table')} read from the text layer (${r.pages_with_text} of ${r.pages} pages have text).`];
   if (r.equations_text_layer) ok.push(`${n(r.equations_text_layer, 'equation')} readable in the text layer.`);
@@ -18,6 +18,7 @@ export function readLines(r: ParseReport | null): {ok: string[]; gaps: string[]}
   if (r.figure_pages) gaps.push(`${n(r.figure_pages, 'page')} with figures or images: not read. Values in charts need an expert.`);
   if (r.pages_with_text < r.pages) gaps.push(`${n(r.pages - r.pages_with_text, 'page')} without a text layer (scanned): not read.`);
   if (r.embedder_is_mock) gaps.push('Search vectors are a mock (keyword hashing), not a real embedding model.');
+  else if (!activeEmbed) gaps.push(`Stored with ${r.embedder}, but searches now use a mock because no embedding model is set for this server.`);
   else ok.push(`Search vectors: ${r.embedder}.`);
   return {ok, gaps};
 }

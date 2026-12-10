@@ -4,6 +4,7 @@ import {Theme} from '@astryxdesign/core/theme';
 import {neutralTheme} from '@astryxdesign/theme-neutral/built';
 import {App, type ColorMode} from './App';
 import './styles.css';
+import {AuthGate, AuthProvider} from './auth/auth';
 
 const KEY = 'hyperion.workbench.colorMode';
 
@@ -15,7 +16,7 @@ function Root() {
   useEffect(() => localStorage.setItem(KEY, mode), [mode]);
   return (
     <Theme theme={neutralTheme} mode={mode}>
-      <App mode={mode} onModeChange={setMode} />
+      <AuthProvider><AuthGate><App mode={mode} onModeChange={setMode} /></AuthGate></AuthProvider>
     </Theme>
   );
 }
