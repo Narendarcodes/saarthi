@@ -394,3 +394,20 @@ img, svg, canvas { max-width: 100%; }
   .hy-w1__actions { flex-wrap: wrap; }
 }
 .hy-w1-chip { border-radius: 10px; }
+/* IRC checks (dynamic requirements) */
+.hy-irc__summary { font-size: 15px; margin: 4px 0 8px; }
+.hy-irc__toggle { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; margin: 6px 0 10px; }
+.hy-irc__list { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; }
+.hy-irc__card { border: 1px solid var(--color-border); border-left-width: 4px; border-radius: 10px; padding: 12px 14px; background: var(--color-background-surface, #fff); }
+.hy-irc__card[data-tone="bad"] { border-left-color: #C0392B; } .hy-irc__card[data-tone="warn"] { border-left-color: #E0A100; } .hy-irc__card[data-tone="ok"] { border-left-color: #2E8B57; }
+.hy-irc__top { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; }
+.hy-irc__state { font-weight: 600; }
+.hy-irc__quote { margin: 8px 0; padding: 6px 10px; border-left: 3px solid var(--color-border); font-style: italic; font-size: 14px; }
+.hy-irc__plain { margin: 4px 0; }
+.hy-irc__tbl { width: 100%; border-collapse: collapse; font-size: 13px; margin: 6px 0; display: block; overflow-x: auto; }
+.hy-irc__tbl th, .hy-irc__tbl td { text-align: left; padding: 4px 8px; border-top: 1px solid var(--color-border); }
+.hy-irc__needs { color: #8A5A00; font-size: 13px; }
+.hy-irc__err { color: #C0392B; }
+.hy-irc__act { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-end; margin-top: 8px; }
+.hy-irc__act > span { margin-right: auto; }
+.hy-irc__miss { columns: 2 240px; font-size: 13px; }

@@ -249,10 +249,33 @@ def dpr_catalog(conn, args, emb):
             "extraction": dpr_extract_status(conn, {"project": project}, None), "embedding_models": models}
 
 
+def dpr_requirement_review(conn, args, emb):
+    """Expert decision on one dynamic requirement (confirm / edit / reject), append-only in review_decisions."""
+    req_id, action, reviewer = _req(args, "req_id", "action", "reviewer")
+    if action not in ("accept", "modify", "reject"):
+        raise ToolError("action must be accept, modify or reject")
+    if action in ("modify", "reject") and not args.get("reason"):
+        raise ToolError(f"{action} needs a reason")
+    from psycopg.types.json import Json
+    row = conn.execute(
+        "INSERT INTO validation.review_decisions (target_type, target_id, action, corrected_value, reviewer, reason) "
+        "VALUES ('rule',%s,%s,%s,%s,%s) RETURNING id, created_at",
+        ("REQ:" + str(req_id), action, Json(args.get("corrected")) if args.get("corrected") is not None else None, reviewer, args.get("reason"))).fetchone()
+    return {"decision_id": row["id"], "req_id": req_id, "action": action, "at": row["created_at"].isoformat()}
+
+
+def dpr_requirement_decisions(conn, args, emb):
+    """Read-only: latest expert decision per dynamic requirement."""
+    rows = conn.execute("SELECT DISTINCT ON (target_id) substr(target_id, 5) AS req_id, action, reviewer, reason, created_at "
+                        "FROM validation.review_decisions WHERE target_type='rule' AND target_id LIKE 'REQ:%%' "
+                        "ORDER BY target_id, created_at DESC, id DESC").fetchall()
+    return {"decisions": {r["req_id"]: {**dict(r), "created_at": r["created_at"].isoformat()} for r in rows}}
+
+
 TOOLS = {f.__name__: f for f in (dpr_register, dpr_ingest, std_ingest, dpr_facts, dpr_evidence_search, dpr_standards_search,
                                  dpr_applicability, dpr_validate, dpr_findings, dpr_review, dpr_review_history,
-                                 dpr_extract_status, dpr_catalog)}
-WRITES = {"dpr_register", "dpr_ingest", "std_ingest", "dpr_applicability", "dpr_validate", "dpr_review",
+                                 dpr_extract_status, dpr_catalog, dpr_requirement_review, dpr_requirement_decisions)}
+WRITES = {"dpr_register", "dpr_ingest", "std_ingest", "dpr_applicability", "dpr_validate", "dpr_review", "dpr_requirement_review",
           "dpr_evidence_search", "dpr_standards_search"}  # searches log a retrieval_run row
 
 

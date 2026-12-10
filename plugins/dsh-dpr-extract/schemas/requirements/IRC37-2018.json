@@ -1,0 +1,177 @@
+[
+ {
+  "req_id": "IRC:37-2018/4.2.2/a",
+  "edition": "IRC:37-2018",
+  "clause_no": "4.2.2",
+  "kind": "judgement",
+  "strength": "shall",
+  "verbatim": "Traffic growth rates shall be established for each category of commercial vehicles.",
+  "plain": "Check that the DPR gives a growth rate for every commercial vehicle category.",
+  "applies_to": "All roads",
+  "officer_prompt": "Does the DPR derive a growth rate per vehicle category (not one blanket rate)?",
+  "status": "draft",
+  "drafted_by": "Hark (Mistral key returned 401)"
+ },
+ {
+  "req_id": "IRC:37-2018/4.2.2/b",
+  "edition": "IRC:37-2018",
+  "clause_no": "4.2.2",
+  "kind": "limit",
+  "strength": "should",
+  "verbatim": "In the absence of data for estimation of the annual growth rate of commercial vehicles or when the estimated growth rate is less than 5 per cent, a minimum annual growth rate of 5 per cent should be used for commercial vehicles for estimating the design traffic.",
+  "plain": "Check that every commercial vehicle growth rate used is at least 5%.",
+  "applies_to": "All roads",
+  "parameter": "pavement.growth.*",
+  "op": ">=",
+  "value": 5,
+  "unit": "%",
+  "status": "draft",
+  "drafted_by": "Hark (Mistral key returned 401)"
+ },
+ {
+  "req_id": "IRC:37-2018/4.3.1/a",
+  "edition": "IRC:37-2018",
+  "clause_no": "4.3.1",
+  "kind": "conditional",
+  "strength": "recommended",
+  "verbatim": "It is recommended that a design period of 20 years may be adopted for the structural design of pavements for National Highways, State Highways and Urban Roads.",
+  "plain": "Check that the design period is at least 20 years on NH, SH and urban roads (15 years elsewhere).",
+  "applies_to": "All roads; the value depends on road category",
+  "parameter": "pavement.design_period",
+  "branches": [
+   {
+    "when": "road_category in ('NH', 'SH', 'Urban')",
+    "op": ">=",
+    "value": 20
+   },
+   {
+    "when": "road_category not in ('NH', 'SH', 'Urban')",
+    "op": ">=",
+    "value": 15
+   }
+  ],
+  "status": "draft",
+  "drafted_by": "Hark (Mistral key returned 401)"
+ },
+ {
+  "req_id": "IRC:37-2018/4.3.1/b",
+  "edition": "IRC:37-2018",
+  "clause_no": "4.3.1",
+  "kind": "limit",
+  "strength": "shall",
+  "verbatim": "Otherwise, for such corridors, the pavement shall be designed for a minimum period of 30 years.",
+  "plain": "On corridors above 300 msa that are not long-life, check the design period is at least 30 years.",
+  "applies_to": "Corridors over 300 msa and expressways",
+  "applies_if": "design_msa > 300",
+  "parameter": "pavement.design_period",
+  "op": ">=",
+  "value": 30,
+  "status": "draft",
+  "drafted_by": "Hark (Mistral key returned 401)"
+ },
+ {
+  "req_id": "IRC:37-2018/4.5.1.3/a",
+  "edition": "IRC:37-2018",
+  "clause_no": "4.5.1.3",
+  "kind": "lookup",
+  "strength": "should",
+  "verbatim": "The design should be based on 50 per cent of the total number of commercial vehicles in both the directions.",
+  "plain": "On two-lane two-way roads, check the lateral distribution factor is 0.50.",
+  "applies_to": "Two-lane two-way roads",
+  "parameter": "pavement.ldf",
+  "select_by": "carriageway",
+  "table": {
+   "two_lane_two_way": 0.5
+  },
+  "status": "draft",
+  "drafted_by": "Hark (Mistral key returned 401)"
+ },
+ {
+  "req_id": "IRC:37-2018/4.5.1.4/a",
+  "edition": "IRC:37-2018",
+  "clause_no": "4.5.1.4",
+  "kind": "lookup",
+  "strength": "should",
+  "verbatim": "40 per cent of the total number (sum) of commercial vehicles in both directions should be considered for design.",
+  "plain": "On four-lane single carriageways, check the lateral distribution factor is 0.40.",
+  "applies_to": "Four-lane single carriageway roads",
+  "parameter": "pavement.ldf",
+  "select_by": "carriageway",
+  "table": {
+   "four_lane_single": 0.4
+  },
+  "status": "draft",
+  "drafted_by": "Hark (Mistral key returned 401)"
+ },
+ {
+  "req_id": "IRC:37-2018/4.5.1.5/a",
+  "edition": "IRC:37-2018",
+  "clause_no": "4.5.1.5",
+  "kind": "lookup",
+  "strength": "should",
+  "verbatim": "The design of dual two-lane carriageway roads should be based on 75 per cent of the number of commercial vehicles in each direction.",
+  "plain": "On dual two-lane roads, check the lateral distribution factor is 0.75.",
+  "applies_to": "Dual two-lane carriageways",
+  "parameter": "pavement.ldf",
+  "select_by": "carriageway",
+  "table": {
+   "dual_two_lane": 0.75
+  },
+  "status": "draft",
+  "drafted_by": "Hark (Mistral key returned 401)"
+ },
+ {
+  "req_id": "IRC:37-2018/4.5.1.5/b",
+  "edition": "IRC:37-2018",
+  "clause_no": "4.5.1.5",
+  "kind": "lookup",
+  "strength": "shall",
+  "verbatim": "For dual three-lane carriageway and dual four-lane carriageway, the distribution factors shall be 60 per cent and 45 per cent respectively.",
+  "plain": "On dual three-lane or four-lane roads, check the factor is 0.60 or 0.45.",
+  "applies_to": "Dual three- and four-lane carriageways",
+  "parameter": "pavement.ldf",
+  "select_by": "carriageway",
+  "table": {
+   "dual_three_lane": 0.6,
+   "dual_four_lane": 0.45
+  },
+  "status": "draft",
+  "drafted_by": "Hark (Mistral key returned 401)"
+ },
+ {
+  "req_id": "IRC:37-2018/4.6.1/a",
+  "edition": "IRC:37-2018",
+  "clause_no": "4.6.1",
+  "kind": "formula",
+  "strength": "should",
+  "verbatim": "The design traffic, in terms of the cumulative number of standard axles to be carried during the design period of the road, should be estimated using equation 4.5.",
+  "plain": "Recompute cumulative design traffic with equation 4.5. The equation itself is an image in the PDF, so an expert must type it in.",
+  "applies_to": "All roads",
+  "formula": null,
+  "target": "pavement.design_msa",
+  "status": "draft",
+  "drafted_by": "Hark (Mistral key returned 401)"
+ },
+ {
+  "req_id": "IRC:37-2018/4.6.1/b",
+  "edition": "IRC:37-2018",
+  "clause_no": "4.6.1",
+  "kind": "formula",
+  "strength": "should",
+  "verbatim": "D = lateral distribution factor (as explained in para 4.5) F = vehicle damage factor (VDF)",
+  "plain": "Recompute one year's 2-axle msa: trucks per day × VDF × 365 × LDF × direction split.",
+  "applies_to": "All roads",
+  "formula": "A * F * D * S * 365 / 1000000",
+  "inputs": {
+   "A": "pavement.cvpd.2axle.2029",
+   "F": "pavement.vdf.2axle.table5_1",
+   "D": "pavement.ldf.table5_1",
+   "S": "pavement.dir.table5_1"
+  },
+  "target": "pavement.msa.2axle.2029",
+  "tolerance_rel": 0.01,
+  "note": "Row check for year 2029; formula entered by Hark, pending expert confirmation.",
+  "status": "draft",
+  "drafted_by": "Hark (Mistral key returned 401)"
+ }
+]

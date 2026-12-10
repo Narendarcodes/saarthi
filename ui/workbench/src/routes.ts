@@ -18,6 +18,7 @@ export const PROJECT_SCREENS = [
   {id: 'home', label: 'Overview', nav: true},
   {id: 'evaluation-centre', label: 'Evaluation Centre', nav: true},
   {id: 'corridor', label: 'Corridor', nav: true},
+  {id: 'irc-checks', label: 'IRC checks', nav: true},
   {id: 'review-desk', label: 'Review Desk', nav: false},
   // Owner 10 Dec 03:03: Register + Observation letter are one Report screen (two tabs). Old links still resolve.
   {id: 'report', label: 'Report', nav: true},

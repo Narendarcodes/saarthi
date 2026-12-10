@@ -137,6 +137,19 @@ export function dprBridge() {
           });
           return;
         }
+        if (req.url === '/requirements') {
+          // Dynamic IRC requirements: GET latest expert decision per requirement; POST {req_id, action, reason} records one.
+          if (req.method === 'GET') return void runTool(cwd, 'dpr_requirement_decisions', {}).then(env => send(res, env.ok ? 200 : 502, env));
+          let body = '';
+          req.on('data', c => { body += c; if (body.length > 16384) req.destroy(); });
+          req.on('end', async () => {
+            let b;
+            try { b = JSON.parse(body); } catch { return send(res, 400, {ok: false, error: 'bad json'}); }
+            const env = await runTool(cwd, 'dpr_requirement_review', {req_id: String(b.req_id ?? ''), action: String(b.action ?? ''), reason: b.reason ? String(b.reason).slice(0, 500) : undefined, reviewer: reviewerName()});
+            send(res, env.ok ? 200 : 400, env);
+          });
+          return;
+        }
         if (req.url === '/review' || req.url?.startsWith('/review?')) {
           // W4: the only write path. Ask (/tool) stays read-only; dpr_review is reachable only from here.
           let body = '';

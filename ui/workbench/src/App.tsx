@@ -14,6 +14,7 @@ import {hrefFor, screenLabel, useHashRoute, type Route} from './routes';
 
 // Route-level code splitting: each screen is its own chunk.
 const ProjectsHome = lazy(() => import('./screens/ProjectsHome').then(m => ({default: m.ProjectsHome})));
+const IrcChecks = lazy(() => import('./screens/IrcChecks').then(m => ({default: m.IrcChecks})));
 const Report = lazy(() => import('./screens/Report').then(m => ({default: m.Report})));
 const ReviewRunW7 = lazy(() => import('./screens/ReviewRunW7').then(m => ({default: m.ReviewRunW7})));
 const Corridor = lazy(() => import('./screens/Corridor').then(m => ({default: m.Corridor})));
@@ -35,6 +36,7 @@ function Screen({route}: {route: Route}) {
   if (route.kind === 'project' && route.screen === 'review-desk') return <EvaluationCentre projectId={route.projectId} />;
   if (route.kind === 'project' && route.screen === 'corridor') return <Corridor projectId={route.projectId} />;
   if (route.kind === 'project' && (route.screen === 'report' || route.screen === 'register')) return <Report projectId={route.projectId} tab="register" />;
+  if (route.kind === 'project' && route.screen === 'irc-checks') return <IrcChecks />;
   if (route.kind === 'project' && route.screen === 'letter') return <Report projectId={route.projectId} tab="letter" />;
   if (route.kind === 'project' && route.screen === 'review-run') return <ReviewRunW7 projectId={route.projectId} />;
   if (route.kind === 'project' && route.screen === 'home') return <ProjectHome projectId={route.projectId} />;
