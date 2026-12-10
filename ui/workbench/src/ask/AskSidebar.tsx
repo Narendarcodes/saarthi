@@ -12,6 +12,8 @@ import {planQuestion, toParts, type AskContext} from './toolAnswer';
 import type {AnswerPart} from './answerRegistry';
 import {Saarthi, ThinkingDots, type SaarthiState} from './Saarthi';
 import {followUpsFromParts} from './followUps.ts';
+import {askLogPayload} from './askLog.ts';
+import '../review/s02.css';
 import {askStatus} from './status.ts';
 import {micLabel, probeLocalAsr, recordingSupport, transcribeClip, withTranscript, type MicState} from './voice';
 
@@ -28,7 +30,7 @@ export const LOCAL_MODEL_ENDPOINT = 'http://127.0.0.1:11434';
 export const ASK_CONNECTED = false as const;
 
 type Turn = {id: number; question: string; tool?: string; model?: string; parts?: AnswerPart[]; error?: string; pending?: boolean;
-  calls?: {name: string; sourced: number}[]; ms?: number; t0?: number;
+  calls?: {name: string; sourced: number}[]; ms?: number; t0?: number; tokens?: number | null;
   /** Phase 2: live steps from streamed AG-UI-named events (real tool calls only). */
   steps?: {key: string; label: string; done: boolean}[]; followUps?: string[]; viaTools?: boolean; actions?: {label: string; screen: string}[]};
 
@@ -125,6 +127,19 @@ export function AskSidebar({contextLabel, projectId = 'p1', onClose}: {contextLa
   const bridge = useBridge();
   const st = askStatus(bridge);
   const update = (id: number, patch: Partial<Turn>) => setTurns(ts => ts.map(t => (t.id === id ? {...t, ...patch} : t)));
+  // Spec 02 AC2.11: each finished turn (answer or error) is saved once to the review log via the bridge.
+  const [logged, setLogged] = useState<Record<number, string>>({});
+  const sent = useRef(new Set<number>());
+  useEffect(() => {
+    if (!bridge) return;
+    for (const t of turns) {
+      if (t.pending || sent.current.has(t.id) || (!t.parts && !t.error)) continue;
+      sent.current.add(t.id);
+      fetch('/api/dpr/ask-log', {method: 'POST', headers: {'content-type': 'application/json', 'x-saarthi-client': 'workbench'}, body: JSON.stringify(askLogPayload(t, true))})
+        .then(r => r.json()).catch(() => null)
+        .then(j => setLogged(s => ({...s, [t.id]: j?.ok ? 'saved' : String(j?.error ?? 'review engine not reachable')})));
+    }
+  }, [turns, bridge]);
 
   const onSubmit = (value: string) => {
     const q = value.trim();
@@ -138,13 +153,14 @@ export function AskSidebar({contextLabel, projectId = 'p1', onClose}: {contextLa
       return;
     }
     const call = bridge ? planQuestion(q, bridge) : null;
+    const t0 = performance.now();
     setTurns(t => [...t, {id, question: q, ...(call ? {tool: call.name, pending: true} : {})}]);
     if (!bridge) return;
     if (!call) return update(id, {error: 'No project selected.'});
     fetch('/api/dpr/tool', {method: 'POST', headers: {'content-type': 'application/json', 'x-saarthi-client': 'workbench'}, body: JSON.stringify(call)})
       .then(r => r.json())
-      .then(env => (env?.ok ? update(id, {pending: false, parts: toParts(call, env.result), viaTools: true, followUps: followUpsFromParts(toParts(call, env.result)),
-              actions: call.name === 'dpr_findings' ? [{label: 'Open all checks in Evaluation Centre', screen: 'evaluation-centre'}] : []}) : update(id, {pending: false, error: String(env?.error ?? 'tool failed')})))
+      .then(env => (env?.ok ? update(id, {pending: false, ms: performance.now() - t0, parts: toParts(call, env.result), viaTools: true, followUps: followUpsFromParts(toParts(call, env.result)),
+              actions: call.name === 'dpr_findings' ? [{label: 'Open all checks in Evaluation Centre', screen: 'evaluation-centre'}] : []}) : update(id, {pending: false, ms: performance.now() - t0, error: String(env?.error ?? 'tool failed')})))
       .catch(e => update(id, {pending: false, error: String(e)}));
   };
 
@@ -218,6 +234,7 @@ export function AskSidebar({contextLabel, projectId = 'p1', onClose}: {contextLa
                       </div>
                     ) : null}
                     <StepTrace turn={t} />
+                    <LogLine state={logged[t.id]} />
                   </VStack>
                 ) : t.pending ? (
                   <StepTrace turn={t} />
@@ -227,6 +244,7 @@ export function AskSidebar({contextLabel, projectId = 'p1', onClose}: {contextLa
                       <UnverifiedChip reason={t.error} />
                       <Text type="supporting" color="secondary">Not answered: {t.error}</Text>
                     </HStack>
+                    <LogLine state={logged[t.id]} />
                   </div>
                 ) : (
                   <div className="hy-unverified-block">
@@ -255,6 +273,12 @@ export function AskSidebar({contextLabel, projectId = 'p1', onClose}: {contextLa
       <div className="hy-ask__foot">Statements without a source are marked Unverified</div>
     </div>
   );
+}
+
+/** Spec 02 AC2.11: whether this turn reached the review log (shown in Run history › Activity). */
+function LogLine({state}: {state?: string}) {
+  if (!state) return null;
+  return <p className="hy-ask__logged" data-ok={state === 'saved' ? 'true' : 'false'}>{state === 'saved' ? 'Saved to the review log' : `Not saved to the review log: ${state}`}</p>;
 }
 
 /** Honest transparency: the real tool calls behind an answer (no invented "thinking"). */
@@ -334,7 +358,7 @@ export function applyEvent(t: Turn, ev: AskEvent): Turn {
     }
     case 'RUN_FINISHED': {
       const calls = (ev.calls as {name: string; sourced: number}[] | undefined) ?? [];
-      return {...t, pending: false, steps, model: String(ev.model ?? t.model ?? ''), calls, parts: (ev.parts as AnswerPart[]) ?? [],
+      return {...t, pending: false, steps, model: String(ev.model ?? t.model ?? ''), calls, tokens: typeof ev.tokens === 'number' ? ev.tokens : null, parts: (ev.parts as AnswerPart[]) ?? [],
         // AC1.10: follow-ups come from what this answer returned; the server's list is only a fallback.
         followUps: (() => { const f = followUpsFromParts((ev.parts as AnswerPart[]) ?? []); return f.length ? f : (ev.followUps as string[]) ?? []; })(), actions: (ev.actions as {label: string; screen: string}[]) ?? [],
         ms: t.t0 != null ? performance.now() - t.t0 : undefined, tool: calls.map(c => c.name).join(' + ') || 'no tool call'};

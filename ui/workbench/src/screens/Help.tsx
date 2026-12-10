@@ -67,9 +67,9 @@ export function Help() {
       <section id="review">
         <h2>Review a project</h2>
         <ol>
-          <li><b>Overview</b> shows what is open and what was not checked.</li>
+          <li><b>Overview</b> says what the DPR is, which documents it was read from, the main results and your numbered to-do list.</li>
           <li><b>Evaluation Centre</b> lists every check by area. Open a finding to see both source pages side by side.</li>
-          <li><b>Corridor</b> places findings at the chainage their source states. Findings without one are listed as project-wide.</li>
+          <li><b>By chainage</b> (a tab of the Evaluation Centre) places findings at the chainage their source states. Findings without one are listed as project-wide.</li>
           <li>Record a decision on each finding.</li>
           <li><b>Register</b> collects the draft observations. Export to Excel or PDF.</li>
           <li><b>Observation letter</b> is built from accepted findings only.</li>

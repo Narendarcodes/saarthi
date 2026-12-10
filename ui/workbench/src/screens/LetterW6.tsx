@@ -6,6 +6,9 @@ import {useSnapshot} from '../data/useSnapshot';
 import {useCorridor} from './AreaReview';
 import {buildLetter, letterParagraphs, PLACEHOLDER} from '../review/letter';
 import {DOCX_MIME, docxBytes} from '../register/docx';
+import {PDF_MIME, pdfBytes} from '../register/pdf';
+import {PURPOSE} from '../review/purpose';
+import '../review/s02.css';
 import {approxKB} from '../register/xlsx';
 import '../review/w4.css';
 import '../review/w1.css';
@@ -14,7 +17,7 @@ import '../review/w6.css';
 
 /**
  * W6 Observation letter (wireframes/doc.md W6). Built only from accepted observations in the sidecar decision log.
- * DOCX is a real file; PDF is the print stylesheet. The NHAI letter format is a labelled placeholder.
+ * DOCX and PDF are real files built from the same paragraphs (Spec 02 AC2.9); the print stylesheet stays for Ctrl+P. The NHAI letter format is a labelled placeholder.
  */
 function save(name: string, bytes: Uint8Array, mime: string) {
   const url = URL.createObjectURL(new Blob([bytes as BlobPart], {type: mime}));
@@ -34,6 +37,7 @@ export function LetterW6({projectId}: {projectId: string}) {
   const letter = useMemo(() => buildLetter(checks, review.log, project, date), [checks, review.log, project, date]);
   const paras = useMemo(() => letterParagraphs(letter), [letter]);
   const docx = useMemo(() => docxBytes(paras), [paras]);
+  const pdf = useMemo(() => pdfBytes(paras, `Observation letter · ${project}`), [paras, project]);
   const stamp = new Date().toLocaleDateString('en-CA', {timeZone: 'Asia/Kolkata'});
   const online = review.status === 'online';
   const ready = online && letter.accepted > 0;
@@ -48,14 +52,17 @@ export function LetterW6({projectId}: {projectId: string}) {
         <div>
           <p className="hy-w1__eyebrow">{project} · DPR review</p>
           <h2>Observation letter</h2>
-          <p className="hy-w1__muted">Accepted observations, grouped by area, with page references.</p>
+          <p className="hy-s2-purpose">{PURPOSE.letter}</p>
         </div>
         <div className="hy-w1__actions">
           <button type="button" className="hy-w1-btn" disabled={!ready}
             onClick={() => save(`saarthi-letter-${project}-${stamp}.docx`, docx, DOCX_MIME)}>
-            Export DOCX ({approxKB(docx.length)})
+            Export Word (.docx, {approxKB(docx.length)})
           </button>
-          <button type="button" className="hy-w1-btn" disabled={!ready} onClick={() => window.print()}>Export PDF (print)</button>
+          <button type="button" className="hy-w1-btn" disabled={!ready}
+            onClick={() => save(`saarthi-letter-${project}-${stamp}.pdf`, pdf, PDF_MIME)}>
+            Export PDF ({approxKB(pdf.length)})
+          </button>
         </div>
       </header>
 

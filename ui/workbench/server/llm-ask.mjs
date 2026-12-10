@@ -160,17 +160,20 @@ export async function askLlm(question, ctx, runTool, {cfg = llmConfig(), fetchIm
   const messages = [{role: 'system', content: SYSTEM}, {role: 'user', content: question}];
   const calls = [];
   let sources = {}, n = 0;
+  let tokens = null;   // Spec 02 AC2.10: summed usage.total_tokens when the model reports it, else null
   for (let round = 0; round <= maxRounds; round++) {
     emit({type: 'STEP_STARTED', step: round === 0 ? 'Reading your question and choosing tools' : 'Reading tool results', round});
     const body = {model: cfg.model, messages, temperature: 0, ...(round < maxRounds ? {tools: LLM_TOOLS, tool_choice: 'auto'} : {})};
     const r = await fetchImpl(`${cfg.baseUrl}/chat/completions`, {method: 'POST',
       headers: {'content-type': 'application/json', authorization: `Bearer ${cfg.apiKey}`}, body: JSON.stringify(body)});
     if (!r.ok) throw new Error(`LLM HTTP ${r.status}: ${(await r.text()).slice(0, 200)}`);
-    const msg = (await r.json()).choices?.[0]?.message ?? {};
+    const reply = await r.json();
+    if (typeof reply?.usage?.total_tokens === 'number') tokens = (tokens ?? 0) + reply.usage.total_tokens;
+    const msg = reply.choices?.[0]?.message ?? {};
     const tcs = msg.tool_calls ?? [];
     if (!tcs.length) {
       log(`[ask-llm] model=${cfg.model} final answer after ${calls.length} tool call(s)`);
-      const out = {model: cfg.model, calls, parts: [...toLlmParts(msg.content, sources), ...components], ...nextSteps(calls)};
+      const out = {model: cfg.model, tokens, calls, parts: [...toLlmParts(msg.content, sources), ...components], ...nextSteps(calls)};
       emit({type: 'STEP_FINISHED', step: 'Writing the answer', round});
       emit({type: 'RUN_FINISHED', ...out});
       return out;

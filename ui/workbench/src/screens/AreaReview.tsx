@@ -137,7 +137,7 @@ function CheckList({checks, saved, onOpen}: {checks: Check[]; saved: Saved; onOp
   );
 }
 
-function Drawer({check, onClose}: {check: Check; onClose: () => void}) {
+export function Drawer({check, onClose}: {check: Check; onClose: () => void}) {
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', k);

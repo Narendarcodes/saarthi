@@ -8,6 +8,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {askLlm, llmConfig, probeLlm} from './llm-ask.mjs';
 import {handleReview} from './review.mjs';
+import {askLogArgs} from './asklog.mjs';
 
 export const ASK_TOOLS = ['dpr_findings', 'dpr_standards_search', 'dpr_evidence_search', 'dpr_facts'];
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
@@ -88,7 +89,7 @@ export function postAllowed(h) {
 }
 export const reviewerName = () => (process.env.HYPERION_REVIEWER || '').trim() || 'Unidentified';
 
-/** Vite plugin. Health: GET /api/dpr/health. Live data: GET /api/dpr/snapshot (findings), GET /api/dpr/catalog (standards, rules, documents, runs, models). Decisions (W4): GET|POST /api/dpr/review. Call: POST /api/dpr/tool {name, args}. Source PDF: GET /api/dpr/doc/<revision id>. */
+/** Vite plugin. Health: GET /api/dpr/health. Live data: GET /api/dpr/snapshot (findings), GET /api/dpr/catalog (standards, rules, documents, runs, models). Decisions (W4): GET|POST /api/dpr/review. Spec 02: GET /api/dpr/project-facts, GET /api/dpr/activity, POST /api/dpr/ask-log. Call: POST /api/dpr/tool {name, args}. Source PDF: GET /api/dpr/doc/<revision id>. */
 export function dprBridge() {
   return {
     name: 'saarthi-dpr-bridge',
@@ -111,6 +112,26 @@ export function dprBridge() {
           if (!project) return send(res, 404, {ok: false, error: 'HYPERION_PROJECT not set'});
           if (req.url === '/catalog') return void runTool(cwd, 'dpr_catalog', {project}).then(env => send(res, env.ok ? 200 : 502, env));
           return void liveSnapshot(cwd, project).then(snap => (snap ? send(res, 200, snap) : send(res, 502, {ok: false, error: 'export failed'})));
+        }
+        // Spec 02: project identity facts (AC2.1) and the activity/telemetry log (AC2.10), read-only.
+        if (req.method === 'GET' && (req.url === '/project-facts' || req.url === '/activity')) {
+          if (!project) return send(res, 404, {ok: false, error: 'HYPERION_PROJECT not set'});
+          const call = req.url === '/activity' ? ['dpr_activity', {project}] : ['dpr_facts', {project, prefix: 'project.'}];
+          return void runTool(cwd, call[0], call[1]).then(env => send(res, env.ok ? 200 : 502, env));
+        }
+        // Spec 02 AC2.11: an Ask question + answer summary + sources goes to the review log. Reviewer and project from the bridge.
+        if (req.method === 'POST' && req.url === '/ask-log') {
+          let body = '';
+          req.on('data', c => { body += c; if (body.length > 65536) req.destroy(); });
+          req.on('end', async () => {
+            let b;
+            try { b = JSON.parse(body); } catch { return send(res, 400, {ok: false, error: 'bad json'}); }
+            const a = askLogArgs(b, reviewerName(), project);
+            if (!a.ok) return send(res, 400, a);
+            const env = await runTool(cwd, 'dpr_ask_log', a.args);
+            send(res, env.ok ? 200 : 502, env);
+          });
+          return;
         }
         if (req.method === 'POST' && req.url === '/ask') {
           const cfg = llmConfig();

@@ -1,3 +1,4 @@
+import {PURPOSE} from '../review/purpose';
 import {useMemo, useState} from 'react';
 import {createPortal} from 'react-dom';
 import {buildChecks} from '../review/areas';
@@ -41,7 +42,6 @@ export function RegisterW5({projectId}: {projectId: string}) {
   const xlsx = useMemo(() => { const s = exportSheet(project, stage, rows); return xlsxBytes('Register', s.rows, [s.header]); }, [project, stage, rows]);
   const meta = LIFECYCLE.find(l => l.id === stage)!;
   const stamp = new Date().toLocaleDateString('en-CA', {timeZone: 'Asia/Kolkata'});
-  const pages = Math.max(1, Math.ceil(rows.length / 8));
 
   if (loaded && !snapshot) {
     return <div className="hy-w4 hy-w1"><h2>Observations</h2><p className="hy-w1__muted">No review results for this project yet.</p></div>;
@@ -53,15 +53,13 @@ export function RegisterW5({projectId}: {projectId: string}) {
         <div>
           <p className="hy-w1__eyebrow">{project} · DPR review</p>
           <h2>Observations</h2>
+          <p className="hy-s2-purpose">{PURPOSE.observations}</p>
           <p className="hy-w1__muted">{EXPORT_NOTE}. After the consultant replies, this table becomes the compliance matrix.</p>
         </div>
         <div className="hy-w1__actions">
           <button type="button" className="hy-w1-btn" disabled={!rows.length}
             onClick={() => save(`saarthi-register-${project}-${stage}-${stamp}.xlsx`, xlsx, XLSX_MIME)}>
-            Export XLSX ({approxKB(xlsx.length)})
-          </button>
-          <button type="button" className="hy-w1-btn" disabled={!rows.length} onClick={() => window.print()}>
-            Export PDF (print, ~{pages} page{pages === 1 ? '' : 's'})
+            Export Excel (.xlsx, {approxKB(xlsx.length)})
           </button>
           <span className="hy-w1__muted">Exports hold the {rows.length} visible row{rows.length === 1 ? '' : 's'}, each with its source document and page.</span>
         </div>

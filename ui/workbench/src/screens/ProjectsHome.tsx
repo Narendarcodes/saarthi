@@ -68,7 +68,7 @@ function ProjectCard({p}: {p: ProjectSummary}) {
           </Text>
           <HStack gap={2}>
             <a className="hy-hw__btn hy-hw__btn--primary" href={go('evaluation-centre')}>{open ? `Review ${open} open` : 'Open review'}</a>
-            {p.extent ? <a className="hy-hw__btn" href={go('corridor')}>Corridor</a> : null}
+            {p.extent ? <a className="hy-hw__btn" href={go('corridor')}>By chainage</a> : null}
           </HStack>
         </HStack>
       </VStack>
