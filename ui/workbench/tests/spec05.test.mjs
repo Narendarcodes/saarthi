@@ -5,7 +5,7 @@ import {mkdtempSync, readFileSync, statSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {addUser, findUser, gate, hashPassword, loadUsers, login, logout, parseAddArgs, parseCookie, roleFor, sessionFrom, verifyPassword} from '../server/auth.mjs';
-import {detect, useModel} from '../server/models.mjs';
+import {detect} from '../server/models.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'sa-auth-'));
 const file = join(dir, 'users.json');
@@ -82,12 +82,12 @@ test('AC5.3 gate: signed out is 401, Reviewer cannot do Admin actions, sign-in o
   assert.equal(gate('GET', '/catalog', {}, []), null);
   const admin = login('asha', 'correct horse 1', users).cookie.split(';')[0];
   assert.equal(gate('POST', '/kb', {cookie: admin}, users), null);
-  assert.equal(roleFor('POST', '/models/use'), 'admin');
+  assert.equal(roleFor('POST', '/llm/discover'), 'admin');
   assert.equal(roleFor('GET', '/kb'), null);
   assert.equal(roleFor('POST', '/review'), null);
 });
 
-test('AC5.4 Model Hub detects local servers and switches only to a detected model', async () => {
+test('AC5.4 auto-detect finds local model servers (adding one is AC5.22)', async () => {
   const fake = async url => {
     if (url.includes(':11434')) return {ok: true, json: async () => ({models: [{name: 'qwen2.5:7b'}]})};
     throw new Error('refused');
@@ -95,10 +95,4 @@ test('AC5.4 Model Hub detects local servers and switches only to a detected mode
   const d = await detect(fake);
   assert.deepEqual(d.find(x => x.id === 'ollama'), {id: 'ollama', label: 'Ollama', found: true, base_url: 'http://127.0.0.1:11434/v1', models: ['qwen2.5:7b']});
   assert.equal(d.find(x => x.id === 'lmstudio').found, false);
-  const env = {HYPERION_LLM_API_KEY: 'secret'};
-  assert.equal((await useModel({server: 'ollama', model: 'llama3'}, env, fake))[0], 400);
-  const [code] = await useModel({server: 'ollama', model: 'qwen2.5:7b'}, env, fake);
-  assert.equal(code, 200);
-  assert.equal(env.HYPERION_LLM_MODEL, 'qwen2.5:7b');
-  assert.equal(env.HYPERION_LLM_API_KEY, undefined);
 });

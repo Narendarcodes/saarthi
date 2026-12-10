@@ -4,10 +4,12 @@
 // from env) and writes sentences that must cite source ids (S1..Sn) minted from tool results.
 // A sentence with no valid source id becomes an unsourced part, which the UI renders as UNVERIFIED.
 
-export function llmConfig(env = process.env) {
-  const baseUrl = env.HYPERION_LLM_BASE_URL, model = env.HYPERION_LLM_MODEL;
-  if (!baseUrl || !model) return null;
-  return {baseUrl: baseUrl.replace(/\/+$/, ''), model, apiKey: env.HYPERION_LLM_API_KEY || 'injected'};
+import {llmFor} from './llm-providers.mjs';
+
+/** t11: the Ask model = settings llm.routes.ask (the HYPERION_LLM_* env is the base layer), key from credentials. */
+export function llmConfig(env = process.env, job = 'ask') {
+  const c = llmFor(job, {env});
+  return c ? {baseUrl: c.baseUrl, model: c.model, apiKey: c.apiKey} : null;
 }
 
 /**

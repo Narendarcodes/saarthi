@@ -4,7 +4,7 @@ import type {ReactNode} from 'react';
  * t12: Settings is a projection of contributions, after Hyperion ui-settings slots:
  *  - a section (settings.section) is one page in the nav rail, owned by the feature it configures;
  *  - a General row (settings.general.item) is one preference that needs no page of its own.
- * The shell owns no rows and no copy of its own. Model Hub (t11) registers its Models section here.
+ * The shell owns no rows and no copy of its own. Models (t11, ModelsSection.tsx) is registered as an Admin-only section.
  */
 export type SettingsSection = {id: string; order: number; label: string; adminOnly?: boolean; render: () => ReactNode};
 export type GeneralItem = {id: string; order: number; render: () => ReactNode};

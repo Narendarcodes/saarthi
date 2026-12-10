@@ -116,6 +116,8 @@ export function logout(headers) {
 export function roleFor(method, url) {
   const path = String(url || '').split('?')[0];
   if (method !== 'GET' && (path === '/kb' || path.startsWith('/models'))) return 'admin';
+  // Models settings (llm providers, credentials) are Admin-only, reads included (Hyperion: the Models section).
+  if (path.startsWith('/llm/') || path.startsWith('/credentials/')) return 'admin';
   return null;
 }
 

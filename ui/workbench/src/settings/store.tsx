@@ -7,7 +7,7 @@ import {createContext, useCallback, useContext, useEffect, useMemo, useRef, useS
  * One read at start (GET /api/dpr/settings); a write folds its answer back in with no re-read; a refused write
  * (409, changed elsewhere) folds in the latest view it returns. Scopes are per namespace.
  */
-export type Op = {op: 'set'; field: string; value: unknown} | {op: 'unset'; field: string};
+export type Op = {op: 'set'; path: string[]; value: unknown} | {op: 'unset'; path: string[]};
 const H = {'content-type': 'application/json', 'x-saarthi-client': 'workbench'};
 
 type Ctx = {doc: SettingsDoc | null; error: string | null; mutate: (ns: string, ops: Op[]) => Promise<boolean>};
@@ -46,8 +46,8 @@ export function useSettingsScope<T extends Record<string, unknown>>(ns: string, 
     user: (v?.user ?? {}) as Partial<T>,
     writable: v?.writable ?? false,
     error,
-    set: (field: keyof T & string, value: unknown) => mutate(ns, [{op: 'set', field, value}]),
-    unset: (field: keyof T & string) => mutate(ns, [{op: 'unset', field}]),
+    set: (field: keyof T & string, value: unknown) => mutate(ns, [{op: 'set', path: [field], value}]),
+    unset: (field: keyof T & string) => mutate(ns, [{op: 'unset', path: [field]}]),
   };
 }
 

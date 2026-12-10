@@ -3,7 +3,9 @@ import {SegmentedControl, SegmentedControlItem} from '@astryxdesign/core/Segment
 import {canAdmin, useAuth} from '../auth/auth';
 import {ASK_DEFAULTS, THEME_DEFAULTS, useSettingsScope} from './store';
 import {listGeneralItems, registerGeneralItem, registerSection, visibleSections} from './registry';
+import {ModelsSection} from './ModelsSection';
 import './settings.css';
+import './models.css';
 
 /**
  * t12 Settings shell, after Hyperion ui-settings-general SettingsRoot: a modal panel with the section nav rail
@@ -14,6 +16,7 @@ export function SettingsRoot({onClose, initial}: {onClose: () => void; initial?:
   const auth = useAuth();
   const rows = visibleSections(canAdmin(auth));
   const [activeId, setActiveId] = useState(initial);
+  useEffect(() => { if (initial) setActiveId(initial); }, [initial]);
   const active = rows.find(r => r.id === activeId) ?? rows[0];
   const titleId = useId();
   const close = useRef<HTMLButtonElement | null>(null);
@@ -105,6 +108,7 @@ function AnswerViewRow() {
 
 // Registrations (Hyperion order: general 0; appearance 10, font-size 11, transcript-view 12).
 registerSection({id: 'general', order: 0, label: 'General', render: () => <GeneralSection />});
+registerSection({id: 'models', order: 10, label: 'Models', adminOnly: true, render: () => <ModelsSection />});
 registerGeneralItem({id: 'appearance', order: 10, render: () => <AppearanceRow />});
 registerGeneralItem({id: 'font-size', order: 11, render: () => <FontSizeRow />});
 registerGeneralItem({id: 'transcript-view', order: 12, render: () => <AnswerViewRow />});

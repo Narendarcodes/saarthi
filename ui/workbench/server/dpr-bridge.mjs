@@ -14,7 +14,9 @@ import {handleSetup} from './setup.mjs';
 import {handleKb} from './kb.mjs';
 import {authEnabled, gate, login, logout, sessionFrom, publicUser} from './auth.mjs';
 import {describe as describeSettings, mutate as mutateSettings} from './settings.mjs';
-import {detect, useModel} from './models.mjs';
+import {detect} from './models.mjs';
+import {directory as llmDirectory, discoverModels} from './llm-providers.mjs';
+import {set as setCredential, unset as unsetCredential} from './credentials.mjs';
 
 export const ASK_TOOLS = ['dpr_findings', 'dpr_standards_search', 'dpr_evidence_search', 'dpr_facts'];
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
@@ -135,8 +137,15 @@ export function dprBridge() {
         }
         // Spec 05: Model Hub auto-detect (read for anyone signed in; switching the model is Admin only via gate()).
         if (req.method === 'GET' && req.url === '/models/detect') return void detect().then(d => send(res, 200, {ok: true, result: {servers: d}}));
-        if (req.method === 'POST' && req.url === '/models/use') {
-          return readBody(async b => { let j; try { j = JSON.parse(b); } catch { return send(res, 400, {ok: false, error: 'bad json'}); } const [c, o] = await useModel(j); send(res, c, o); });
+        // t11: Settings > Models (Admin; gate() enforces). Provider directory joined with credential status (no values).
+        if (req.method === 'GET' && req.url === '/llm/providers') return void llmDirectory().then(d => send(res, 200, {ok: true, result: d}));
+        if (req.method === 'POST' && ['/llm/discover', '/credentials/set', '/credentials/unset'].includes(req.url)) {
+          return readBody(async b => {
+            let j; try { j = JSON.parse(b); } catch { return send(res, 400, {ok: false, error: 'bad json'}); }
+            const [c, o] = req.url === '/llm/discover' ? await discoverModels(j)
+              : req.url === '/credentials/set' ? setCredential(j?.ref, j?.value) : unsetCredential(j?.ref);
+            send(res, c, o);
+          });
         }
         if (req.method === 'GET' && req.url === '/health') {
           return void probeLlm().then(p => send(res, 200, {ok: true, project: process.env.HYPERION_PROJECT || null,
@@ -173,7 +182,7 @@ export function dprBridge() {
         // Spec 06: the observation letter's narrative drafted by the configured model under the No-source-no-claim guard.
         // The page sends the structured observations it built from stored findings; the draft is logged (model, ms, tokens).
         if (req.method === 'POST' && req.url === '/letter-draft') {
-          const cfg = llmConfig();
+          const cfg = llmConfig(process.env, 'letter');
           let body = '';
           req.on('data', c => { body += c; if (body.length > 400_000) req.destroy(); });
           req.on('end', async () => {

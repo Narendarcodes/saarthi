@@ -75,7 +75,7 @@ export function buildActions(s: ActionState): Action[] {
       why: 'Checks against these codes cannot run until each edition is in the library.'});
   }
   if (s.model.configured && s.model.ok === false) {
-    out.push({text: 'Fix the model key', button: 'Open Model Hub', href: hrefFor({kind: 'workspace', screen: 'model-hub'}),
+    out.push({text: 'Fix the model key', button: 'Open Models settings', href: hrefFor({kind: 'workspace', screen: 'model-hub'}),
       why: `Model offline${s.model.reason ? `: ${s.model.reason}` : ''}. Ask answers from the review tools until then.`});
   }
   if (s.accepted > 0) {

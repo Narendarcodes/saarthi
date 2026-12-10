@@ -1,23 +1,26 @@
-// t12 Settings, after Hyperion-workbench packages/client/ui-settings (+ chat-settings.ts, locale-settings.ts):
-// one settings document per machine, one namespace per feature, each namespace a schema of fields with
-// allowed values and a default. A field present in `user` overrides the default; unset clears it. Every write is
-// fenced by the namespace revision (expectedRevision), so a concurrent write from another tab is refused (409)
-// instead of silently overwritten. File lives OUTSIDE the repo (HYPERION_SETTINGS_FILE, default
-// ~/.saarthi-settings.json, mode 600). Namespaces marked admin are written by an Admin only.
+// Saarthi settings service, after Hyperion packages/settings/settings + settings-file:
+// owners register a namespace with a schema (and optionally a composition `base` and a `validate`), the user
+// document stores only overrides, and the resolved value = schema defaults -> base -> user. Writes are path ops
+// fenced by the namespace revision (stale = 409 conflict). Stored in one file outside the repo
+// (HYPERION_SETTINGS_FILE, default ~/.saarthi-settings.json, mode 600). Admin namespaces refuse a Reviewer.
 import {existsSync, readFileSync, writeFileSync, chmodSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
+import {S, check, defaultOf, merge, getPath, setPath, unsetPath} from './schema.mjs';
 
-const oneOf = (values, def) => ({kind: 'enum', values, default: def});
-const intRange = (min, max, def) => ({kind: 'int', min, max, default: def});
+const registry = new Map();
 
-/** Namespace -> {admin, fields}. Features own their namespace, as in Hyperion (theme, ui-chat, ...). */
-export const SCHEMAS = {
-  // ui-theme: Appearance + Font size rows (font size affects Ask conversation text only).
-  'theme': {admin: false, fields: {appearance: oneOf(['light', 'dark', 'system'], 'system'), fontSize: intRange(12, 20, 14)}},
-  // ui-chat: completed-answer transcript view. compact = the worked steps stay folded (Hyperion default).
-  'ask': {admin: false, fields: {transcriptView: oneOf(['normal', 'compact'], 'compact')}},
-};
+/** Register a namespace (Hyperion settings.register). base(env) is the composition layer; validate refuses writes. */
+export function register(ns, {schema, admin = false, base = () => ({}), validate, applies = 'live'}) {
+  if (!/^[a-z][a-z0-9-]*$/.test(ns)) throw new Error(`bad namespace ${ns}`);
+  registry.set(ns, {schema, admin, base, validate, applies});
+  return () => registry.delete(ns);
+}
+export const namespaces = () => [...registry.keys()];
+
+// General preferences (ui-theme, ui-chat). Owners outside this file register theirs (llm-providers.mjs).
+register('theme', {schema: S.object({appearance: S.enum(['light', 'dark', 'system'], 'system'), fontSize: S.int(12, 20, 14)})});
+register('ask', {schema: S.object({transcriptView: S.enum(['normal', 'compact'], 'compact')})});
 
 export const settingsFile = (env = process.env) => env.HYPERION_SETTINGS_FILE || join(homedir(), '.saarthi-settings.json');
 
@@ -26,55 +29,60 @@ function readDoc(file) {
   try { const d = JSON.parse(readFileSync(file, 'utf8')); return d && typeof d === 'object' && !Array.isArray(d) ? d : {}; } catch { return {}; }
 }
 
-export function validField(spec, v) {
-  if (!spec) return false;
-  if (spec.kind === 'enum') return spec.values.includes(v);
-  if (spec.kind === 'int') return Number.isInteger(v) && v >= spec.min && v <= spec.max;
-  return false;
+function resolve(ns, user, env) {
+  const r = registry.get(ns);
+  return merge(merge(defaultOf(r.schema), r.base(env) ?? {}), user);
 }
 
-const defaults = ns => Object.fromEntries(Object.entries(SCHEMAS[ns].fields).map(([k, s]) => [k, s.default]));
-const fieldSchema = ns => Object.fromEntries(Object.entries(SCHEMAS[ns].fields).map(([k, s]) => [k, {...s}]));
-
-/** One namespace as the browser sees it. Invalid stored values are dropped, never half-decoded. */
-export function view(ns, doc, role = 'admin') {
+/** One namespace as the browser sees it (Hyperion SettingsNamespaceView). A stored section that fails the schema is ignored. */
+export function view(ns, doc, role = 'admin', env = process.env) {
+  const r = registry.get(ns);
   const raw = doc[ns] && typeof doc[ns] === 'object' ? doc[ns] : {};
-  const user = {};
-  for (const [k, v] of Object.entries(raw.user ?? {})) if (validField(SCHEMAS[ns].fields[k], v)) user[k] = v;
-  const base = defaults(ns);
-  return {namespace: ns, base, user, value: {...base, ...user}, revision: Number(raw.revision) || 0,
-    writable: !SCHEMAS[ns].admin || role === 'admin', schema: fieldSchema(ns)};
+  let user = raw.user && typeof raw.user === 'object' ? raw.user : {};
+  let value;
+  try { value = resolve(ns, user, env); check(r.schema, value); r.validate?.(value); }
+  catch { user = {}; value = resolve(ns, user, env); }
+  return {namespace: ns, base: r.base(env) ?? {}, user, value, revision: Number(raw.revision) || 0,
+    writable: !r.admin || role === 'admin', admin: r.admin, applies: r.applies, schema: r.schema};
 }
 
-/** Every namespace (settings.describe). role = signed-in role, or 'admin' when sign-in is off. */
-export function describe(role = 'admin', file = settingsFile()) {
+/** Every namespace the role may read. Admin namespaces are left out for a Reviewer. */
+export function describe(role = 'admin', file = settingsFile(), env = process.env) {
   const doc = readDoc(file);
-  return Object.fromEntries(Object.keys(SCHEMAS).map(ns => [ns, view(ns, doc, role)]));
+  return Object.fromEntries(namespaces().filter(ns => !registry.get(ns).admin || role === 'admin').map(ns => [ns, view(ns, doc, role, env)]));
 }
 
-/** ops: [{op:'set', field, value} | {op:'unset', field}], applied in order, atomically. Returns [status, body]. */
-export function mutate({namespace, ops, expectedRevision} = {}, role = 'admin', file = settingsFile()) {
-  const s = SCHEMAS[namespace];
-  if (!s) return [400, {ok: false, error: `unknown settings namespace: ${namespace}`}];
-  if (s.admin && role !== 'admin') return [403, {ok: false, error: 'Admin only'}];
+/** Resolved value for server-side owners (never fails: falls back to defaults + base). */
+export function get(ns, file = settingsFile(), env = process.env) { return view(ns, readDoc(file), 'admin', env).value; }
+
+/**
+ * ops: [{op:'set', path:[...], value} | {op:'unset', path:[...]}] (legacy {field} = path [field]), applied in order,
+ * atomically: the whole resolved section must pass the schema and the owner's validate, or nothing is written.
+ */
+export function mutate({namespace, ops, expectedRevision} = {}, role = 'admin', file = settingsFile(), env = process.env) {
+  const r = registry.get(namespace);
+  if (!r) return [400, {ok: false, error: `unknown settings namespace: ${namespace}`}];
+  if (r.admin && role !== 'admin') return [403, {ok: false, error: 'Admin only'}];
   if (!Array.isArray(ops) || !ops.length) return [400, {ok: false, error: 'ops required'}];
   const doc = readDoc(file);
-  const cur = view(namespace, doc, role);
+  const cur = view(namespace, doc, role, env);
   if (!Number.isInteger(expectedRevision) || expectedRevision !== cur.revision) {
-    return [409, {ok: false, error: 'Settings changed elsewhere. Showing the latest.', view: cur}];
+    return [409, {ok: false, code: 'settings/conflict', error: 'Settings changed elsewhere. Showing the latest.', view: cur}];
   }
-  const user = {...cur.user};
+  let user = cur.user;
   for (const o of ops) {
-    const f = s.fields[o?.field];
-    if (!f) return [400, {ok: false, error: `unknown field: ${namespace}.${o?.field}`}];
-    if (o.op === 'unset') delete user[o.field];
-    else if (o.op === 'set') {
-      if (!validField(f, o.value)) return [400, {ok: false, error: `invalid value for ${namespace}.${o.field}`}];
-      user[o.field] = o.value;
-    } else return [400, {ok: false, error: `unknown op: ${o.op}`}];
+    const path = Array.isArray(o?.path) ? o.path : typeof o?.field === 'string' ? [o.field] : null;
+    if (!path?.length || !path.every(k => typeof k === 'string' && k.length && k !== '__proto__')) return [400, {ok: false, error: 'bad path'}];
+    if (o.op === 'set') user = setPath(user, path, o.value);
+    else if (o.op === 'unset') user = unsetPath(user, path);
+    else return [400, {ok: false, error: `unknown op: ${o.op}`}];
   }
+  const next = resolve(namespace, user, env);
+  try { check(r.schema, next); r.validate?.(next); }
+  catch (e) { return [400, {ok: false, error: `invalid: ${e.message}`}]; }
   doc[namespace] = {revision: cur.revision + 1, user};
   writeFileSync(file, JSON.stringify(doc, null, 2));
   try { chmodSync(file, 0o600); } catch { /* best effort */ }
-  return [200, {ok: true, view: view(namespace, doc, role)}];
+  return [200, {ok: true, view: view(namespace, doc, role, env)}];
 }
+export {getPath};
