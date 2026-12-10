@@ -11,7 +11,7 @@ export const WORKSPACE_SCREENS = [
   {id: 'projects', label: 'Projects', nav: true},
   {id: 'knowledge-base', label: 'Knowledge Base', nav: true},
   {id: 'model-hub', label: 'Model Hub', nav: true},
-  {id: 'settings', label: 'Settings', nav: true},
+  {id: 'settings', label: 'Settings', nav: false},
   {id: 'help', label: 'Help', nav: true},
   {id: 'new-project', label: 'New project', nav: false},
 ] as const;

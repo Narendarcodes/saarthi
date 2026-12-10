@@ -75,12 +75,22 @@ export function Help() {
         </ul>
       </section>
 
+      <section id="settings">
+        <h2>Settings</h2>
+        <ul>
+          <li>Open <b>Settings</b> from the bottom of the sidebar. It opens over the screen you are on; close it with ✕, Esc or a click outside.</li>
+          <li><b>General</b>: Appearance (Light, Dark or System), Font size (the assistant's conversation text only) and Answer view (Compact keeps the worked steps folded under each answer; Normal shows them).</li>
+          <li>Settings are saved on this machine for everyone who uses it. If another window changed a setting first, Saarthi shows the latest value instead of overwriting it.</li>
+          <li>Sign out is at the bottom of the sidebar, under your name.</li>
+        </ul>
+      </section>
+
       <section id="roles">
         <h2>Sign-in and roles</h2>
         <ul>
           <li>Admin: sets up models, imports standards, confirms or rejects rules, and reviews.</li>
           <li>Reviewer: reviews projects, records decisions and drafts letters.</li>
-          <li>Each account has a username, an email and a display name. Sign in with your <b>username or email</b> (capital letters don't matter) and your password. The display name is what the review log and Settings show.</li>
+          <li>Each account has a username, an email and a display name. Sign in with your <b>username or email</b> (capital letters don't matter) and your password. The display name is what the review log and the sidebar show.</li>
           <li>Accounts live on this machine only. To add one, the Admin runs <code>node ui/workbench/server/auth.mjs add --username asha --email asha@example.org --name "Asha Rao" --role admin</code> (or <code>--role reviewer</code>) and types the password (at least 10 characters). Running it again with the same username replaces that account. Sign-in turns on with the first account.</li>
           <li>Sessions end after 12 hours or when the server restarts. Five wrong passwords lock that account for 5 minutes.</li>
         </ul>

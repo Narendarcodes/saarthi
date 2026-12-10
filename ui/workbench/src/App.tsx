@@ -8,7 +8,7 @@ import {ASK_WIDTH, clampAskWidth, readAskOpen, readAskWidth, writeAskOpen, write
 import {Saarthi} from './ask/Saarthi';
 import {ColorModeContext} from './shell/colorMode';
 import {AppNav} from './shell/AppNav';
-import {lazy, Suspense, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent} from 'react';
+import {lazy, Suspense, useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent} from 'react';
 import {useNarrow} from './shell/useNarrow';
 import {Spinner} from '@astryxdesign/core/Spinner';
 import {hrefFor, screenLabel, useHashRoute, type Route} from './routes';
@@ -21,7 +21,7 @@ const ReviewRunW7 = lazy(() => import('./screens/ReviewRunW7').then(m => ({defau
 const KnowledgeBase = lazy(() => import('./screens/KnowledgeBase').then(m => ({default: m.KnowledgeBase})));
 const ModelHub = lazy(() => import('./screens/ModelHub').then(m => ({default: m.ModelHub})));
 const NewProject = lazy(() => import('./screens/NewProject').then(m => ({default: m.NewProject})));
-const Settings = lazy(() => import('./screens/Settings').then(m => ({default: m.Settings})));
+const SettingsRoot = lazy(() => import('./settings/SettingsRoot').then(m => ({default: m.SettingsRoot})));
 const ProjectHome = lazy(() => import('./screens/ProjectHome').then(m => ({default: m.ProjectHome})));
 const Help = lazy(() => import('./screens/Help').then(m => ({default: m.Help})));
 const EvaluationCentre = lazy(() => import('./screens/EvaluationCentre').then(m => ({default: m.EvaluationCentre})));
@@ -33,7 +33,6 @@ function Screen({route}: {route: Route}) {
   if (route.kind === 'workspace' && route.screen === 'projects') return <ProjectsHome />;
   if (route.kind === 'workspace' && route.screen === 'knowledge-base') return <KnowledgeBase />;
   if (route.kind === 'workspace' && route.screen === 'model-hub') return <ModelHub />;
-  if (route.kind === 'workspace' && route.screen === 'settings') return <Settings />;
   if (route.kind === 'workspace' && route.screen === 'help') return <Help />;
   if (route.kind === 'workspace' && route.screen === 'new-project') return <NewProject />;
   // Spec 02 AC2.5: Review Desk and the old Corridor link both open the Evaluation Centre (parseHash maps them).
@@ -67,7 +66,13 @@ function AskResizeHandle({width, onWidth}: {width: number; onWidth: (w: number) 
 }
 
 export function App({mode, onModeChange}: {mode: ColorMode; onModeChange: (m: ColorMode) => void}) {
-  const route = useHashRoute();
+  const hashRoute = useHashRoute();
+  // t12: Settings is a modal (Hyperion SettingsRoot) over the screen you came from, not a screen of its own.
+  const lastRoute = useRef<Route>({kind: 'workspace', screen: 'projects'} as Route);
+  const settingsOpen = hashRoute.kind === 'workspace' && hashRoute.screen === 'settings';
+  if (!settingsOpen) lastRoute.current = hashRoute;
+  const route = settingsOpen ? lastRoute.current : hashRoute;
+  const closeSettings = useCallback(() => { location.hash = hrefFor(lastRoute.current); }, []);
   const projectName = route.kind === 'project' ? route.projectId : undefined;
   const label = screenLabel(route);
   const contextLabel = route.kind === 'project' ? `${label} · ${projectName}` : label;
@@ -128,6 +133,7 @@ export function App({mode, onModeChange}: {mode: ColorMode; onModeChange: (m: Co
             <Suspense fallback={<Spinner label="Loading screen" />}>
               <Screen route={route} />
             </Suspense>
+            {settingsOpen ? <Suspense fallback={null}><SettingsRoot onClose={closeSettings} /></Suspense> : null}
             {showAsk && narrow ? (
               <div className="hy-ask-overlay" role="dialog" aria-modal="true" aria-label="Assistant">
                 <div className="hy-ask-overlay__scrim" onClick={() => setAskOpen(false)} aria-hidden="true" />

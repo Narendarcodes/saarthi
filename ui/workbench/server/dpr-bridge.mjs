@@ -13,6 +13,7 @@ import {draftLetter} from './letter-llm.mjs';
 import {handleSetup} from './setup.mjs';
 import {handleKb} from './kb.mjs';
 import {authEnabled, gate, login, logout, sessionFrom, publicUser} from './auth.mjs';
+import {describe as describeSettings, mutate as mutateSettings} from './settings.mjs';
 import {detect, useModel} from './models.mjs';
 
 export const ASK_TOOLS = ['dpr_findings', 'dpr_standards_search', 'dpr_evidence_search', 'dpr_facts'];
@@ -122,6 +123,16 @@ export function dprBridge() {
         }
         const denied = gate(req.method, req.url, req.headers);
         if (denied) return send(res, denied[0], denied[1]);
+        // t12: settings document (Hyperion ui-settings describe/mutate). Role = signed-in role, Admin when sign-in is off.
+        const settingsRole = () => (authEnabled() ? sessionFrom(req.headers)?.role ?? 'reviewer' : 'admin');
+        if (req.method === 'GET' && req.url === '/settings') return send(res, 200, {ok: true, settings: describeSettings(settingsRole())});
+        if (req.method === 'POST' && req.url === '/settings/mutate') {
+          return readBody(b => {
+            let j; try { j = JSON.parse(b); } catch { return send(res, 400, {ok: false, error: 'bad json'}); }
+            const [code, body] = mutateSettings(j, settingsRole());
+            send(res, code, body);
+          });
+        }
         // Spec 05: Model Hub auto-detect (read for anyone signed in; switching the model is Admin only via gate()).
         if (req.method === 'GET' && req.url === '/models/detect') return void detect().then(d => send(res, 200, {ok: true, result: {servers: d}}));
         if (req.method === 'POST' && req.url === '/models/use') {

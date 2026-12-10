@@ -1,3 +1,4 @@
+import {ASK_DEFAULTS, useSettingsScope} from '../settings/store';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {HalftoneShader} from '../brand/HalftoneShader';
 import {Button} from '@astryxdesign/core/Button';
@@ -215,7 +216,7 @@ export function AskSidebar({contextLabel, projectId = 'p1', onClose}: {contextLa
               </div>
             </div>
           ) : (
-            turns.map(t => (
+            <div className="hy-ask__turns">{turns.map(t => (
               <VStack key={t.id} gap={2}>
                 <div className="hy-ask__q">{t.question}</div>
                 <div className="hy-ask__who"><Saarthi state={t.pending ? 'thinking' : t.id === lastId ? (mood === 'replying' ? 'replying' : 'idle') : 'idle'} size={30} bubble={false} label={ASSISTANT_NAME} />{ASSISTANT_NAME}{t.pending ? <ThinkingDots label={`${ASSISTANT_NAME} is working`} /> : null}</div>
@@ -255,7 +256,7 @@ export function AskSidebar({contextLabel, projectId = 'p1', onClose}: {contextLa
                   </div>
                 )}
               </VStack>
-            ))
+            ))}</div>
           )}
         </div>
         <div className="hy-ask__composer">
@@ -283,6 +284,7 @@ function LogLine({state}: {state?: string}) {
 
 /** Honest transparency: the real tool calls behind an answer (no invented "thinking"). */
 function StepTrace({turn}: {turn: Turn}) {
+  const view = useSettingsScope('ask', ASK_DEFAULTS).value.transcriptView;
   const calls = turn.calls ?? [];
   const secs = turn.ms != null ? ` for ${(turn.ms / 1000).toFixed(1)} s` : '';
   if (turn.pending && turn.steps?.length) {
@@ -303,7 +305,7 @@ function StepTrace({turn}: {turn: Turn}) {
   }
   const n = Math.max(calls.length, turn.tool ? 1 : 0);
   return (
-    <details className="hy-steps">
+    <details className="hy-steps" open={view === 'normal' || undefined}>
       <summary>Worked{secs} · {n} step{n === 1 ? '' : 's'} · {turn.parts ? countableParts(turn.parts).length : 0} of {turn.parts?.length ?? 0} parts sourced{turn.model ? ` · ${turn.model}` : ''}</summary>
       <ol>
         {calls.length

@@ -502,3 +502,12 @@ pre, code { white-space: pre-wrap; overflow-wrap: anywhere; }
 .hy-signin { min-height: 100vh; display: grid; place-items: center; padding: 16px; }
 .hy-signin form { width: min(400px, 100%); display: flex; flex-direction: column; gap: 12px; }
 .hy-signin__logo { height: 40px; width: auto; align-self: flex-start; }
+
+/* t12: nav foot (Settings trigger, signed-in user) and Ask turns wrapper */
+.hy-navfoot { display: flex; flex-direction: column; gap: 8px; }
+.hy-navfoot__settings { color: var(--color-text-primary); text-decoration: none; font-size: 14px; padding: 6px 8px; border-radius: 8px; }
+.hy-navfoot__settings:hover, .hy-navfoot__settings[aria-current='page'] { background: rgb(127 127 127 / 0.12); }
+.hy-navfoot__user { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; padding: 0 8px; min-width: 0; }
+.hy-navfoot__user span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hy-navfoot__out { border: 1px solid rgb(127 127 127 / 0.3); background: transparent; color: inherit; border-radius: 8px; padding: 2px 8px; font-size: 12.5px; cursor: pointer; }
+.hy-ask__turns { display: flex; flex-direction: column; gap: 14px; }
