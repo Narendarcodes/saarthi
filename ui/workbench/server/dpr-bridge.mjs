@@ -15,7 +15,7 @@ import {handleKb} from './kb.mjs';
 import {authEnabled, gate, login, logout, sessionFrom, publicUser} from './auth.mjs';
 import {describe as describeSettings, mutate as mutateSettings} from './settings.mjs';
 import {detect} from './models.mjs';
-import {directory as llmDirectory, discoverModels, fixedStatus} from './llm-providers.mjs';
+import {directory as llmDirectory, discoverModels} from './llm-providers.mjs';
 import {set as setCredential, unset as unsetCredential} from './credentials.mjs';
 
 export const ASK_TOOLS = ['dpr_findings', 'dpr_standards_search', 'dpr_evidence_search', 'dpr_facts'];
@@ -138,10 +138,7 @@ export function dprBridge() {
         // Spec 05: Model Hub auto-detect (read for anyone signed in; switching the model is Admin only via gate()).
         if (req.method === 'GET' && req.url === '/models/detect') return void detect().then(d => send(res, 200, {ok: true, result: {servers: d}}));
         // t11: Settings > Models (Admin; gate() enforces). Provider directory joined with credential status (no values).
-        if (req.method === 'GET' && req.url === '/llm/providers') {
-          return void Promise.all([llmDirectory(), runTool(cwd, 'dpr_kb_overview', {}).catch(() => null)])
-            .then(([d, kb]) => send(res, 200, {ok: true, result: {...d, fixed: fixedStatus(kb?.ok ? kb.result : null)}}));
-        }
+        if (req.method === 'GET' && req.url === '/llm/providers') return void llmDirectory().then(d => send(res, 200, {ok: true, result: d}));
         if (req.method === 'POST' && ['/llm/discover', '/credentials/set', '/credentials/unset'].includes(req.url)) {
           return readBody(async b => {
             let j; try { j = JSON.parse(b); } catch { return send(res, 400, {ok: false, error: 'bad json'}); }

@@ -5,7 +5,7 @@ import {existsSync, mkdtempSync, readFileSync, statSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {mutate, describe} from '../server/settings.mjs';
-import {directory, discoverModels, envBase, fixedStatus, llmFor} from '../server/llm-providers.mjs';
+import {directory, discoverModels, envBase, llmFor} from '../server/llm-providers.mjs';
 import {describe as credDescribe, set as credSet, unset as credUnset} from '../server/credentials.mjs';
 import {roleFor} from '../server/auth.mjs';
 
@@ -87,14 +87,4 @@ test('AC5.23 Find models lists what the endpoint offers, with the stored key, an
   const [, no] = await discoverModels({baseUrl: 'https://x/v1'}, {credFile, env: {}, fetchImpl: async () => ({ok: false, status: 401})});
   assert.equal(no.error, 'The provider refused the key (401)');
   assert.equal((await discoverModels({baseUrl: 'nope'}))[0], 400);
-});
-
-test('AC5.25 fixed models (embedding, OCR) show status only, from what the engine recorded', () => {
-  const kb = {editions: [{parse_report: {pages: 96, pages_with_text: 92, embedder: 'google/embeddinggemma', embedder_is_mock: false}}]};
-  const f = fixedStatus(kb, {});
-  assert.deepEqual(f.map(x => [x.id, x.state]), [['embed-search', 'warn'], ['embed-standards', 'ok'], ['ocr', 'warn']]);
-  assert.equal(f[1].model, 'google/embeddinggemma');
-  assert.match(f[2].detail, /92 of 96/);
-  assert.equal(fixedStatus(kb, {HYPERION_EMBED_MODEL: 'm', HYPERION_EMBED_DEVICE: 'cuda'})[0].detail, 'Runs on cuda');
-  assert.equal(fixedStatus(null, {})[1].state, 'warn');
 });
