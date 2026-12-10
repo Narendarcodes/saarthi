@@ -9,7 +9,7 @@
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
     "preview": "vite preview",
-    "test": "node --experimental-strip-types --test tests/lineage.test.ts tests/ask.test.ts tests/llm-ask.test.mjs tests/geometry.test.ts tests/doc-endpoint.test.mjs tests/corridor.test.ts tests/corridorBrief.test.ts tests/timeline.test.ts tests/areas.test.ts tests/coverage.test.ts tests/projectHome.test.ts tests/projects.test.ts tests/decisions.test.ts tests/review-bridge.test.mjs tests/register.test.ts tests/letter.test.ts tests/checklist.test.ts tests/reviewRun.test.ts tests/voice.test.ts tests/askPanel.test.ts tests/post-guard.test.mjs tests/spec01.test.ts tests/spec02.test.ts tests/spec03.test.ts tests/spec06.test.ts tests/letter-llm.test.mjs"
+    "test": "node --experimental-strip-types --test tests/lineage.test.ts tests/ask.test.ts tests/llm-ask.test.mjs tests/geometry.test.ts tests/doc-endpoint.test.mjs tests/corridor.test.ts tests/corridorBrief.test.ts tests/timeline.test.ts tests/areas.test.ts tests/coverage.test.ts tests/projectHome.test.ts tests/projects.test.ts tests/decisions.test.ts tests/review-bridge.test.mjs tests/register.test.ts tests/letter.test.ts tests/checklist.test.ts tests/reviewRun.test.ts tests/voice.test.ts tests/askPanel.test.ts tests/post-guard.test.mjs tests/spec01.test.ts tests/spec02.test.ts tests/spec03.test.ts tests/spec04.test.ts tests/spec06.test.ts tests/letter-llm.test.mjs"
   },
   "dependencies": {
     "@astryxdesign/core": "0.7.17",

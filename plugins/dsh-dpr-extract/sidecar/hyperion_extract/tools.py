@@ -16,7 +16,7 @@ from urllib.parse import urlparse
 
 from psycopg.conninfo import conninfo_to_dict
 
-from . import activity, applicability, project_setup, facts, findings, project_facts, rag, registry, standards, t2p, tcs
+from . import activity, applicability, kb_import, project_setup, facts, findings, project_facts, rag, registry, standards, t2p, tcs
 from .embed import get_embedder
 
 LOCAL_HOSTS = {"", "localhost", "127.0.0.1", "::1"}
@@ -329,12 +329,35 @@ def dpr_setup_documents(conn, args, emb):
     return {"project": project, "documents": project_setup.documents(conn, project), "completeness": project_setup.completeness(conn, project)}
 
 
+def _kb(fn, *a):
+    try:
+        return fn(*a)
+    except kb_import.KbError as e:
+        raise ToolError(str(e))
+
+
+def dpr_kb_import(conn, args, emb):
+    """Spec 04 AC4.1-4.2: import an IRC or MoRTH standard PDF (path under HYPERION_IMPORT_ROOT) with a parse report."""
+    return _kb(kb_import.ingest, conn, args, emb)
+
+
+def dpr_kb_rule_review(conn, args, emb):
+    """Spec 04 AC4.3: expert Confirm (accept) / Reject a rule; append-only review log."""
+    return _kb(kb_import.rule_review, conn, args)
+
+
+def dpr_kb_overview(conn, args, emb):
+    """Spec 04 AC4.2/4.5: parse reports per edition + codes the project's DPR cites that the library lacks (read-only)."""
+    return kb_import.overview(conn, args.get("project"))
+
+
 TOOLS = {f.__name__: f for f in (dpr_register, dpr_ingest, std_ingest, dpr_facts, dpr_evidence_search, dpr_standards_search,
                                  dpr_applicability, dpr_validate, dpr_findings, dpr_review, dpr_review_history,
                                  dpr_extract_status, dpr_catalog, dpr_requirement_review, dpr_requirement_decisions,
                                  dpr_ask_log, dpr_activity, dpr_project_facts, dpr_setup_projects, dpr_setup_create,
-                                 dpr_setup_import, dpr_setup_doc_type, dpr_setup_documents)}
-WRITES = {"dpr_setup_create", "dpr_setup_import", "dpr_setup_doc_type", "dpr_ask_log", "dpr_project_facts", "dpr_register", "dpr_ingest", "std_ingest", "dpr_applicability", "dpr_validate", "dpr_review", "dpr_requirement_review",
+                                 dpr_setup_import, dpr_setup_doc_type, dpr_setup_documents, dpr_kb_import,
+                                 dpr_kb_rule_review, dpr_kb_overview)}
+WRITES = {"dpr_kb_import", "dpr_kb_rule_review", "dpr_setup_create", "dpr_setup_import", "dpr_setup_doc_type", "dpr_ask_log", "dpr_project_facts", "dpr_register", "dpr_ingest", "std_ingest", "dpr_applicability", "dpr_validate", "dpr_review", "dpr_requirement_review",
           "dpr_evidence_search", "dpr_standards_search"}  # searches log a retrieval_run row
 
 
@@ -344,7 +367,7 @@ def run_tool(conn, name: str, args: dict, embedder=None) -> dict:
     if not isinstance(args, dict):
         raise ToolError("tool arguments must be a JSON object")
     try:
-        needs = name in ("dpr_ingest", "std_ingest", "dpr_evidence_search", "dpr_standards_search")
+        needs = name in ("dpr_kb_import", "dpr_ingest", "std_ingest", "dpr_evidence_search", "dpr_standards_search")
         out = TOOLS[name](conn, args, embedder or (get_embedder() if needs else None))
         conn.commit() if name in WRITES else conn.rollback()
         return out
