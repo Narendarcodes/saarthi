@@ -23,3 +23,5 @@
 .hy-mod__mrow { display: grid; grid-template-columns: 2fr 2fr 1fr 1fr auto; gap: 6px; }
 .hy-mod__foot { display: flex; justify-content: flex-end; gap: 8px; }
 @media (max-width: 767px) { .hy-mod__mrow { grid-template-columns: 1fr 1fr; } }
+.hy-mod__tag[data-state='ok'] { color: var(--color-text-success, inherit); }
+.hy-mod__tag[data-state='warn'] { color: var(--color-text-warning, inherit); }

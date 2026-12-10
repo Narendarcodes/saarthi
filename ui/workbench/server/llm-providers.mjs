@@ -76,6 +76,26 @@ export async function directory(opts = {}) {
   return {rows: [...rows, ...detected], routes: v.routes ?? {}};
 }
 
+/**
+ * Fixed models (owner 10 Dec: embedding and OCR are not configurable here, only their status is shown).
+ * Read from what the engine actually recorded: the standards index's embedder (dpr_kb_overview parse_report),
+ * the live search embedder (HYPERION_EMBED_MODEL; unset = test embedder), and the PDF text-layer coverage.
+ */
+export function fixedStatus(kb, env = process.env) {
+  const eds = kb?.editions ?? [];
+  const rep = eds.map(e => e.parse_report ?? {});
+  const pages = rep.reduce((n, r) => n + (r.pages ?? 0), 0), withText = rep.reduce((n, r) => n + (r.pages_with_text ?? 0), 0);
+  const idx = rep.find(r => r.embedder);
+  return [
+    {id: 'embed-search', label: 'Embedding model (evidence search)', model: env.HYPERION_EMBED_MODEL || 'Test embedder',
+      state: env.HYPERION_EMBED_MODEL ? 'ok' : 'warn', detail: env.HYPERION_EMBED_MODEL ? `Runs on ${env.HYPERION_EMBED_DEVICE || 'CPU'}` : 'No embedding model set on this server; search ranks by keywords and a test embedder'},
+    {id: 'embed-standards', label: 'Embedding model (standards index)', model: idx?.embedder ?? 'Not indexed yet',
+      state: !idx ? 'warn' : idx.embedder_is_mock ? 'warn' : 'ok', detail: idx ? `${eds.length} edition${eds.length === 1 ? '' : 's'} indexed${idx.embedder_is_mock ? ' with a test embedder' : ''}` : 'Import a standard in Knowledge Base'},
+    {id: 'ocr', label: 'Text reading (OCR)', model: 'PDF text layer',
+      state: pages && withText < pages ? 'warn' : 'ok', detail: pages ? `${withText} of ${pages} standards pages have readable text; scanned pages are flagged for manual check (no live OCR engine)` : 'No live OCR engine; scanned pages are flagged for manual check'},
+  ];
+}
+
 /** List models an endpoint offers (Hyperion discoverModels). Key comes from the credential store, never the browser. */
 export async function discoverModels({baseUrl, apiKeyEnv} = {}, opts = {}) {
   if (!/^https?:\/\/[^\s]+$/.test(baseUrl ?? '')) return [400, {ok: false, error: 'enter a valid base URL'}];

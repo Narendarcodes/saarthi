@@ -33,6 +33,7 @@ Owner approved local sign-in with Admin and Reviewer on 10 Dec 2026 17:58 IST.
 - AC5.22 (t11) Plugin auto-detect kept: Ollama, LM Studio, vLLM/llama.cpp running on this machine appear under "Found on this machine" with their models and are added in one step; once added they show as providers.
 - AC5.23 (t11) Find models lists what an endpoint offers (GET <base>/models with the stored key) and says plainly when the provider refuses the key.
 - AC5.24 (t11) The Model Hub sidebar screen is removed; #/model-hub and "Open Models settings" open Settings > Models.
+- AC5.25 (t11) Fixed models are not configurable (owner 10 Dec): Settings > Models shows status only for the evidence-search embedder (HYPERION_EMBED_MODEL, else test embedder), the standards-index embedder (as recorded at import) and text reading (PDF text layer coverage; no live OCR engine).
 
 ## Result (10 Dec 2026)
 - server/auth.mjs, server/models.mjs, bridge gate + /auth/{me,login,logout} + /models/{detect,use}; src/auth/auth.tsx (AuthProvider, AuthGate, SignIn). Settings, Knowledge Base, Model Hub, Help updated.

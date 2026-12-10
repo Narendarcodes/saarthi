@@ -11,7 +11,8 @@ type Model = {id: string; name?: string; contextWindow?: number; maxTokens?: num
 type Profile = {name: string; api?: string; baseUrl: string; apiKeyEnv?: string; models: Model[]};
 type Cred = {configured: boolean; source: 'environment' | 'file' | null; writable: boolean} | null;
 type Row = {provider: string; displayName: string; configured: boolean; removable: boolean; source: 'environment' | 'settings' | 'detected'; local: boolean; profile: Profile; credential: Cred};
-type Dir = {rows: Row[]; routes: Record<string, string | undefined>};
+type Fixed = {id: string; label: string; model: string; state: 'ok' | 'warn'; detail: string};
+type Dir = {rows: Row[]; routes: Record<string, string | undefined>; fixed?: Fixed[]};
 const H = {'content-type': 'application/json', 'x-saarthi-client': 'workbench'};
 const post = (url: string, body: unknown) => fetch(url, {method: 'POST', headers: H, body: JSON.stringify(body)}).then(r => r.json()).catch(() => null);
 /** Hyperion deriveKeyRef: the credential name a provider's key is stored under. */
@@ -165,6 +166,18 @@ export function ModelsSection() {
                 <button type="button" className="hy-mod__btn" onClick={() => void addDetected(r)}>Add</button>
               </div>
               <div className="hy-mod__meta"><span>{r.profile.baseUrl}</span></div>
+            </div>
+          ))}
+        </>
+      ) : null}
+      {dir.fixed?.length ? (
+        <>
+          <h3 className="hy-mod__h">Fixed models</h3>
+          <p className="hy-mod__muted">Set by Saarthi and not changed here. Status only.</p>
+          {dir.fixed.map(f => (
+            <div key={f.id} className="hy-mod__card">
+              <div className="hy-mod__cname"><strong>{f.label}</strong><span className="hy-mod__tag" data-state={f.state}>{f.state === 'ok' ? 'Working' : 'Needs attention'}</span></div>
+              <div className="hy-mod__meta"><span>{f.model}</span><span>{f.detail}</span></div>
             </div>
           ))}
         </>
