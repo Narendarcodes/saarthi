@@ -137,7 +137,7 @@ export function AskSidebar({contextLabel, projectId = 'p1', onClose}: {contextLa
     setTurns(t => [...t, {id, question: q, ...(call ? {tool: call.name, pending: true} : {})}]);
     if (!bridge) return;
     if (!call) return update(id, {error: 'No project selected.'});
-    fetch('/api/dpr/tool', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(call)})
+    fetch('/api/dpr/tool', {method: 'POST', headers: {'content-type': 'application/json', 'x-saarthi-client': 'workbench'}, body: JSON.stringify(call)})
       .then(r => r.json())
       .then(env => (env?.ok ? update(id, {pending: false, parts: toParts(call, env.result)}) : update(id, {pending: false, error: String(env?.error ?? 'tool failed')})))
       .catch(e => update(id, {pending: false, error: String(e)}));
@@ -235,7 +235,7 @@ export function AskSidebar({contextLabel, projectId = 'p1', onClose}: {contextLa
           )}
         </div>
         <div className="hy-ask__composer">
-          <span className="hy-ask__ctx" title="Answers are scoped to this screen">◎ {contextLabel}</span>
+          <span className="hy-ask__ctx" title="The screen you are on">◎ {contextLabel}</span>
           <ChatComposer onSubmit={onSubmit} value={draft} onChange={setDraft} placeholder="Ask something…" density="compact"
             status={voice.error ? {type: 'warning', message: voice.error} : undefined}
             sendActions={
@@ -286,7 +286,7 @@ function StepTrace({turn}: {turn: Turn}) {
 
 /** POST /api/dpr/ask and feed each NDJSON event to onEvent; a plain-JSON reply (older bridge) is mapped to RUN_FINISHED. */
 async function streamAsk(question: string, onEvent: (ev: AskEvent) => void): Promise<void> {
-  const r = await fetch('/api/dpr/ask', {method: 'POST', headers: {'content-type': 'application/json', accept: 'application/x-ndjson'}, body: JSON.stringify({question})});
+  const r = await fetch('/api/dpr/ask', {method: 'POST', headers: {'content-type': 'application/json', accept: 'application/x-ndjson', 'x-saarthi-client': 'workbench'}, body: JSON.stringify({question})});
   if (!(r.headers.get('content-type') ?? '').includes('ndjson') || !r.body) {
     const env = await r.json();
     return onEvent(env?.ok ? {type: 'RUN_FINISHED', ...env} : {type: 'RUN_ERROR', error: env?.error ?? 'model failed'});

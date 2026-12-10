@@ -24,12 +24,18 @@ export function ModelHub() {
           </section>
           <section className="hy-eng__card" aria-labelledby="hy-mh-e">
             <h2 id="hy-mh-e">Search embeddings</h2>
+            {/* Audit P0-7: say what queries are embedded with right now, not only what is registered. */}
+            <dl>
+              <dt>Active for search</dt>
+              <dd>{health?.embed ? health.embed : <>Mock (hashing) <span className="hy-eng__tag" data-k="warn">Mock</span></>}</dd>
+            </dl>
+            {!health?.embed ? <p className="hy-eng__muted">No embedding model is set for this server (HYPERION_EMBED_MODEL), so search matches words, not meaning.</p> : null}
             {catalog?.embedding_models.length ? (
               <table>
                 <thead><tr><th scope="col">Model</th><th scope="col">Revision</th><th scope="col" className="num">Dimensions</th><th scope="col">Type</th></tr></thead>
                 <tbody>{catalog.embedding_models.map(m => (
                   <tr key={m.id}><th scope="row">{m.name}</th><td className="hy-mono">{m.revision}</td><td className="num">{m.dims}</td>
-                    <td><span className="hy-eng__tag" data-k={m.is_mock ? 'warn' : 'ok'}>{m.is_mock ? 'Test model' : 'Production'}</span></td></tr>
+                    <td><span className="hy-eng__tag" data-k={m.is_mock || !health?.embed ? 'warn' : 'ok'}>{m.is_mock ? 'Mock' : health?.embed ? 'Production' : 'Registered, not active'}</span></td></tr>
                 ))}</tbody>
               </table>
             ) : <p className="hy-eng__muted">No embedding model registered.</p>}

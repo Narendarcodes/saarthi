@@ -75,7 +75,7 @@ export function FindingDecision({findings, finding: f, entries, status, reviewer
       </header>
 
       <section aria-label="Source pages" className="hy-w4__panes" data-count={panes.length}>
-        {panes.map((s, i) => <SourcePane key={`${s.doc}-${s.page}`} source={s} caption={i === 0 ? 'Source A' : 'Source B'} />)}
+        {panes.map(s => <SourcePane key={`${s.doc}-${s.page}`} source={s} caption={/\bIRC\b|standard/i.test(s.doc) ? 'Standard' : 'DPR'} />)}
       </section>
 
       <section aria-labelledby="hy-w4-values">

@@ -19,11 +19,11 @@ export const PROJECT_SCREENS = [
   {id: 'evaluation-centre', label: 'Evaluation Centre', nav: true},
   {id: 'corridor', label: 'Corridor', nav: true},
   {id: 'review-desk', label: 'Review Desk', nav: false},
-  {id: 'cross-doc-diff', label: 'Cross-doc Diff', nav: false},
-  {id: 'register', label: 'Register', nav: true},
-  {id: 'letter', label: 'Observation letter', nav: true},
+  // Owner 10 Dec 03:03: Register + Observation letter are one Report screen (two tabs). Old links still resolve.
+  {id: 'report', label: 'Report', nav: true},
+  {id: 'register', label: 'Report', nav: false},
+  {id: 'letter', label: 'Report', nav: false},
   {id: 'review-run', label: 'Run history', nav: true},
-  {id: 'audit-trail', label: 'Audit trail', nav: false},
 ] as const;
 
 export type WorkspaceScreenId = (typeof WORKSPACE_SCREENS)[number]['id'];

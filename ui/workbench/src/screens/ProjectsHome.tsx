@@ -1,6 +1,5 @@
 import {Badge} from '@astryxdesign/core/Badge';
 import {Card} from '@astryxdesign/core/Card';
-import {Grid} from '@astryxdesign/core/Grid';
 import {Heading} from '@astryxdesign/core/Heading';
 import {HStack} from '@astryxdesign/core/HStack';
 import {Link} from '@astryxdesign/core/Link';
@@ -111,15 +110,16 @@ export function ProjectsHome() {
           </div>
         ) : null}
       </HighwayScene>
+      <div className="hy-dash-logo"><img src="/brand/saarthi-logo.png" alt="Saarthi" /></div>
       <Heading level={1}>Projects</Heading>
       {!loaded ? <Spinner label="Loading projects" /> : projects.length === 0 ? <EmptyProjects /> : (
         <>
-          <Grid columns={4} gap={3}>
+          <div className="hy-stat-grid">
             <Stat label="Projects" value={String(projects.length)} />
             <Stat label="Open checks" value={String(open)} hint="Failed or need review" />
             <Stat label="Failed" value={String(projects.reduce((n, p) => n + p.tally.Failed, 0))} />
             <Stat label="Corridor" value={first?.extent ? `${(first.extent.to - first.extent.from).toFixed(1)} km` : '—'} hint={first?.extent ? 'From Schedule B' : 'Not available'} />
-          </Grid>
+          </div>
           {projects.map(p => <ProjectCard key={p.id} p={p} />)}
         </>
       )}

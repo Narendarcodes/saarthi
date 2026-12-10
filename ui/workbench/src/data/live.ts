@@ -30,7 +30,7 @@ export type CatalogDocument = {id: string; filename: string; doc_type: string; r
 export type CatalogRun = {engine: string; mode: string; vram_check: string; status: string; n: number};
 export type Catalog = {project: string; standards: CatalogStandard[]; rules: CatalogRule[]; documents: CatalogDocument[];
   extraction: {runs: CatalogRun[]; live_runs: number}; embedding_models: {id: string; name: string; revision: string; dims: number; is_mock: boolean}[]};
-export type Health = {ok: boolean; project: string | null; edition: string; llm: string | null; reviewer: string; review: boolean};
+export type Health = {ok: boolean; project: string | null; edition: string; llm: string | null; reviewer: string; review: boolean; embed?: string | null};
 
 let cat: Promise<Catalog | null> | null = null;
 export function loadCatalog(): Promise<Catalog | null> {

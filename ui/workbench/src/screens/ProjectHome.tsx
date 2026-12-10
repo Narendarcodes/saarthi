@@ -67,9 +67,7 @@ export function ProjectHome({projectId}: {projectId: string}) {
         </div>
         <div className="hy-w1__actions">
           <a className="hy-w1-btn hy-w1-btn--primary" href={coverageHref}>Open coverage map</a>
-          <button type="button" className="hy-w1-btn" disabled aria-describedby="hy-w1-later">Re-run review</button>
-          <button type="button" className="hy-w1-btn" disabled aria-describedby="hy-w1-later">Draft observation letter</button>
-          <span id="hy-w1-later" className="hy-w1__muted">Coming soon</span>
+          <a className="hy-w1-btn" href={hrefFor({kind: 'project', projectId, screen: 'letter'})}>Draft observation letter</a>
         </div>
       </header>
 

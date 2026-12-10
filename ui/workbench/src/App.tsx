@@ -8,14 +8,13 @@ import {AskSidebar, ASSISTANT_NAME} from './ask/AskSidebar';
 import {readAskOpen, writeAskOpen} from './ask/askPanel';
 import {AppNav} from './shell/AppNav';
 import {lazy, Suspense, useEffect, useState} from 'react';
+import {useNarrow} from './shell/useNarrow';
 import {Spinner} from '@astryxdesign/core/Spinner';
-import {StubScreen} from './screens/StubScreen';
 import {hrefFor, screenLabel, useHashRoute, type Route} from './routes';
 
 // Route-level code splitting: each screen is its own chunk.
 const ProjectsHome = lazy(() => import('./screens/ProjectsHome').then(m => ({default: m.ProjectsHome})));
-const RegisterW5 = lazy(() => import('./screens/RegisterW5').then(m => ({default: m.RegisterW5})));
-const LetterW6 = lazy(() => import('./screens/LetterW6').then(m => ({default: m.LetterW6})));
+const Report = lazy(() => import('./screens/Report').then(m => ({default: m.Report})));
 const ReviewRunW7 = lazy(() => import('./screens/ReviewRunW7').then(m => ({default: m.ReviewRunW7})));
 const Corridor = lazy(() => import('./screens/Corridor').then(m => ({default: m.Corridor})));
 const KnowledgeBase = lazy(() => import('./screens/KnowledgeBase').then(m => ({default: m.KnowledgeBase})));
@@ -27,11 +26,6 @@ const EvaluationCentre = lazy(() => import('./screens/EvaluationCentre').then(m 
 
 export type ColorMode = 'light' | 'dark' | 'system';
 
-const STEP: Record<string, string> = {
-  'cross-doc-diff': 'a later "should" step',
-  'audit-trail': 'a later step',
-};
-
 function Screen({route}: {route: Route}) {
   if (route.kind === 'workspace' && route.screen === 'projects') return <ProjectsHome />;
   if (route.kind === 'workspace' && route.screen === 'knowledge-base') return <KnowledgeBase />;
@@ -40,12 +34,12 @@ function Screen({route}: {route: Route}) {
   if (route.kind === 'workspace' && route.screen === 'help') return <Help />;
   if (route.kind === 'project' && route.screen === 'review-desk') return <EvaluationCentre projectId={route.projectId} />;
   if (route.kind === 'project' && route.screen === 'corridor') return <Corridor projectId={route.projectId} />;
-  if (route.kind === 'project' && route.screen === 'register') return <RegisterW5 projectId={route.projectId} />;
-  if (route.kind === 'project' && route.screen === 'letter') return <LetterW6 projectId={route.projectId} />;
+  if (route.kind === 'project' && (route.screen === 'report' || route.screen === 'register')) return <Report projectId={route.projectId} tab="register" />;
+  if (route.kind === 'project' && route.screen === 'letter') return <Report projectId={route.projectId} tab="letter" />;
   if (route.kind === 'project' && route.screen === 'review-run') return <ReviewRunW7 projectId={route.projectId} />;
   if (route.kind === 'project' && route.screen === 'home') return <ProjectHome projectId={route.projectId} />;
-  if (route.kind === 'project' && route.screen === 'evaluation-centre') return <EvaluationCentre projectId={route.projectId} />;
-  return <StubScreen title={screenLabel(route)} step={STEP[route.screen] ?? 'a later step'} />;
+  if (route.kind === 'project') return <EvaluationCentre projectId={route.projectId} />;
+  return <ProjectsHome />;
 }
 
 export function App({mode, onModeChange}: {mode: ColorMode; onModeChange: (m: ColorMode) => void}) {
@@ -53,8 +47,12 @@ export function App({mode, onModeChange}: {mode: ColorMode; onModeChange: (m: Co
   const projectName = route.kind === 'project' ? route.projectId : undefined;
   const label = screenLabel(route);
   const contextLabel = route.kind === 'project' ? `${label} · ${projectName}` : label;
-  const [askOpen, setAskOpen] = useState(() => readAskOpen(globalThis.localStorage));
+  // On a phone-width screen the assistant starts closed so the page is visible first.
+  const [askOpen, setAskOpen] = useState(() => readAskOpen(globalThis.localStorage) && !globalThis.matchMedia?.('(max-width: 1023px)').matches);
   useEffect(() => writeAskOpen(globalThis.localStorage, askOpen), [askOpen]);
+  // Below 1024 px the assistant is an overlay over the screen, not a fixed 380 px column (audit P0-3).
+  const narrow = useNarrow(1024);
+  const ask = <AskSidebar contextLabel={contextLabel} projectId={route.kind === 'project' ? route.projectId : undefined} onClose={() => setAskOpen(false)} />;
 
   return (
     <AppShell sideNav={<AppNav route={route} projectName={projectName} />}>
@@ -71,7 +69,8 @@ export function App({mode, onModeChange}: {mode: ColorMode; onModeChange: (m: Co
               </Breadcrumbs>
               <HStack gap={2} vAlign="center">
                 {askOpen ? null : (
-                  <Button label={`Ask ${ASSISTANT_NAME}`} tooltip="Open the assistant panel" variant="secondary" size="sm" onClick={() => setAskOpen(true)} />
+                  <Button label={`Ask ${ASSISTANT_NAME}`} tooltip="Open the assistant panel" variant="secondary" size="sm"
+                    icon={<img className="hy-ask-btn__mark" src="/brand/saarthi-mark-32.png" alt="" aria-hidden="true" />} onClick={() => setAskOpen(true)} />
                 )}
                 <SegmentedControl label="Colour theme" size="sm" value={mode} onChange={v => onModeChange(v as ColorMode)}>
                   <SegmentedControlItem value="light" label="Light" />
@@ -87,11 +86,17 @@ export function App({mode, onModeChange}: {mode: ColorMode; onModeChange: (m: Co
             <Suspense fallback={<Spinner label="Loading screen" />}>
               <Screen route={route} />
             </Suspense>
+            {askOpen && narrow ? (
+              <div className="hy-ask-overlay" role="dialog" aria-label="Assistant">
+                <div className="hy-ask-overlay__scrim" onClick={() => setAskOpen(false)} aria-hidden="true" />
+                <div className="hy-ask-overlay__panel">{ask}</div>
+              </div>
+            ) : null}
           </LayoutContent>
         }
-        end={askOpen ? (
+        end={askOpen && !narrow ? (
           <LayoutPanel width={380} hasDivider isScrollable={false} label="Assistant" role="complementary">
-            <AskSidebar contextLabel={contextLabel} projectId={route.kind === 'project' ? route.projectId : undefined} onClose={() => setAskOpen(false)} />
+            {ask}
           </LayoutPanel>
         ) : undefined}
       />

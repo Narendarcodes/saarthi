@@ -42,7 +42,7 @@ export function RegisterW5({projectId}: {projectId: string}) {
   const pages = Math.max(1, Math.ceil(rows.length / 8));
 
   if (loaded && !snapshot) {
-    return <div className="hy-w4 hy-w1"><h2>Observation register</h2><p className="hy-w1__muted">No review results for this project yet.</p></div>;
+    return <div className="hy-w4 hy-w1"><h2>Observations</h2><p className="hy-w1__muted">No review results for this project yet.</p></div>;
   }
 
   return (
@@ -50,7 +50,7 @@ export function RegisterW5({projectId}: {projectId: string}) {
       <header className="hy-w1__head">
         <div>
           <p className="hy-w1__eyebrow">{project} · DPR review</p>
-          <h2>Observation register</h2>
+          <h2>Observations</h2>
           <p className="hy-w1__muted">{EXPORT_NOTE}. After the consultant replies, this table becomes the compliance matrix.</p>
         </div>
         <div className="hy-w1__actions">
@@ -65,8 +65,9 @@ export function RegisterW5({projectId}: {projectId: string}) {
         </div>
       </header>
 
+      {LIFECYCLE.filter(l => l.backed).length > 1 ? (
       <div className="hy-w5-tabs" role="group" aria-label="Lifecycle">
-        {LIFECYCLE.map(l => {
+        {LIFECYCLE.filter(l => l.backed).map(l => {
           const n = rowsFor(all, l.id).length;
           return (
             <button key={l.id} type="button" aria-pressed={stage === l.id} onClick={() => setStage(l.id)}>
@@ -75,13 +76,14 @@ export function RegisterW5({projectId}: {projectId: string}) {
           );
         })}
       </div>
+      ) : null}
       {review.status === 'offline' ? <p className="hy-w1__muted" role="status">Offline · officer decisions not shown.</p> : null}
 
       {rows.length ? (
         <div className="hy-w5-scroll">
           <table className="hy-w5-table">
             <thead>
-              <tr><th>No.</th><th>Observation</th><th>Where</th><th>Proposed severity</th><th>Status</th><th>Officer decision</th><th>R1 re-check</th></tr>
+              <tr><th>No.</th><th>Observation</th><th>Where</th><th>Proposed severity</th><th>Status</th><th>Officer decision</th></tr>
             </thead>
             <tbody>
               {rows.map(r => (
@@ -97,7 +99,6 @@ export function RegisterW5({projectId}: {projectId: string}) {
                   <td><b>{r.severity}</b><p className="hy-w1__muted">{r.severityBasis}</p></td>
                   <td>{r.status}</td>
                   <td>{r.decision}</td>
-                  <td><span className="hy-w5-ph">{r.r1}</span></td>
                 </tr>
               ))}
             </tbody>

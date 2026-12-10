@@ -79,7 +79,14 @@ function liveSnapshot(cwd, project) {
 }
 
 /** Officer identity recorded on every decision (W4). Set by whoever runs the bridge, never by the page. */
-export const reviewerName = () => (process.env.HYPERION_REVIEWER || '').trim() || 'Reviewing officer (demo)';
+/** CSRF stop-gap for POSTs: x-saarthi-client: workbench, and Origin (when sent) must match Host. */
+export function postAllowed(h) {
+  if (String(h['x-saarthi-client'] || '') !== 'workbench') return false;
+  const origin = h.origin;
+  if (!origin) return true;
+  try { const host = new URL(origin).host; return host === h.host || host === h['x-forwarded-host']; } catch { return false; }
+}
+export const reviewerName = () => (process.env.HYPERION_REVIEWER || '').trim() || 'Unidentified';
 
 /** Vite plugin. Health: GET /api/dpr/health. Live data: GET /api/dpr/snapshot (findings), GET /api/dpr/catalog (standards, rules, documents, runs, models). Decisions (W4): GET|POST /api/dpr/review. Call: POST /api/dpr/tool {name, args}. Source PDF: GET /api/dpr/doc/<revision id>. */
 export function dprBridge() {
@@ -90,9 +97,13 @@ export function dprBridge() {
       server.middlewares.use('/api/dpr', (req, res) => {
         if (!LOOPBACK.has(req.socket.remoteAddress || '')) return send(res, 403, {ok: false, error: 'loopback only'});
         if (!cwd) return send(res, 404, {ok: false, error: 'bridge disabled: HYPERION_SIDECAR_DIR not set'});
+        // Audit P0-4 stop-gap: every write/POST must carry the workbench header and come from this origin.
+        // A cross-site form or fetch cannot set a custom header without a CORS preflight, which we never grant.
+        if (req.method !== 'GET' && req.method !== 'HEAD' && !postAllowed(req.headers)) return send(res, 403, {ok: false, error: 'workbench header or origin check failed'});
         if (req.method === 'GET' && req.url === '/health') {
           return send(res, 200, {ok: true, project: process.env.HYPERION_PROJECT || null,
-            edition: process.env.HYPERION_STD_EDITION || 'IRC:37-2018', tools: ASK_TOOLS, llm: llmConfig()?.model ?? null, review: true, reviewer: reviewerName()});
+            edition: process.env.HYPERION_STD_EDITION || 'IRC:37-2018', tools: ASK_TOOLS, llm: llmConfig()?.model ?? null, review: true, reviewer: reviewerName(),
+            embed: process.env.HYPERION_EMBED_MODEL || null});
         }
         if (req.method === 'GET' && req.url?.startsWith('/doc/')) return serveDoc(req.url, res, id => sidecarDocPath(cwd, id));
         const project = process.env.HYPERION_PROJECT || '';

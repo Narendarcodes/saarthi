@@ -41,7 +41,7 @@ export function useReviewLog(project: string | null) {
   const save = useCallback(async (f: SnapshotFinding, decision: LogDecision, note: string, observation: string): Promise<SaveResult> => {
     let env: Envelope<unknown>;
     try {
-      const r = await fetch('/api/dpr/review', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(reviewRequest(f, decision, note, observation))});
+      const r = await fetch('/api/dpr/review', {method: 'POST', headers: {'content-type': 'application/json', 'x-saarthi-client': 'workbench'}, body: JSON.stringify(reviewRequest(f, decision, note, observation))});
       env = (await r.json()) as Envelope<unknown>;
     } catch (e) {
       setStatus('offline');

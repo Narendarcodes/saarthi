@@ -101,7 +101,7 @@ export function Help() {
 
       <section id="data">
         <h2>Your data</h2>
-        <p>Reports and decisions stay on this device. The assistant answers only from the project's reports and IRC codes, and marks anything without a source as Unverified.</p>
+        <p>Reports and officer decisions are stored in the review database on the server that runs Saarthi. This development build sends Ask questions to a hosted model; production uses a local model. The assistant answers only from the project's reports and IRC codes, and marks anything without a source as Unverified.</p>
       </section>
     </article>
   );

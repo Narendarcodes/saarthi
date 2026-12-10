@@ -20,6 +20,11 @@ export function AppNav({route, projectName}: {route: Route; projectName?: string
         />
       }
       footer={<Text type="supporting" color="secondary"><span className="hy-live-dot" data-live={source === 'live' ? 'true' : undefined} aria-hidden="true" />{status}</Text>}>
+      {route.kind === 'project' ? (
+        <SideNavSection title="">
+          <SideNavItem label="← All projects" href={hrefFor({kind: 'workspace', screen: 'projects'})} isSelected={false} />
+        </SideNavSection>
+      ) : (
       <SideNavSection title="Workspace">
         {WORKSPACE_SCREENS.filter(s => s.nav).map(s => (
           <SideNavItem
@@ -30,6 +35,7 @@ export function AppNav({route, projectName}: {route: Route; projectName?: string
           />
         ))}
       </SideNavSection>
+      )}
       {route.kind === 'project' ? (
         <SideNavSection title="Project" subtitle={projectName}>
           {PROJECT_SCREENS.filter(s => s.nav).map(s => (
@@ -37,7 +43,7 @@ export function AppNav({route, projectName}: {route: Route; projectName?: string
               key={s.id}
               label={s.label}
               href={hrefFor({kind: 'project', projectId: route.projectId, screen: s.id})}
-              isSelected={route.screen === s.id}
+              isSelected={route.screen === s.id || (s.id === 'report' && (route.screen === 'register' || route.screen === 'letter'))}
             />
           ))}
         </SideNavSection>

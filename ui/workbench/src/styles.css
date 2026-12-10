@@ -369,3 +369,28 @@ h1, h2, h3 { letter-spacing: -0.02em; }
 /* Engine status in the nav footer: dot + words (status is never colour alone). */
 .hy-live-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; background: light-dark(#8a857b, #8a857b); }
 .hy-live-dot[data-live='true'] { background: light-dark(#14653a, #7bd69c); }
+
+/* P0-3/P0-6 (10 Dec): responsive shell, Ask overlay, Report tabs, dashboard logo. */
+.hy-ask-btn__mark { width: 16px; height: 16px; display: block; }
+.hy-ask-overlay { position: fixed; inset: 0; z-index: 50; display: flex; justify-content: flex-end; }
+.hy-ask-overlay__scrim { position: absolute; inset: 0; background: rgba(0,0,0,0.35); }
+.hy-ask-overlay__panel { position: relative; width: min(420px, 100vw); height: 100%; background: var(--color-background-body); box-shadow: -8px 0 24px rgba(0,0,0,0.18); }
+.hy-dash-logo { display: flex; justify-content: center; padding: 8px 0 4px; }
+.hy-dash-logo img { height: 56px; width: auto; }
+.hy-stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+.hy-report__tabs { display: flex; gap: 6px; margin-bottom: 12px; }
+.hy-report__tabs a { padding: 6px 14px; border: 1px solid var(--color-border); border-radius: 999px; text-decoration: none; color: inherit; font-size: 14px; }
+.hy-report__tabs a[data-active] { background: var(--color-background-inverse, #1C1B18); color: var(--color-text-inverse, #fff); border-color: transparent; }
+.hy-w5-scroll, .hy-eng__scroll, .hy-coverage, .hy-cov { overflow-x: auto; max-width: 100%; }
+img, svg, canvas { max-width: 100%; }
+@media (max-width: 1023px) {
+  .hy-w1-fix__item { grid-template-columns: 1fr; }
+  .hy-area__list button { grid-template-columns: 1fr auto; }
+  .hy-tracks { grid-template-columns: 1fr; }
+  .hy-w4__panes { grid-template-columns: 1fr !important; }
+}
+@media (max-width: 640px) {
+  .hy-w1__head { flex-direction: column; align-items: stretch; }
+  .hy-w1__actions { flex-wrap: wrap; }
+}
+.hy-w1-chip { border-radius: 10px; }

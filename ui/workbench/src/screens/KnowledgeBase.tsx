@@ -41,14 +41,13 @@ export function KnowledgeBase() {
             <h2 id="hy-kb-rules">Rules</h2>
             <div className="hy-eng__scroll">
               <table>
-                <thead><tr><th scope="col">Rule</th><th scope="col">Check</th><th scope="col">Basis</th><th scope="col">Approval</th><th scope="col">Last result</th></tr></thead>
+                <thead><tr><th scope="col">Rule</th><th scope="col">Check</th><th scope="col">Basis</th><th scope="col">Approval</th></tr></thead>
                 <tbody>{catalog.rules.map(r => (
                   <tr key={`${r.id}@${r.version}`}>
                     <th scope="row" className="hy-mono">{r.id}<span className="hy-eng__muted"> v{r.version}</span></th>
                     <td>{r.title}</td>
                     <td>{r.internal_consistency ? 'Consistency check' : `${r.edition ?? r.standard_id ?? ''}${r.clause_no ? ` cl. ${r.clause_no}` : ''}`}</td>
                     <td><span className="hy-eng__tag" data-k={r.approval_status === 'expert_confirmed' ? 'ok' : 'warn'}>{APPROVAL[r.approval_status] ?? r.approval_status}</span></td>
-                    <td>{r.last_state ?? 'Not run'}</td>
                   </tr>
                 ))}</tbody>
               </table>
