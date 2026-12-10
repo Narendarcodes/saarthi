@@ -12,7 +12,7 @@ import {askLogArgs} from './asklog.mjs';
 import {draftLetter} from './letter-llm.mjs';
 import {handleSetup} from './setup.mjs';
 import {handleKb} from './kb.mjs';
-import {authEnabled, gate, login, logout, sessionFrom} from './auth.mjs';
+import {authEnabled, gate, login, logout, sessionFrom, publicUser} from './auth.mjs';
 import {detect, useModel} from './models.mjs';
 
 export const ASK_TOOLS = ['dpr_findings', 'dpr_standards_search', 'dpr_evidence_search', 'dpr_facts'];
@@ -109,12 +109,12 @@ export function dprBridge() {
         // Spec 05: local sign-in. who() = the signed-in name (or HYPERION_REVIEWER when sign-in is off).
         const who = () => sessionFrom(req.headers)?.name || reviewerName();
         const readBody = fn => { let b = ''; req.on('data', c => { b += c; if (b.length > 8192) req.destroy(); }); req.on('end', () => fn(b)); };
-        if (req.url === '/auth/me') return send(res, 200, {ok: true, enabled: authEnabled(), user: sessionFrom(req.headers) ? {name: sessionFrom(req.headers).name, role: sessionFrom(req.headers).role} : null});
+        if (req.url === '/auth/me') return send(res, 200, {ok: true, enabled: authEnabled(), user: sessionFrom(req.headers) ? publicUser(sessionFrom(req.headers)) : null});
         if (req.method === 'POST' && req.url === '/auth/logout') { res.setHeader('set-cookie', logout(req.headers)); return send(res, 200, {ok: true}); }
         if (req.method === 'POST' && req.url === '/auth/login') {
           return readBody(b => {
             let j; try { j = JSON.parse(b); } catch { return send(res, 400, {ok: false, error: 'bad json'}); }
-            const r = login(j?.name, j?.password);
+            const r = login(j?.identifier ?? j?.name, j?.password);
             if (!r.ok) return send(res, 401, r);
             res.setHeader('set-cookie', r.cookie);
             send(res, 200, {ok: true, user: r.user});

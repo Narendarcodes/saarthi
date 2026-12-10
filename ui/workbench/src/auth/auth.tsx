@@ -3,7 +3,7 @@ import {Spinner} from '@astryxdesign/core/Spinner';
 import '../review/engine.css';
 
 /** Spec 05: who is signed in. enabled=false means sign-in is off on this machine (single-officer mode). */
-export type AuthUser = {name: string; role: 'admin' | 'reviewer'};
+export type AuthUser = {username: string; email: string; name: string; role: 'admin' | 'reviewer'};
 export type AuthState = {loaded: boolean; enabled: boolean; user: AuthUser | null; refresh: () => void; signOut: () => Promise<void>};
 const H = {'content-type': 'application/json', 'x-saarthi-client': 'workbench'};
 const AuthContext = createContext<AuthState>({loaded: true, enabled: false, user: null, refresh: () => {}, signOut: async () => {}});
@@ -33,14 +33,14 @@ export function AuthGate({children}: {children: ReactNode}) {
 }
 
 function SignIn({onDone}: {onDone: () => void}) {
-  const [name, setName] = useState('');
+  const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true); setErr(null);
-    const j = await fetch('/api/dpr/auth/login', {method: 'POST', headers: H, body: JSON.stringify({name, password})}).then(r => r.json()).catch(() => null);
+    const j = await fetch('/api/dpr/auth/login', {method: 'POST', headers: H, body: JSON.stringify({identifier: identifier.trim(), password})}).then(r => r.json()).catch(() => null);
     setBusy(false);
     if (!j?.ok) return setErr(j?.error ?? 'Could not sign in');
     setPassword('');
@@ -52,7 +52,7 @@ function SignIn({onDone}: {onDone: () => void}) {
         <img src="/brand/saarthi-logo.png" alt="Saarthi" className="hy-signin__logo" />
         <h1 id="hy-si">Sign in</h1>
         <p className="hy-eng__sub">DPR review workspace. Accounts are set up by your Admin on this machine.</p>
-        <label className="hy-np__field"><span>Name</span><input autoComplete="username" value={name} onChange={e => setName(e.target.value)} required /></label>
+        <label className="hy-np__field"><span>Username or email</span><input name="identifier" autoComplete="username" autoCapitalize="none" spellCheck={false} value={identifier} onChange={e => setIdentifier(e.target.value)} required /></label>
         <label className="hy-np__field"><span>Password</span><input type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} required /></label>
         {err ? <p role="alert" className="hy-np__err">{err}</p> : null}
         <button type="submit" className="hy-hw__btn hy-hw__btn--primary" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>

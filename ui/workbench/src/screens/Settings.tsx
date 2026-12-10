@@ -30,7 +30,7 @@ export function Settings() {
         <h2 id="hy-set-a">Account</h2>
         {auth.enabled && auth.user ? (
           <>
-            <dl><dt>Signed in as</dt><dd>{auth.user.name}</dd><dt>Role</dt><dd>{roleLabel(auth.user.role)}</dd></dl>
+            <dl><dt>Signed in as</dt><dd>{auth.user.name}</dd><dt>Username</dt><dd>{auth.user.username}</dd><dt>Email</dt><dd style={{overflowWrap: "anywhere"}}>{auth.user.email || "—"}</dd><dt>Role</dt><dd>{roleLabel(auth.user.role)}</dd></dl>
             <p className="hy-eng__muted">{auth.user.role === 'admin' ? 'You can set up models, import standards and confirm or reject rules.' : 'You can review projects. Model setup, standards and rule decisions are for an Admin.'}</p>
             <button type="button" className="hy-hw__btn" onClick={() => void auth.signOut()}>Sign out</button>
           </>

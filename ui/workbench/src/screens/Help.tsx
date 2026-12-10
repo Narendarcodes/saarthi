@@ -80,8 +80,9 @@ export function Help() {
         <ul>
           <li>Admin: sets up models, imports standards, confirms or rejects rules, and reviews.</li>
           <li>Reviewer: reviews projects, records decisions and drafts letters.</li>
-          <li>Accounts live on this machine only. To add one, the Admin runs <code>node ui/workbench/server/auth.mjs add "Name" admin</code> (or <code>reviewer</code>) and types the password. Sign-in turns on with the first account.</li>
-          <li>Sessions end after 12 hours or when the server restarts. Five wrong passwords lock that name for 5 minutes.</li>
+          <li>Each account has a username, an email and a display name. Sign in with your <b>username or email</b> (capital letters don't matter) and your password. The display name is what the review log and Settings show.</li>
+          <li>Accounts live on this machine only. To add one, the Admin runs <code>node ui/workbench/server/auth.mjs add --username asha --email asha@example.org --name "Asha Rao" --role admin</code> (or <code>--role reviewer</code>) and types the password (at least 10 characters). Running it again with the same username replaces that account. Sign-in turns on with the first account.</li>
+          <li>Sessions end after 12 hours or when the server restarts. Five wrong passwords lock that account for 5 minutes.</li>
         </ul>
       </section>
 
