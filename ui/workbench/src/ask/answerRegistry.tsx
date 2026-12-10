@@ -7,6 +7,7 @@ import {Text} from '@astryxdesign/core/Text';
 import {VStack} from '@astryxdesign/core/VStack';
 import {EvidenceChip, EvidenceChips, UnverifiedChip, isSourced, type EvidenceSource} from '../evidence/EvidenceChip';
 import {SEVERITY_VARIANT} from '../evidence/severity';
+import {shapeAnswer, type Tag} from './sections.ts';
 import type {FindingSeverity} from '../evidence/severity';
 
 /**
@@ -122,7 +123,7 @@ function Body({part}: {part: AnswerPart}): ReactNode {
   }
 }
 
-export function AnswerPartView({part}: {part: AnswerPart}) {
+export function AnswerPartView({part, bare = false}: {part: AnswerPart; bare?: boolean}) {
   if (!(REGISTERED_KINDS as readonly string[]).includes((part as {kind: string}).kind)) {
     return (
       <div className="hy-unverified-block">
@@ -133,18 +134,36 @@ export function AnswerPartView({part}: {part: AnswerPart}) {
   const sourced = isSourced(part.sources);
   return (
     <div className={sourced ? 'hy-answer-part' : 'hy-answer-part hy-unverified-block'} data-kind={part.kind}>
-      <Text type="supporting" color="secondary">{PART_LABEL[part.kind]}</Text>
+      {bare ? null : <Text type="supporting" color="secondary">{PART_LABEL[part.kind]}</Text>}
       <div className={sourced ? undefined : 'hy-claim'}><Body part={part} /></div>
       {part.kind === 'FindingCards' ? null : <EvidenceChips sources={part.sources} />}
     </div>
   );
 }
 
+const TAG_TITLE: Record<Tag['kind'], string> = {check: 'Check', severity: 'Severity', clause: 'Clause', doc: 'Document', state: 'Result'};
+
+/** Spec 01 AC1.12: direct answer first, then titled sections with tags; sources sit with their section. */
 export function AnswerView({parts}: {parts: AnswerPart[]}) {
+  const {lead, sections} = shapeAnswer(parts);
+  const leadSourced = parts.some(p => p.kind === 'EvidenceCard' && p.text === lead && isSourced(p.sources));
   return (
-    <VStack gap={2}>
-      {parts.map((p, i) => <AnswerPartView key={i} part={p} />)}
-    </VStack>
+    <div className="hy-answer">
+      {lead ? <p className={leadSourced ? 'hy-answer__lead' : 'hy-answer__lead hy-claim'}>{lead}{leadSourced ? null : <> <UnverifiedChip reason="This sentence has no source" /></>}</p> : null}
+      {sections.map((sec, i) => (
+        <section key={i} className="hy-answer__sec">
+          <h4 className="hy-answer__h">{sec.heading}</h4>
+          {sec.tags.length ? (
+            <div className="hy-answer__tags">
+              {sec.tags.map(t => <span key={`${t.kind}:${t.label}`} className="hy-tag" data-k={t.kind} title={`${TAG_TITLE[t.kind]}: ${t.label}`}>{t.label}</span>)}
+            </div>
+          ) : null}
+          {sec.parts.map((p, k) => (p.kind === 'EvidenceCard' && !p.text
+            ? <div key={k} className="hy-answer__src"><EvidenceChips sources={p.sources} /></div>
+            : <AnswerPartView key={k} part={p} bare />))}
+        </section>
+      ))}
+    </div>
   );
 }
 

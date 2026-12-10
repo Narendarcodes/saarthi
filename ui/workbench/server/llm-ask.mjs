@@ -10,6 +10,27 @@ export function llmConfig(env = process.env) {
   return {baseUrl: baseUrl.replace(/\/+$/, ''), model, apiKey: env.HYPERION_LLM_API_KEY || 'injected'};
 }
 
+/**
+ * Spec 01 AC1.9: a cheap live check of the configured model (GET <base>/models with the key), cached 5 minutes,
+ * so the Ask header says "Connected" only when the model really answers. Never logs or returns the key.
+ */
+let probeCache = null;
+export async function probeLlm({cfg = llmConfig(), fetchImpl = fetch, now = Date.now(), ttlMs = 300_000} = {}) {
+  if (!cfg) return {ok: null, reason: null};
+  if (probeCache && probeCache.model === cfg.model && now - probeCache.at < ttlMs) return probeCache.result;
+  let result;
+  try {
+    const r = await fetchImpl(`${cfg.baseUrl}/models`, {headers: {authorization: `Bearer ${cfg.apiKey}`}, signal: AbortSignal.timeout(8000)});
+    result = r.ok ? {ok: true, reason: null}
+      : {ok: false, reason: r.status === 401 || r.status === 403 ? `key rejected (${r.status})` : `model service answered ${r.status}`};
+  } catch (e) {
+    result = {ok: false, reason: `model service unreachable (${String(e?.name ?? 'error')})`};
+  }
+  probeCache = {model: cfg.model, at: now, result};
+  return result;
+}
+export const resetProbeCache = () => { probeCache = null; };
+
 const str = d => ({type: 'string', description: d});
 export const ASK_SYSTEM_PROMPT = () => SYSTEM;
 export const LLM_TOOLS = [

@@ -69,11 +69,11 @@ export function IrcChecks() {
               <p className="hy-irc__plain"><b>Saarthi checks:</b> {r.plain}</p>
               <p className="hy-w1__muted">Applies to: {r.applies_to ?? 'all roads'} · Strength: {r.strength} · Type: {r.kind}</p>
               {r.checks?.length ? (
-                <table className="hy-irc__tbl"><thead><tr><th>DPR value</th><th>Rule</th><th>Result</th><th>Source</th></tr></thead>
+                <table className="hy-irc__tbl hy-stack"><thead><tr><th>DPR value</th><th>Rule</th><th>Result</th><th>Source</th></tr></thead>
                   <tbody>{r.checks.map((c, i) => (
-                    <tr key={i}><td><span className="hy-mono">{fmt(c.dpr)}</span> <span className="hy-w1__muted">{c.fact.replace(/^pavement\./, '')}</span></td>
-                      <td className="hy-mono">{c.op} {fmt(c.irc)}</td><td>{c.ok ? 'OK' : 'Off'}</td>
-                      <td>{c.page ? <span title={c.quote ?? ''}>{short(c.doc)} p. {c.page}</span> : '—'}</td></tr>
+                    <tr key={i}><td data-label="DPR value"><span className="hy-mono">{fmt(c.dpr)}</span> <span className="hy-w1__muted">{c.fact.replace(/^pavement\./, '')}</span></td>
+                      <td className="hy-mono" data-label="Rule">{c.op} {fmt(c.irc)}</td><td data-label="Result">{c.ok ? 'OK' : 'Off'}</td>
+                      <td data-label="Source">{c.page ? <span title={c.quote ?? ''}>{short(c.doc)} p. {c.page}</span> : '—'}</td></tr>
                   ))}</tbody></table>
               ) : null}
               {r.checks?.[0]?.inputs ? <p className="hy-w1__muted">Inputs: {Object.entries(r.checks[0].inputs).map(([k, v]) => `${k} = ${fmt(v.value)}`).join(', ')}</p> : null}

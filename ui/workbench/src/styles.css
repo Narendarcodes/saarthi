@@ -411,3 +411,65 @@ img, svg, canvas { max-width: 100%; }
 .hy-irc__act { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-end; margin-top: 8px; }
 .hy-irc__act > span { margin-right: auto; }
 .hy-irc__miss { columns: 2 240px; font-size: 13px; }
+
+/* ---- Spec 01: responsive shell + Ask (10 Dec) ---- */
+/* AC1.4 evidence chips: rounded rectangles that wrap, never ovals, never overflow. */
+.hy-chip--evidence { border-radius: 6px; white-space: normal; overflow-wrap: anywhere; max-width: 100%; height: auto; text-align: left; align-items: flex-start; }
+.hy-chip--evidence[data-missing='true'] { border-style: dashed; opacity: .85; }
+.hy-chip__miss { font-style: normal; color: var(--color-text-warning, #92400e); }
+.hy-w5-where { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+.hy-w5-where .hy-chip, .hy-w5-where button, .hy-w5-where a { border-radius: 6px !important; max-width: 100%; white-space: normal; text-align: left; }
+/* AC1.2 compact header below 1024 px. */
+.hy-head-compact { display: flex; flex-direction: column; min-width: 0; gap: 0; }
+.hy-head-compact__back { font-size: 12px; color: var(--color-text-secondary); text-decoration: none; }
+.hy-head-compact__title { font-size: 17px; font-weight: 600; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hy-ask-btn__mark { width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; overflow: visible; }
+/* AC1.1 nothing scrolls sideways. */
+html, body { overflow-x: hidden; }
+main, [aria-label="Screen"] { min-width: 0; }
+pre, code { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* AC1.3 tables become stacked cards below 640 px. */
+@media (max-width: 639px) {
+  table.hy-stack, table.hy-stack tbody, table.hy-stack tr, table.hy-stack td { display: block; width: 100%; }
+  table.hy-stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  table.hy-stack tr { border: 1px solid var(--color-border); border-radius: 10px; padding: 8px 10px; margin: 0 0 10px; background: var(--color-background-surface, #fff); }
+  table.hy-stack td { border: 0 !important; padding: 4px 0 !important; }
+  table.hy-stack td[data-label]::before { content: attr(data-label); display: block; font-size: 11px; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; color: var(--color-text-secondary); margin-bottom: 2px; font-family: var(--font-family-body); }
+  .hy-w5-scroll, .hy-irc__tbl { overflow: visible; }
+  .hy-irc__act { justify-content: stretch; }
+  .hy-irc__act > button { flex: 1; }
+  .hy-irc__miss { columns: 1; }
+  .hy-irc__top { flex-wrap: wrap; }
+}
+/* AC1.6 resizable Ask dock. */
+.hy-ask-dock { position: relative; height: 100%; display: flex; flex-direction: column; }
+.hy-ask-resize { position: absolute; left: -4px; top: 0; bottom: 0; width: 8px; cursor: col-resize; z-index: 5; touch-action: none; }
+.hy-ask-resize::after { content: ''; position: absolute; left: 3px; top: 50%; width: 2px; height: 40px; margin-top: -20px; border-radius: 2px; background: var(--color-border); transition: background 120ms; }
+.hy-ask-resize:hover::after, .hy-ask-resize:focus-visible::after { background: var(--color-text-secondary); height: 72px; margin-top: -36px; }
+.hy-ask-resize:focus-visible { outline: 2px solid var(--color-border-focus, #2563eb); outline-offset: -2px; }
+/* AC1.7 full-height sheet on tablets and phones. */
+@media (max-width: 1023px) { .hy-ask-overlay__panel { width: min(480px, 100vw); } }
+@media (max-width: 639px) { .hy-ask-overlay__panel { width: 100vw; } .hy-ask { padding: 6px; } .hy-ask__card { border-radius: 14px; } }
+/* AC1.13 mascot in the panel header. */
+.hy-ask__logo { width: 32px; height: 32px; padding: 0; background: transparent; box-shadow: none; display: inline-flex; align-items: center; justify-content: center; }
+.hy-ask__status[data-state='off'] { color: var(--color-text-warning, #92400e); }
+.hy-ask__via { font-size: 12px; color: var(--color-text-secondary); margin: 0; }
+/* AC1.12 Gemini-style answer. */
+.hy-answer { display: flex; flex-direction: column; gap: 14px; }
+.hy-answer__lead { font-size: 15px; line-height: 1.5; margin: 0; font-weight: 500; }
+.hy-answer__sec { display: flex; flex-direction: column; gap: 6px; padding-top: 10px; border-top: 1px solid var(--color-border); }
+.hy-answer__h { margin: 0; font-size: 13px; font-weight: 650; letter-spacing: .01em; }
+.hy-answer__tags { display: flex; flex-wrap: wrap; gap: 4px; }
+.hy-tag { display: inline-flex; align-items: center; padding: 1px 8px; border-radius: 6px; font-size: 11.5px; line-height: 18px; background: light-dark(#f1efe9, #2b2a26); color: var(--color-text-secondary); border: 1px solid transparent; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hy-tag[data-k='check'] { font-family: var(--font-family-code); background: light-dark(#e8eefc, #1f2a44); color: light-dark(#1e3a8a, #c7d6ff); }
+.hy-tag[data-k='severity'] { background: light-dark(#fdecea, #3a1f1c); color: light-dark(#8a1c12, #ffc9c2); }
+.hy-tag[data-k='clause'] { background: light-dark(#eaf6ef, #1c3326); color: light-dark(#14532d, #b9ecc9); }
+.hy-answer__src { display: flex; flex-wrap: wrap; gap: 4px; }
+.hy-answer .hy-answer-part { border: 0; padding: 0; }
+/* AC1.1: wide grids scroll inside their own box instead of being cut off. */
+.hy-w2__wrap { overflow-x: auto; max-width: 100%; -webkit-overflow-scrolling: touch; }
+@media (max-width: 1023px) {
+  .hy-eng table:not(.hy-stack) { display: block; overflow-x: auto; max-width: 100%; }
+}
+.hy-ask-btn__mark { transform: translateY(1px); }
+.hy-chip--evidence { font-family: var(--font-family-body); font-size: 12px; line-height: 1.35; padding: 3px 8px; gap: 6px; }

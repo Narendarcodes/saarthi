@@ -11,6 +11,8 @@ import {AnswerView, countableParts} from './answerRegistry';
 import {planQuestion, toParts, type AskContext} from './toolAnswer';
 import type {AnswerPart} from './answerRegistry';
 import {Saarthi, ThinkingDots, type SaarthiState} from './Saarthi';
+import {followUpsFromParts} from './followUps.ts';
+import {askStatus} from './status.ts';
 import {micLabel, probeLocalAsr, recordingSupport, transcribeClip, withTranscript, type MicState} from './voice';
 
 /**
@@ -28,7 +30,7 @@ export const ASK_CONNECTED = false as const;
 type Turn = {id: number; question: string; tool?: string; model?: string; parts?: AnswerPart[]; error?: string; pending?: boolean;
   calls?: {name: string; sourced: number}[]; ms?: number; t0?: number;
   /** Phase 2: live steps from streamed AG-UI-named events (real tool calls only). */
-  steps?: {key: string; label: string; done: boolean}[]; followUps?: string[]; actions?: {label: string; screen: string}[]};
+  steps?: {key: string; label: string; done: boolean}[]; followUps?: string[]; viaTools?: boolean; actions?: {label: string; screen: string}[]};
 
 type AskEvent = {type: string; [k: string]: unknown};
 
@@ -42,14 +44,15 @@ const STEP_LABEL: Record<string, string> = {
   dpr_evidence_search: 'Searched the DPR reports',
 };
 
-function useBridge(): (AskContext & {llm?: string | null}) | null {
-  const [ctx, setCtx] = useState<(AskContext & {llm?: string | null}) | null>(null);
+type Bridge = AskContext & {llm?: string | null; llm_ok?: boolean | null; llm_reason?: string | null};
+function useBridge(): Bridge | null {
+  const [ctx, setCtx] = useState<Bridge | null>(null);
   useEffect(() => {
     let live = true;
     fetch('/api/dpr/health', {cache: 'no-store'})
       .then(r => (r.ok ? r.json() : null))
       .catch(() => null)
-      .then(j => live && j?.ok && setCtx({project: j.project ?? null, edition: String(j.edition), llm: j.llm ?? null}));
+      .then(j => live && j?.ok && setCtx({project: j.project ?? null, edition: String(j.edition), llm: j.llm ?? null, llm_ok: j.llm_ok ?? null, llm_reason: j.llm_reason ?? null}));
     return () => {
       live = false;
     };
@@ -120,13 +123,14 @@ export function AskSidebar({contextLabel, projectId = 'p1', onClose}: {contextLa
   const [draft, setDraft] = useState('');
   const voice = useVoice(useCallback((text: string) => setDraft(d => withTranscript(d, text)), []));
   const bridge = useBridge();
+  const st = askStatus(bridge);
   const update = (id: number, patch: Partial<Turn>) => setTurns(ts => ts.map(t => (t.id === id ? {...t, ...patch} : t)));
 
   const onSubmit = (value: string) => {
     const q = value.trim();
     if (!q) return;
     const id = Date.now();
-    if (bridge?.llm) {
+    if (bridge && st.useModel) {
       // Phase 2: the model picks dpr_* tools server-side; the bridge streams AG-UI-named events as NDJSON.
       setTurns(t => [...t, {id, question: q, tool: `${bridge.llm} (choosing tools)`, model: bridge.llm ?? undefined, pending: true, t0: performance.now(), steps: []}]);
       streamAsk(q, ev => setTurns(ts => ts.map(t => (t.id === id ? applyEvent(t, ev) : t))))
@@ -139,7 +143,8 @@ export function AskSidebar({contextLabel, projectId = 'p1', onClose}: {contextLa
     if (!call) return update(id, {error: 'No project selected.'});
     fetch('/api/dpr/tool', {method: 'POST', headers: {'content-type': 'application/json', 'x-saarthi-client': 'workbench'}, body: JSON.stringify(call)})
       .then(r => r.json())
-      .then(env => (env?.ok ? update(id, {pending: false, parts: toParts(call, env.result)}) : update(id, {pending: false, error: String(env?.error ?? 'tool failed')})))
+      .then(env => (env?.ok ? update(id, {pending: false, parts: toParts(call, env.result), viaTools: true, followUps: followUpsFromParts(toParts(call, env.result)),
+              actions: call.name === 'dpr_findings' ? [{label: 'Open all checks in Evaluation Centre', screen: 'evaluation-centre'}] : []}) : update(id, {pending: false, error: String(env?.error ?? 'tool failed')})))
       .catch(e => update(id, {pending: false, error: String(e)}));
   };
 
@@ -159,20 +164,20 @@ export function AskSidebar({contextLabel, projectId = 'p1', onClose}: {contextLa
   const mood: SaarthiState = anyPending ? 'thinking' : replying ? 'replying' : 'idle';
   const lastId = turns.length ? turns[turns.length - 1].id : null;
 
-  const live = !!bridge;
-  const status = bridge ? ('Connected') : 'Not connected';
+  const live = st.on;
+  const status = st.label;
   return (
     <div className="hy-ask">
       <div className="hy-ask__card">
         {/* Owner 5 Dec 2026: the Saarthi logo appears only here, in the assistant panel. */}
         <div className="hy-ask__head hy-halftone-host">
           <HalftoneShader motif="jaali" intensity={0.6} />
-          <img className="hy-ask__logo" src="/brand/saarthi-mark-192.png" alt="Saarthi" />
+          <span className="hy-ask__logo"><Saarthi state={mood} size={28} bubble={false} label={ASSISTANT_NAME} /></span>
           <div className="hy-halftone-scrim">
             <div className="hy-ask__name">{ASSISTANT_NAME}</div>
             <div className="hy-ask__role">Review assistant</div>
           </div>
-          <span className="hy-ask__status" title={bridge ? `Project ${bridge.project ?? 'not set'} · ${bridge.edition}` : 'Not connected'}>
+          <span className="hy-ask__status" title={st.detail} data-state={st.useModel ? 'model' : st.on ? 'tools' : 'off'}>
             <i className="hy-ask__dot" data-on={live ? 'true' : 'false'} />{status}
           </span>
           {onClose ? (
@@ -200,8 +205,8 @@ export function AskSidebar({contextLabel, projectId = 'p1', onClose}: {contextLa
                 <div className="hy-ask__who"><Saarthi state={t.pending ? 'thinking' : t.id === lastId ? (mood === 'replying' ? 'replying' : 'idle') : 'idle'} size={30} bubble={false} label={ASSISTANT_NAME} />{ASSISTANT_NAME}{t.pending ? <ThinkingDots label={`${ASSISTANT_NAME} is working`} /> : null}</div>
                 {t.parts ? (
                   <VStack gap={2}>
-                    <StepTrace turn={t} />
                     <AnswerView parts={t.parts} />
+                    {t.viaTools && bridge?.llm ? <p className="hy-ask__via">Answered straight from the review tools because the language model is offline.</p> : null}
                     {t.actions?.length ? (
                       <div className="hy-next">
                         {t.actions.map(a => <a key={a.label} className="hy-next__act" href={`#/p/${projectId}/${a.screen}`}>{a.label}</a>)}
@@ -212,6 +217,7 @@ export function AskSidebar({contextLabel, projectId = 'p1', onClose}: {contextLa
                         {t.followUps.map(f => <button key={f} type="button" className="hy-ask__pill" onClick={() => onSubmit(f)}>{f}</button>)}
                       </div>
                     ) : null}
+                    <StepTrace turn={t} />
                   </VStack>
                 ) : t.pending ? (
                   <StepTrace turn={t} />
@@ -329,7 +335,8 @@ export function applyEvent(t: Turn, ev: AskEvent): Turn {
     case 'RUN_FINISHED': {
       const calls = (ev.calls as {name: string; sourced: number}[] | undefined) ?? [];
       return {...t, pending: false, steps, model: String(ev.model ?? t.model ?? ''), calls, parts: (ev.parts as AnswerPart[]) ?? [],
-        followUps: (ev.followUps as string[]) ?? [], actions: (ev.actions as {label: string; screen: string}[]) ?? [],
+        // AC1.10: follow-ups come from what this answer returned; the server's list is only a fallback.
+        followUps: (() => { const f = followUpsFromParts((ev.parts as AnswerPart[]) ?? []); return f.length ? f : (ev.followUps as string[]) ?? []; })(), actions: (ev.actions as {label: string; screen: string}[]) ?? [],
         ms: t.t0 != null ? performance.now() - t.t0 : undefined, tool: calls.map(c => c.name).join(' + ') || 'no tool call'};
     }
     case 'RUN_ERROR':

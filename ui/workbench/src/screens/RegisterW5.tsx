@@ -6,6 +6,7 @@ import {useSnapshot} from '../data/useSnapshot';
 import {useCorridor} from './AreaReview';
 import {EXPORT_COLUMNS, EXPORT_NOTE, LIFECYCLE, buildRegister, exportMatrix, exportSheet, fmtWhere, rowsFor, type Lifecycle, type Where} from '../review/register';
 import {XLSX_MIME, approxKB, xlsxBytes} from '../register/xlsx';
+import {EvidenceChip} from '../evidence/EvidenceChip';
 import '../review/w4.css';
 import '../review/w1.css';
 import '../review/w5.css';
@@ -16,7 +17,8 @@ import '../review/w5.css';
  */
 function Chip({w, kind}: {w: Where | null; kind: string}) {
   if (!w) return null;
-  return <span className="hy-w1-chip" title={`${kind} evidence`}>{fmtWhere(w)}</span>;
+  // Spec 01 AC1.11: the register's evidence opens its page like every other chip.
+  return <span title={`${kind} evidence: ${fmtWhere(w)}`}><EvidenceChip source={{doc: w.doc, page: w.page}} /></span>;
 }
 
 function save(name: string, bytes: Uint8Array, mime: string) {
@@ -81,24 +83,24 @@ export function RegisterW5({projectId}: {projectId: string}) {
 
       {rows.length ? (
         <div className="hy-w5-scroll">
-          <table className="hy-w5-table">
+          <table className="hy-w5-table hy-stack">
             <thead>
               <tr><th>No.</th><th>Observation</th><th>Where</th><th>Proposed severity</th><th>Status</th><th>Officer decision</th></tr>
             </thead>
             <tbody>
               {rows.map(r => (
                 <tr key={r.id}>
-                  <td className="hy-mono">{r.no}</td>
-                  <td>
+                  <td className="hy-mono" data-label="No.">{r.no}</td>
+                  <td data-label="Observation">
                     <p className="hy-w5-title">{r.title}</p>
                     <p className="hy-w1-fix__meta"><span className="hy-mono">{r.ruleIds.join(' + ')}</span>
                       {r.findingIds.length > 1 ? <span>· {r.findingIds.length} checks, one observation</span> : null}
                       {r.ownerQuestion ? <span className="hy-w5-owner" title={r.ownerQuestion}>Owner?</span> : null}</p>
                   </td>
-                  <td><div className="hy-w5-where"><Chip w={r.where.primary} kind="Primary" /><Chip w={r.where.secondary} kind="Secondary" /></div></td>
-                  <td><b>{r.severity}</b><p className="hy-w1__muted">{r.severityBasis}</p></td>
-                  <td>{r.status}</td>
-                  <td>{r.decision}</td>
+                  <td data-label="Where"><div className="hy-w5-where"><Chip w={r.where.primary} kind="Primary" /><Chip w={r.where.secondary} kind="Secondary" /></div></td>
+                  <td data-label="Proposed severity"><b>{r.severity}</b><p className="hy-w1__muted">{r.severityBasis}</p></td>
+                  <td data-label="Status">{r.status}</td>
+                  <td data-label="Officer decision">{r.decision}</td>
                 </tr>
               ))}
             </tbody>

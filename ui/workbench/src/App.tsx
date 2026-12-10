@@ -3,11 +3,12 @@ import {BreadcrumbItem, Breadcrumbs} from '@astryxdesign/core/Breadcrumbs';
 import {Button} from '@astryxdesign/core/Button';
 import {HStack} from '@astryxdesign/core/HStack';
 import {Layout, LayoutContent, LayoutHeader, LayoutPanel} from '@astryxdesign/core/Layout';
-import {SegmentedControl, SegmentedControlItem} from '@astryxdesign/core/SegmentedControl';
 import {AskSidebar, ASSISTANT_NAME} from './ask/AskSidebar';
-import {readAskOpen, writeAskOpen} from './ask/askPanel';
+import {ASK_WIDTH, clampAskWidth, readAskOpen, readAskWidth, writeAskOpen, writeAskWidth} from './ask/askPanel';
+import {Saarthi} from './ask/Saarthi';
+import {ColorModeContext} from './shell/colorMode';
 import {AppNav} from './shell/AppNav';
-import {lazy, Suspense, useEffect, useState} from 'react';
+import {lazy, Suspense, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent} from 'react';
 import {useNarrow} from './shell/useNarrow';
 import {Spinner} from '@astryxdesign/core/Spinner';
 import {hrefFor, screenLabel, useHashRoute, type Route} from './routes';
@@ -25,7 +26,8 @@ const ProjectHome = lazy(() => import('./screens/ProjectHome').then(m => ({defau
 const Help = lazy(() => import('./screens/Help').then(m => ({default: m.Help})));
 const EvaluationCentre = lazy(() => import('./screens/EvaluationCentre').then(m => ({default: m.EvaluationCentre})));
 
-export type ColorMode = 'light' | 'dark' | 'system';
+export type {ColorMode} from './shell/colorMode';
+import type {ColorMode} from './shell/colorMode';
 
 function Screen({route}: {route: Route}) {
   if (route.kind === 'workspace' && route.screen === 'projects') return <ProjectsHome />;
@@ -44,6 +46,25 @@ function Screen({route}: {route: Route}) {
   return <ProjectsHome />;
 }
 
+/** Spec 01 AC1.6: drag handle on the Ask panel's left edge (pointer + arrow keys; double-click resets). */
+function AskResizeHandle({width, onWidth}: {width: number; onWidth: (w: number) => void}) {
+  const drag = useRef<{x: number; w: number} | null>(null);
+  const down = (e: PointerEvent<HTMLDivElement>) => { drag.current = {x: e.clientX, w: width}; e.currentTarget.setPointerCapture(e.pointerId); };
+  const move = (e: PointerEvent<HTMLDivElement>) => { if (drag.current) onWidth(clampAskWidth(drag.current.w + (drag.current.x - e.clientX))); };
+  const up = () => { drag.current = null; };
+  const key = (e: KeyboardEvent<HTMLDivElement>) => {
+    const step = e.shiftKey ? 40 : 16;
+    if (e.key === 'ArrowLeft') { e.preventDefault(); onWidth(clampAskWidth(width + step)); }
+    if (e.key === 'ArrowRight') { e.preventDefault(); onWidth(clampAskWidth(width - step)); }
+    if (e.key === 'Home') { e.preventDefault(); onWidth(ASK_WIDTH.def); }
+  };
+  return (
+    <div className="hy-ask-resize" role="separator" aria-orientation="vertical" aria-label="Resize assistant panel" tabIndex={0}
+      aria-valuemin={ASK_WIDTH.min} aria-valuemax={ASK_WIDTH.max} aria-valuenow={width} title="Drag to resize · double-click to reset"
+      onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onDoubleClick={() => onWidth(ASK_WIDTH.def)} onKeyDown={key} />
+  );
+}
+
 export function App({mode, onModeChange}: {mode: ColorMode; onModeChange: (m: ColorMode) => void}) {
   const route = useHashRoute();
   const projectName = route.kind === 'project' ? route.projectId : undefined;
@@ -52,56 +73,78 @@ export function App({mode, onModeChange}: {mode: ColorMode; onModeChange: (m: Co
   // On a phone-width screen the assistant starts closed so the page is visible first.
   const [askOpen, setAskOpen] = useState(() => readAskOpen(globalThis.localStorage) && !globalThis.matchMedia?.('(max-width: 1023px)').matches);
   useEffect(() => writeAskOpen(globalThis.localStorage, askOpen), [askOpen]);
-  // Below 1024 px the assistant is an overlay over the screen, not a fixed 380 px column (audit P0-3).
+  const [askWidth, setAskWidth] = useState(() => readAskWidth(globalThis.localStorage));
+  useEffect(() => writeAskWidth(globalThis.localStorage, askWidth), [askWidth]);
+  // Below 1024 px the assistant is a full-height sheet over the screen (AC1.7); below 640 px the header is compact (AC1.2).
   const narrow = useNarrow(1024);
+  const phone = useNarrow(640);
+  // AC1.8: Model Hub is configuration, not review, so it has no assistant.
+  const askAllowed = !(route.kind === 'workspace' && route.screen === 'model-hub');
+  const showAsk = askOpen && askAllowed;
+  useEffect(() => {
+    if (!(showAsk && narrow)) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.body.style.overflow = prev; };
+  }, [showAsk, narrow]);
   const ask = <AskSidebar contextLabel={contextLabel} projectId={route.kind === 'project' ? route.projectId : undefined} onClose={() => setAskOpen(false)} />;
+  const atHome = route.kind === 'workspace' && route.screen === 'projects';
 
   return (
-    <AppShell sideNav={<AppNav route={route} projectName={projectName} />}>
+    <ColorModeContext.Provider value={{mode, setMode: onModeChange}}>
+    <AppShell sideNav={<AppNav route={route} projectName={projectName} />} mobileNav={{breakpoint: 'lg'}}>
       <Layout
         header={
-          <LayoutHeader hasDivider padding={3}>
-            <HStack hAlign="between" vAlign="center" gap={3}>
-              <Breadcrumbs>
-                <BreadcrumbItem href={hrefFor({kind: 'workspace', screen: 'projects'})} isCurrent={route.kind === 'workspace' && route.screen === 'projects'}>
-                  Projects
-                </BreadcrumbItem>
-                {route.kind === 'project' ? <BreadcrumbItem href={hrefFor({kind: 'project', projectId: route.projectId, screen: 'home'})}>{projectName}</BreadcrumbItem> : null}
-                {!(route.kind === 'workspace' && route.screen === 'projects') ? <BreadcrumbItem isCurrent>{label}</BreadcrumbItem> : null}
-              </Breadcrumbs>
-              <HStack gap={2} vAlign="center">
-                {askOpen ? null : (
-                  <Button label={`Ask ${ASSISTANT_NAME}`} tooltip="Open the assistant panel" variant="secondary" size="sm"
-                    icon={<img className="hy-ask-btn__mark" src="/brand/saarthi-mark-32.png" alt="" aria-hidden="true" />} onClick={() => setAskOpen(true)} />
-                )}
-                <SegmentedControl label="Colour theme" size="sm" value={mode} onChange={v => onModeChange(v as ColorMode)}>
-                  <SegmentedControlItem value="light" label="Light" />
-                  <SegmentedControlItem value="dark" label="Dark" />
-                  <SegmentedControlItem value="system" label="System" />
-                </SegmentedControl>
-              </HStack>
+          <LayoutHeader hasDivider padding={narrow ? 2 : 3}>
+            <HStack hAlign="between" vAlign="center" gap={2}>
+              {narrow ? (
+                <div className="hy-head-compact">
+                  {route.kind === 'project' && route.screen !== 'home'
+                    ? <a className="hy-head-compact__back" href={hrefFor({kind: 'project', projectId: route.projectId, screen: 'home'})} aria-label={`Back to ${projectName} overview`}>‹ {projectName}</a>
+                    : route.kind === 'project' || !atHome
+                      ? <a className="hy-head-compact__back" href={hrefFor({kind: 'workspace', screen: 'projects'})} aria-label="Back to all projects">‹ Projects</a>
+                      : null}
+                  <h1 className="hy-head-compact__title">{atHome ? 'Projects' : label}</h1>
+                </div>
+              ) : (
+                <Breadcrumbs>
+                  <BreadcrumbItem href={hrefFor({kind: 'workspace', screen: 'projects'})} isCurrent={atHome}>
+                    Projects
+                  </BreadcrumbItem>
+                  {route.kind === 'project' ? <BreadcrumbItem href={hrefFor({kind: 'project', projectId: route.projectId, screen: 'home'})}>{projectName}</BreadcrumbItem> : null}
+                  {!atHome ? <BreadcrumbItem isCurrent>{label}</BreadcrumbItem> : null}
+                </Breadcrumbs>
+              )}
+              {askAllowed && !showAsk ? (
+                <Button className="hy-ask-btn" label={`Ask ${ASSISTANT_NAME}`} tooltip="Open the assistant" variant="secondary" size="sm" isIconOnly={phone}
+                  icon={<span className="hy-ask-btn__mark" aria-hidden="true"><Saarthi state="idle" size={22} bubble={false} label="" /></span>} onClick={() => setAskOpen(true)} />
+              ) : null}
             </HStack>
           </LayoutHeader>
         }
         content={
-          <LayoutContent padding={5} label="Screen">
+          <LayoutContent padding={phone ? 3 : narrow ? 4 : 5} label="Screen">
             <Suspense fallback={<Spinner label="Loading screen" />}>
               <Screen route={route} />
             </Suspense>
-            {askOpen && narrow ? (
-              <div className="hy-ask-overlay" role="dialog" aria-label="Assistant">
+            {showAsk && narrow ? (
+              <div className="hy-ask-overlay" role="dialog" aria-modal="true" aria-label="Assistant">
                 <div className="hy-ask-overlay__scrim" onClick={() => setAskOpen(false)} aria-hidden="true" />
                 <div className="hy-ask-overlay__panel">{ask}</div>
               </div>
             ) : null}
           </LayoutContent>
         }
-        end={askOpen && !narrow ? (
-          <LayoutPanel width={380} hasDivider isScrollable={false} label="Assistant" role="complementary">
-            {ask}
+        end={showAsk && !narrow ? (
+          <LayoutPanel width={askWidth} hasDivider isScrollable={false} label="Assistant" role="complementary">
+            <div className="hy-ask-dock">
+              <AskResizeHandle width={askWidth} onWidth={setAskWidth} />
+              {ask}
+            </div>
           </LayoutPanel>
         ) : undefined}
       />
     </AppShell>
+    </ColorModeContext.Provider>
   );
 }

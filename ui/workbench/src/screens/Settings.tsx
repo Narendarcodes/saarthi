@@ -2,6 +2,8 @@ import {Spinner} from '@astryxdesign/core/Spinner';
 import {useEngine} from '../data/useSnapshot';
 import {EngineOffline} from './EngineOffline';
 import '../review/engine.css';
+import {SegmentedControl, SegmentedControlItem} from '@astryxdesign/core/SegmentedControl';
+import {useColorMode, type ColorMode} from '../shell/colorMode';
 
 /**
  * Settings: what this workspace is actually configured to do, read from the running engine. The review rules
@@ -9,10 +11,19 @@ import '../review/engine.css';
  */
 export function Settings() {
   const {health, loaded} = useEngine();
+  const {mode, setMode} = useColorMode();
   if (!loaded) return <Spinner label="Loading settings" />;
   return (
     <section className="hy-eng" aria-labelledby="hy-set">
       <header><h1 id="hy-set">Settings</h1></header>
+      <section className="hy-eng__card" aria-labelledby="hy-set-d">
+        <h2 id="hy-set-d">Display</h2>
+        <SegmentedControl label="Display mode" size="sm" value={mode} onChange={v => setMode(v as ColorMode)}>
+          <SegmentedControlItem value="light" label="Light" />
+          <SegmentedControlItem value="dark" label="Dark" />
+          <SegmentedControlItem value="system" label="Match device" />
+        </SegmentedControl>
+      </section>
       <section className="hy-eng__card" aria-labelledby="hy-set-w">
         <h2 id="hy-set-w">Workspace</h2>
         {health ? (

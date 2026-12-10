@@ -21,6 +21,8 @@ test('findings answer cites evidence; incomplete lineage stays unsourced', () =>
   assert.ok(parts.length > 0);
   for (const p of parts) {
     if (p.kind === 'FindingList') assert.ok((p.sources ?? []).length > 0);
+    // Spec 01 AC1.12: the counted one-line answer cites the first check's evidence.
+    else if (p.kind === 'EvidenceCard' && p.title === 'Answer') assert.ok((p.sources ?? []).length > 0);
     else assert.equal(p.sources, undefined);
   }
 });

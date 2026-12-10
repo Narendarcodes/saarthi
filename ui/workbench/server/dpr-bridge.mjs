@@ -6,7 +6,7 @@ import {execFile} from 'node:child_process';
 import {createReadStream, mkdtempSync, readFileSync, rmSync, statSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {askLlm, llmConfig} from './llm-ask.mjs';
+import {askLlm, llmConfig, probeLlm} from './llm-ask.mjs';
 import {handleReview} from './review.mjs';
 
 export const ASK_TOOLS = ['dpr_findings', 'dpr_standards_search', 'dpr_evidence_search', 'dpr_facts'];
@@ -101,9 +101,9 @@ export function dprBridge() {
         // A cross-site form or fetch cannot set a custom header without a CORS preflight, which we never grant.
         if (req.method !== 'GET' && req.method !== 'HEAD' && !postAllowed(req.headers)) return send(res, 403, {ok: false, error: 'workbench header or origin check failed'});
         if (req.method === 'GET' && req.url === '/health') {
-          return send(res, 200, {ok: true, project: process.env.HYPERION_PROJECT || null,
-            edition: process.env.HYPERION_STD_EDITION || 'IRC:37-2018', tools: ASK_TOOLS, llm: llmConfig()?.model ?? null, review: true, reviewer: reviewerName(),
-            embed: process.env.HYPERION_EMBED_MODEL || null});
+          return void probeLlm().then(p => send(res, 200, {ok: true, project: process.env.HYPERION_PROJECT || null,
+            edition: process.env.HYPERION_STD_EDITION || 'IRC:37-2018', tools: ASK_TOOLS, llm: llmConfig()?.model ?? null, llm_ok: p.ok, llm_reason: p.reason,
+            review: true, reviewer: reviewerName(), embed: process.env.HYPERION_EMBED_MODEL || null}));
         }
         if (req.method === 'GET' && req.url?.startsWith('/doc/')) return serveDoc(req.url, res, id => sidecarDocPath(cwd, id));
         const project = process.env.HYPERION_PROJECT || '';
