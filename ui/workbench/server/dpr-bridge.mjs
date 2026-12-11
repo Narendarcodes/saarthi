@@ -3,6 +3,7 @@
 // POST /ask runs llm-ask.mjs only when HYPERION_LLM_BASE_URL + HYPERION_LLM_MODEL are set.
 // Same argv contract as plugins/dsh-dpr-extract/plugin/src/sidecar.ts.
 import {execFile} from 'node:child_process';
+import {makeToolWorker} from './toolWorker.mjs';
 import {createReadStream, mkdtempSync, readFileSync, rmSync, statSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -21,7 +22,17 @@ import {set as setCredential, unset as unsetCredential} from './credentials.mjs'
 export const ASK_TOOLS = ['dpr_findings', 'dpr_standards_search', 'dpr_evidence_search', 'dpr_facts'];
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 
+// Spec 08 T8.3: one long-lived tool server per sidecar dir; SAARTHI_WORKER=0 keeps the old process-per-call path.
+const workers = new Map();
 function runTool(cwd, name, args) {
+  if (process.env.SAARTHI_WORKER !== '0') {
+    if (!workers.has(cwd)) workers.set(cwd, makeToolWorker({cwd}));
+    return workers.get(cwd).call(name, args);
+  }
+  return runToolOnce(cwd, name, args);
+}
+
+function runToolOnce(cwd, name, args) {
   return new Promise(resolve => {
     execFile(process.env.HYPERION_PYTHON || 'python3', ['-m', 'hyperion_extract.cli', 'tool', name, JSON.stringify(args)],
       {cwd, timeout: 120_000, maxBuffer: 32 * 1024 * 1024, windowsHide: true}, (err, stdout) => {
