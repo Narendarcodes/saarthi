@@ -389,7 +389,7 @@ img, svg, canvas { max-width: 100%; }
   .hy-tracks { grid-template-columns: 1fr; }
   .hy-w4__panes { grid-template-columns: 1fr !important; }
 }
-@media (max-width: 640px) {
+@media (max-width: 639px) {
   .hy-w1__head { flex-direction: column; align-items: stretch; }
   .hy-w1__actions { flex-wrap: wrap; }
 }
