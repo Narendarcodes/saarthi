@@ -85,4 +85,6 @@ def test_ingest_and_rule_review(tmp_path, monkeypatch):
         assert r["to"] == "expert_confirmed"
         r = kb_import.rule_review(c, {"rule_id": rid, "version": "1", "action": "reject", "reason": "wrong clause", "reviewer": "Expert A"})
         assert r["from"] == "expert_confirmed" and r["to"] == "rejected"
+        r = kb_import.rule_review(c, {"rule_id": rid, "version": "1", "action": "accept", "reviewer": "Asha Rao", "reviewer_id": "asha"})
+        assert c.execute("SELECT reviewer, reviewer_id FROM validation.review_decisions WHERE id=%s", (r["decision_id"],)).fetchone() == {"reviewer": "Asha Rao", "reviewer_id": "asha"}
         c.rollback()
