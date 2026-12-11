@@ -28,7 +28,7 @@ export function EvidenceSide({finding, title, which, onWhich, sheet, onClose}: P
           <div role="tablist" aria-label="Source" className="hy-w5-ev__tabs">
             {panes.map((p, i) => (
               <button key={i} type="button" role="tab" aria-selected={i === which} onClick={() => onWhich(i)}>
-                {i === 0 ? 'Primary' : 'Secondary'} · {p.doc.replace(/\.pdf$/i, '')} p. {p.page}
+                {i === 0 ? 'Primary' : 'Secondary'} · {p.doc.replace(/^Reports__/, '').replace(/\s*\(R\d+\)/, '').replace(/\.pdf$/i, '')} p. {p.page}
               </button>
             ))}
           </div>

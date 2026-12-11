@@ -52,3 +52,12 @@
 .hy-w5-ev--sheet { position: fixed; inset: 0; z-index: 60; border-radius: 0; max-height: none; top: 0; }
 .hy-w5-ev .hy-w4-pane { max-width: 100%; }
 .hy-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.hy-w5-split[data-wide='true'] { grid-template-columns: minmax(600px, 1.6fr) minmax(340px, 1fr); }
+/* Split view: the evidence pane shows the location, so the column folds away (export and narrow views keep it). */
+.hy-w5-split[data-wide='true'] .hy-w5-table th:nth-child(4), .hy-w5-split[data-wide='true'] .hy-w5-table td[data-label='Location'] { display: none; }
+.hy-w5-split[data-wide='true'] .hy-w5-basis { display: none; }
+.hy-w5-table td[data-label='Location'] { min-width: 170px; }
+.hy-w5-table td[data-label='Decision'] { min-width: 230px; }
+.hy-w5-table td[data-label='Observation'] { min-width: 180px; }
+@media (max-width: 1023px) { .hy-w5-table td[data-label] { min-width: 0; } }

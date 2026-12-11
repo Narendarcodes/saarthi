@@ -74,9 +74,10 @@ test('AC10.5/T10.5 dismissed rows counted by reason; later decisions supersede',
 import {readFileSync} from 'node:fs';
 const src = (p: string) => readFileSync(new URL(`../src/${p}`, import.meta.url), 'utf8');
 
-test('AC10.1/AC10.6 split view at 1024 px, arrow keys, Enter, Esc back to the table, aria-live', () => {
+test('AC10.1/AC10.6 split view at 1024 px of register width, arrow keys, Enter, Esc back to the table, aria-live', () => {
   const r = src('screens/RegisterW5.tsx'), ev = src('register/EvidenceSide.tsx');
-  assert.match(r, /min-width: 1024px/);
+  assert.match(r, /SPLIT_PX = 1024/);
+  assert.match(r, /ResizeObserver/);
   assert.match(r, /ArrowDown[\s\S]*ArrowUp[\s\S]*Enter/);
   assert.match(r, /aria-live="polite"/);
   assert.match(ev, /Escape/);

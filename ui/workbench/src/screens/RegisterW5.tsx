@@ -33,16 +33,19 @@ function save(name: string, bytes: Uint8Array, mime: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-/** Spec 10: split view at >= 1024 px, evidence sheet below. */
+/** Spec 10: split view when the register itself has >= 1024 px (so an open Ask sidebar falls back to the sheet). */
+const SPLIT_PX = 1024;
 function useWide() {
-  const q = '(min-width: 1024px)';
-  const [wide, setWide] = useState(() => typeof matchMedia === 'function' && matchMedia(q).matches);
+  const ref = useRef<HTMLDivElement>(null);
+  const [wide, setWide] = useState(false);
   useEffect(() => {
-    if (typeof matchMedia !== 'function') return;
-    const m = matchMedia(q); const on = () => setWide(m.matches);
-    m.addEventListener('change', on); return () => m.removeEventListener('change', on);
+    const el = ref.current;
+    if (!el || typeof ResizeObserver !== 'function') return;
+    const ro = new ResizeObserver(([e]) => setWide(e.contentRect.width >= SPLIT_PX));
+    ro.observe(el);
+    return () => ro.disconnect();
   }, []);
-  return wide;
+  return [ref, wide] as const;
 }
 
 export function RegisterW5({projectId}: {projectId: string}) {
@@ -58,7 +61,7 @@ export function RegisterW5({projectId}: {projectId: string}) {
   const meta = LIFECYCLE.find(l => l.id === stage)!;
   const stamp = new Date().toLocaleDateString('en-CA', {timeZone: 'Asia/Kolkata'});
   const byId = useMemo(() => new Map((snapshot?.findings ?? []).map(f => [f.id, f])), [snapshot]);
-  const wide = useWide();
+  const [hostRef, wide] = useWide();
   const [sel, setSel] = useState<string | null>(null);
   const [which, setWhich] = useState(0);
   const [sheet, setSheet] = useState(false);
@@ -81,7 +84,7 @@ export function RegisterW5({projectId}: {projectId: string}) {
   }
 
   return (
-    <div className="hy-w4 hy-w1 hy-w5">
+    <div className="hy-w4 hy-w1 hy-w5" ref={hostRef}>
       <header className="hy-w1__head">
         <div>
           <p className="hy-w1__eyebrow">{project} · DPR review</p>
@@ -136,7 +139,7 @@ export function RegisterW5({projectId}: {projectId: string}) {
                       {r.ownerQuestion ? <span className="hy-w5-owner" title={r.ownerQuestion}>Owner?</span> : null}</p>
                   </td>
                   <td data-label="Location"><div className="hy-w5-where"><Chip w={r.where.primary} kind="Primary" /><Chip w={r.where.secondary} kind="Secondary" /></div></td>
-                  <td data-label="Rule / clause"><span className="hy-mono">{r.ruleIds.join(' + ')}</span><p className="hy-w1__muted">{r.severityBasis}</p></td>
+                  <td data-label="Rule / clause"><span className="hy-mono" title={r.severityBasis}>{r.ruleIds.join(' + ')}</span><p className="hy-w1__muted hy-w5-basis">{r.severityBasis}</p></td>
                   <td data-label="Status">{r.status}</td>
                   <td data-label="Decision">
                     <RowDecide findings={r.findingIds.map(id => byId.get(id)).filter(f => !!f) as NonNullable<ReturnType<typeof byId.get>>[]}
