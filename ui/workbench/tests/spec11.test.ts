@@ -21,3 +21,18 @@ test('AC11.1 media queries use only the phone/tablet/desktop breakpoints (639/64
   }
   assert.deepEqual(bad, []);
 });
+
+import {PROJECT_SCREENS, parseHash, hrefFor} from '../src/routes.ts';
+
+test('AC11.2 Documents is a project tab in the agreed order and deep-links', () => {
+  assert.deepEqual(PROJECT_SCREENS.filter(s => s.nav).map(s => s.label),
+    ['Overview', 'Documents', 'Evaluation Centre', 'IRC checks', 'Report', 'Run history']);
+  const r = parseHash('#/p/NH753B/documents');
+  assert.deepEqual(r, {kind: 'project', projectId: 'NH753B', screen: 'documents'});
+  assert.equal(hrefFor(r), '#/p/NH753B/documents');
+  const app = readFileSync(join(SRC, 'App.tsx'), 'utf8');
+  assert.match(app, /screen === 'documents'\) return <Documents /);
+  const doc = readFileSync(join(SRC, 'screens/Documents.tsx'), 'utf8');
+  assert.match(doc, /useEngine/);
+  assert.match(doc, /docId: d\.id/);
+});

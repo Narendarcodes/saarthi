@@ -78,3 +78,7 @@
 .hy-w5-table td[data-label='Decision'] { min-width: 230px; }
 .hy-w5-table td[data-label='Observation'] { min-width: 180px; }
 @media (max-width: 1023px) { .hy-w5-table td[data-label] { min-width: 0; } }
+
+/* Spec 11 Documents tab */
+.hy-docs__st { font-size: 12px; font-weight: 600; color: var(--sa-sev-major); }
+.hy-docs__st[data-ok] { color: var(--sa-ok); }

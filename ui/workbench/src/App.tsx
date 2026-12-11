@@ -10,6 +10,7 @@ import {ColorModeContext} from './shell/colorMode';
 import {AppNav} from './shell/AppNav';
 import {lazy, Suspense, useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent} from 'react';
 import {useNarrow} from './shell/useNarrow';
+import {Documents} from './screens/Documents';
 import {Spinner} from '@astryxdesign/core/Spinner';
 import {hrefFor, screenLabel, useHashRoute, type Route} from './routes';
 
@@ -40,6 +41,7 @@ function Screen({route}: {route: Route}) {
   if (route.kind === 'project' && route.screen === 'letter') return <Report projectId={route.projectId} tab="letter" />;
   if (route.kind === 'project' && route.screen === 'review-run') return <ReviewRunW7 projectId={route.projectId} />;
   if (route.kind === 'project' && route.screen === 'home') return <ProjectHome projectId={route.projectId} />;
+  if (route.kind === 'project' && route.screen === 'documents') return <Documents projectId={route.projectId} />;
   if (route.kind === 'project') return <EvaluationCentre projectId={route.projectId} />;
   return <ProjectsHome />;
 }
