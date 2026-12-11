@@ -4,6 +4,7 @@
 // Guard (pure, tested): a sentence is kept only when (1) it cites at least one id, (2) every id exists, and (3) every
 // number in it appears in the cited items. Anything else is returned flagged UNVERIFIED and is never exported.
 // The facts block of the letter (values, pages, clauses, actions) is never written by the model.
+import {authHeader} from './llm-ask.mjs';
 
 const MAX_ITEMS = 80;
 const s = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
@@ -78,7 +79,7 @@ export async function draftLetter(input, {cfg, fetchImpl = fetch, now = () => Da
   const body = {model: cfg.model, temperature: 0, response_format: {type: 'json_object'},
     messages: [{role: 'system', content: LETTER_SYSTEM}, {role: 'user', content: JSON.stringify(prompt)}]};
   const r = await fetchImpl(`${cfg.baseUrl}/chat/completions`, {method: 'POST', signal: AbortSignal.timeout(timeoutMs),
-    headers: {'content-type': 'application/json', authorization: `Bearer ${cfg.apiKey}`}, body: JSON.stringify(body)});
+    headers: {'content-type': 'application/json', ...authHeader(cfg)}, body: JSON.stringify(body)});
   if (!r.ok) throw new Error(`LLM HTTP ${r.status}`);
   const reply = await r.json();
   const tokens = typeof reply?.usage?.total_tokens === 'number' ? reply.usage.total_tokens : null;
