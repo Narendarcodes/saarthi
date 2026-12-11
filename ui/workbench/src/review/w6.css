@@ -42,4 +42,4 @@
 .hy-w6-verbatim { font-style: italic; margin-left: 4px; }
 .hy-w6-unv { background: var(--sa-sunk); text-decoration: underline dotted var(--sa-sev-critical); }
 .hy-w6-unv__tag { font-size: 11px; color: var(--sa-sev-critical); font-weight: 700; font-style: normal; }
-@media (max-width: 640px) { .hy-w6-paper { padding: 20px 16px; font-size: 14px; } .hy-w6-bar { gap: 8px; } }
+@media (max-width: 639px) { .hy-w6-paper { padding: 20px 16px; font-size: 14px; } .hy-w6-bar { gap: 8px; } }

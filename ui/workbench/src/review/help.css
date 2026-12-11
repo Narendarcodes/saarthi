@@ -25,4 +25,4 @@
 .hy-help__keys thead th { font-size: 12px; font-weight: 600; color: var(--hp-muted); }
 .hy-help__keys tbody th { font-weight: 600; white-space: nowrap; }
 .hy-help__keys td { color: var(--hp-muted); }
-@media (max-width: 640px) { .hy-help dl > div { grid-template-columns: 1fr; gap: 2px; } }
+@media (max-width: 639px) { .hy-help dl > div { grid-template-columns: 1fr; gap: 2px; } }
