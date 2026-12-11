@@ -1,5 +1,5 @@
 import {PURPOSE} from '../review/purpose';
-import {useMemo, useState} from 'react';
+import {useEffect, useMemo, useRef, useState, type KeyboardEvent} from 'react';
 import {createPortal} from 'react-dom';
 import {buildChecks} from '../review/areas';
 import {useReviewLog} from '../review/useReviewLog';
@@ -8,6 +8,9 @@ import {useCorridor} from './AreaReview';
 import {EXPORT_COLUMNS, EXPORT_NOTE, LIFECYCLE, buildRegister, exportMatrix, exportSheet, fmtWhere, rowsFor, type Lifecycle, type Where} from '../review/register';
 import {XLSX_MIME, approxKB, xlsxBytes} from '../register/xlsx';
 import {EvidenceChip} from '../evidence/EvidenceChip';
+import {RowDecide} from '../register/RowDecide';
+import {EvidenceSide} from '../register/EvidenceSide';
+import {dismissedCounts, dismissedSummary} from '../review/reasons';
 import '../review/w4.css';
 import '../review/w1.css';
 import '../review/w5.css';
@@ -30,6 +33,18 @@ function save(name: string, bytes: Uint8Array, mime: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+/** Spec 10: split view at >= 1024 px, evidence sheet below. */
+function useWide() {
+  const q = '(min-width: 1024px)';
+  const [wide, setWide] = useState(() => typeof matchMedia === 'function' && matchMedia(q).matches);
+  useEffect(() => {
+    if (typeof matchMedia !== 'function') return;
+    const m = matchMedia(q); const on = () => setWide(m.matches);
+    m.addEventListener('change', on); return () => m.removeEventListener('change', on);
+  }, []);
+  return wide;
+}
+
 export function RegisterW5({projectId}: {projectId: string}) {
   const {snapshot, loaded} = useSnapshot();
   const corridor = useCorridor();
@@ -42,6 +57,24 @@ export function RegisterW5({projectId}: {projectId: string}) {
   const xlsx = useMemo(() => { const s = exportSheet(project, stage, rows); return xlsxBytes('Register', s.rows, [s.header]); }, [project, stage, rows]);
   const meta = LIFECYCLE.find(l => l.id === stage)!;
   const stamp = new Date().toLocaleDateString('en-CA', {timeZone: 'Asia/Kolkata'});
+  const byId = useMemo(() => new Map((snapshot?.findings ?? []).map(f => [f.id, f])), [snapshot]);
+  const wide = useWide();
+  const [sel, setSel] = useState<string | null>(null);
+  const [which, setWhich] = useState(0);
+  const [sheet, setSheet] = useState(false);
+  const [live, setLive] = useState('');
+  const rowRefs = useRef(new Map<string, HTMLTableRowElement>());
+  const selRow = rows.find(r => r.id === sel) ?? null;
+  const selFinding = selRow ? byId.get(selRow.findingIds[0]) ?? null : null;
+  const summary = review.status === 'online' ? dismissedSummary(dismissedCounts(review.log, rows.map(r => r.findingIds))) : null;
+  const pick = (id: string, open: boolean) => { setSel(id); setWhich(0); if (open && !wide) setSheet(true); rowRefs.current.get(id)?.focus(); };
+  const closeEv = () => { setSheet(false); if (sel) rowRefs.current.get(sel)?.focus(); };
+  function onRowKey(e: KeyboardEvent, i: number) {
+    const go = (j: number) => { const r = rows[Math.max(0, Math.min(rows.length - 1, j))]; if (r) { e.preventDefault(); pick(r.id, false); } };
+    if (e.key === 'ArrowDown') go(i + 1);
+    else if (e.key === 'ArrowUp') go(i - 1);
+    else if (e.key === 'Enter' && e.target === e.currentTarget) { e.preventDefault(); pick(rows[i].id, true); }
+  }
 
   if (loaded && !snapshot) {
     return <div className="hy-w4 hy-w1"><h2>Observations</h2><p className="hy-w1__muted">No review results for this project yet.</p></div>;
@@ -79,30 +112,42 @@ export function RegisterW5({projectId}: {projectId: string}) {
       ) : null}
       {review.status === 'offline' ? <p className="hy-w1__muted" role="status">Offline · officer decisions not shown.</p> : null}
 
+      {summary ? <p className="hy-w5-sum" role="note">{summary}</p> : null}
+      <p className="hy-sr-only" aria-live="polite">{live}</p>
       {rows.length ? (
+        <div className="hy-w5-split" data-wide={wide ? 'true' : undefined}>
         <div className="hy-w5-scroll">
-          <table className="hy-w5-table hy-stack">
+          <table className="hy-w5-table hy-stack" aria-label="Observations. Arrow keys move, Enter opens the source.">
             <thead>
-              <tr><th>No.</th><th>Observation</th><th>Where</th><th>Proposed severity</th><th>Status</th><th>Officer decision</th></tr>
+              <tr><th>No.</th><th>Severity</th><th>Observation</th><th>Location</th><th>Rule / clause</th><th>Status</th><th>Decision</th></tr>
             </thead>
             <tbody>
-              {rows.map(r => (
-                <tr key={r.id}>
+              {rows.map((r, i) => (
+                <tr key={r.id} tabIndex={0} ref={el => { if (el) rowRefs.current.set(r.id, el); else rowRefs.current.delete(r.id); }}
+                  aria-selected={sel === r.id} data-sel={sel === r.id ? 'true' : undefined}
+                  onClick={e => { if (!(e.target as HTMLElement).closest('button, select, textarea, a, label')) pick(r.id, true); }}
+                  onKeyDown={e => onRowKey(e, i)}>
                   <td className="hy-mono" data-label="No.">{r.no}</td>
+                  <td data-label="Severity"><span className="hy-w5-sev" data-sev={r.severity} title={r.severityBasis}>{r.severity}</span></td>
                   <td data-label="Observation">
                     <p className="hy-w5-title">{r.title}</p>
-                    <p className="hy-w1-fix__meta"><span className="hy-mono">{r.ruleIds.join(' + ')}</span>
-                      {r.findingIds.length > 1 ? <span>· {r.findingIds.length} checks, one observation</span> : null}
+                    <p className="hy-w1-fix__meta">
+                      {r.findingIds.length > 1 ? <span>{r.findingIds.length} checks, one observation</span> : null}
                       {r.ownerQuestion ? <span className="hy-w5-owner" title={r.ownerQuestion}>Owner?</span> : null}</p>
                   </td>
-                  <td data-label="Where"><div className="hy-w5-where"><Chip w={r.where.primary} kind="Primary" /><Chip w={r.where.secondary} kind="Secondary" /></div></td>
-                  <td data-label="Proposed severity"><b>{r.severity}</b><p className="hy-w1__muted">{r.severityBasis}</p></td>
+                  <td data-label="Location"><div className="hy-w5-where"><Chip w={r.where.primary} kind="Primary" /><Chip w={r.where.secondary} kind="Secondary" /></div></td>
+                  <td data-label="Rule / clause"><span className="hy-mono">{r.ruleIds.join(' + ')}</span><p className="hy-w1__muted">{r.severityBasis}</p></td>
                   <td data-label="Status">{r.status}</td>
-                  <td data-label="Officer decision">{r.decision}</td>
+                  <td data-label="Decision">
+                    <RowDecide findings={r.findingIds.map(id => byId.get(id)).filter(f => !!f) as NonNullable<ReturnType<typeof byId.get>>[]}
+                      log={review.log} status={review.status} save={review.save} onSaved={t => setLive(`${t}, row ${r.no}`)} />
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
+        </div>
+        {wide || sheet ? <EvidenceSide finding={selFinding} title={selRow ? `${selRow.no}. ${selRow.title}` : ''} which={which} onWhich={setWhich} sheet={!wide} onClose={closeEv} /> : null}
         </div>
       ) : (
         <div className="hy-w1-card hy-w5-empty"><p>{meta.empty}</p></div>
@@ -123,3 +168,4 @@ export function RegisterW5({projectId}: {projectId: string}) {
     </div>
   );
 }
+

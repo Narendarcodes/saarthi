@@ -69,3 +69,31 @@ test('AC10.5/T10.5 dismissed rows counted by reason; later decisions supersede',
   assert.equal(dismissedSummary(counts), '3 dismissed: 2 extraction error, 1 duplicate');
   assert.equal(dismissedSummary(new Map()), null);
 });
+
+// T10.2-T10.4 wiring (static: the workbench has no DOM test runner; behaviour is checked in screenshots).
+import {readFileSync} from 'node:fs';
+const src = (p: string) => readFileSync(new URL(`../src/${p}`, import.meta.url), 'utf8');
+
+test('AC10.1/AC10.6 split view at 1024 px, arrow keys, Enter, Esc back to the table, aria-live', () => {
+  const r = src('screens/RegisterW5.tsx'), ev = src('register/EvidenceSide.tsx');
+  assert.match(r, /min-width: 1024px/);
+  assert.match(r, /ArrowDown[\s\S]*ArrowUp[\s\S]*Enter/);
+  assert.match(r, /aria-live="polite"/);
+  assert.match(ev, /Escape/);
+  assert.match(ev, /paneSources/);
+  assert.match(src('review/w5.css'), /tr:focus-visible[^}]*\{ outline: 2px solid var\(--sa-accent\)/);
+});
+
+test('AC10.2/AC10.5 decisions live in the row; evidence is a sheet with Back below 1024 px', () => {
+  const r = src('screens/RegisterW5.tsx'), d = src('register/RowDecide.tsx'), ev = src('register/EvidenceSide.tsx');
+  assert.match(r, /<RowDecide /);
+  assert.match(d, /validateRow/);
+  assert.match(d, /for \(const f of findings\)/);
+  assert.match(ev, /hy-w5-ev--sheet/);
+  assert.match(ev, />Back</);
+  assert.doesNotMatch(d + r, /localStorage/);
+});
+
+test('AC10.7 server unchanged: review.mjs accepts only the existing decisions', () => {
+  assert.deepEqual(Object.keys(DECISIONS), ['accept_observation', 'not_applicable', 'disagree', 'needs_site_verification', 'unlock']);
+});

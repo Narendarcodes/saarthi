@@ -16,3 +16,39 @@
 .hy-w5-ph { font-size: 12px; color: var(--sa-muted); border: 1px dashed var(--sa-line); border-radius: 6px; padding: 1px 6px; white-space: nowrap; }
 .hy-w5-empty { border-style: dashed; background: var(--sa-sunk); }
 .hy-w5-empty p { margin: 0; color: var(--sa-ink-2); }
+
+/* Spec 10 (W3.7): split view, row decisions, reason summary, evidence sheet. */
+.hy-w5 { max-width: none; }
+.hy-w5-split { display: block; }
+.hy-w5-split[data-wide='true'] { display: grid; grid-template-columns: minmax(560px, 1.25fr) minmax(360px, 1fr); gap: 16px; align-items: start; }
+.hy-w5-table tbody tr { cursor: pointer; }
+.hy-w5-table tbody tr:hover { background: var(--sa-sunk); }
+.hy-w5-table tbody tr[data-sel='true'] { background: var(--sa-accent-tint); box-shadow: inset 3px 0 0 var(--sa-accent); }
+.hy-w5-table tbody tr:focus-visible, .hy-w5-decide button:focus-visible, .hy-w5-decide select:focus-visible, .hy-w5-decide textarea:focus-visible,
+.hy-w5-ev button:focus-visible, .hy-w5-ev:focus-visible { outline: 2px solid var(--sa-accent); outline-offset: -2px; }
+.hy-w5-sev { display: inline-block; font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 999px; border: 1px solid currentColor; white-space: nowrap; }
+.hy-w5-sev[data-sev='Critical'] { color: var(--sa-sev-critical); background: var(--sa-sev-critical-bg); }
+.hy-w5-sev[data-sev='Major'] { color: var(--sa-sev-major); background: var(--sa-sev-major-bg); }
+.hy-w5-sev[data-sev='Minor'] { color: var(--sa-sev-minor); background: var(--sa-sev-minor-bg); }
+.hy-w5-sev[data-sev='Advisory'] { color: var(--sa-sev-advisory); background: var(--sa-sev-advisory-bg); }
+.hy-w5-sum { margin: 0; font-size: 13px; color: var(--sa-ink-2); padding: 6px 10px; border: 1px solid var(--sa-line); border-radius: 8px; background: var(--sa-sunk); align-self: flex-start; }
+.hy-w5-decide { display: flex; flex-direction: column; gap: 6px; min-width: 200px; }
+.hy-w5-decide p { margin: 0; }
+.hy-w5-decide__why { display: block; font-size: 12px; color: var(--sa-muted); }
+.hy-w5-decide__acts { display: flex; flex-wrap: wrap; gap: 6px; }
+.hy-w5-decide__acts button { font: inherit; font-size: 13px; padding: 4px 10px; min-height: 32px; border: 1px solid var(--sa-line-strong); border-radius: 6px; background: var(--sa-surface); color: var(--sa-ink); cursor: pointer; }
+.hy-w5-decide__acts button:disabled { opacity: .5; cursor: not-allowed; }
+.hy-w5-decide__form { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--sa-line); border-radius: 8px; background: var(--sa-sunk); }
+.hy-w5-decide__form label { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--sa-ink-2); }
+.hy-w5-decide__form select, .hy-w5-decide__form textarea { font: inherit; font-size: 13px; padding: 4px 6px; border: 1px solid var(--sa-line-strong); border-radius: 6px; background: var(--sa-surface); color: var(--sa-ink); }
+.hy-w5-ev { position: sticky; top: 8px; display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--sa-line); border-radius: 12px; background: var(--sa-surface); padding: 10px; max-height: calc(100vh - 32px); overflow: auto; }
+.hy-w5-ev--empty { min-height: 160px; justify-content: center; align-items: center; }
+.hy-w5-ev__bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.hy-w5-ev__bar > button { font: inherit; font-size: 13px; padding: 4px 10px; border: 1px solid var(--sa-line-strong); border-radius: 6px; background: var(--sa-surface); color: var(--sa-ink); }
+.hy-w5-ev__title { margin: 0; font-weight: 600; font-size: 14px; flex: 1 1 200px; }
+.hy-w5-ev__tabs { display: flex; flex-wrap: wrap; gap: 4px; }
+.hy-w5-ev__tabs button { font: inherit; font-size: 12px; padding: 3px 8px; border: 1px solid var(--sa-line); border-radius: 999px; background: var(--sa-surface); color: var(--sa-ink-2); cursor: pointer; }
+.hy-w5-ev__tabs button[aria-selected='true'] { background: var(--sa-ink); color: var(--sa-surface); border-color: var(--sa-ink); }
+.hy-w5-ev--sheet { position: fixed; inset: 0; z-index: 60; border-radius: 0; max-height: none; top: 0; }
+.hy-w5-ev .hy-w4-pane { max-width: 100%; }
+.hy-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
