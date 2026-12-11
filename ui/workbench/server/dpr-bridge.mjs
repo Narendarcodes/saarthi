@@ -116,6 +116,12 @@ export function postAllowed(h) {
   try { const host = new URL(origin).host; return host === h.host || host === h['x-forwarded-host']; } catch { return false; }
 }
 export const reviewerName = () => (process.env.HYPERION_REVIEWER || '').trim() || 'Unidentified';
+/** Spec 08 T8.7: who a write is recorded as. Sign-in on: the session's display name + its username as the id.
+ *  Sign-in off: HYPERION_REVIEWER (or Unidentified) and no id. The page never chooses either. */
+export function actorFrom(headers, authOn = authEnabled()) {
+  const s = authOn ? sessionFrom(headers) : null;
+  return s ? {name: s.name || s.username, id: s.username} : {name: reviewerName(), id: null};
+}
 
 /** Vite plugin. Health: GET /api/dpr/health. Live data: GET /api/dpr/snapshot (findings), GET /api/dpr/catalog (standards, rules, documents, runs, models). Decisions (W4): GET|POST /api/dpr/review. Spec 02: GET /api/dpr/project-facts, GET /api/dpr/activity, POST /api/dpr/ask-log. Spec 06: POST /api/dpr/letter-draft. Call: POST /api/dpr/tool {name, args}. Source PDF: GET /api/dpr/doc/<revision id>. */
 /**
@@ -149,7 +155,8 @@ export function createApi({cwd = process.env.HYPERION_SIDECAR_DIR} = {}) {
     // A cross-site form or fetch cannot set a custom header without a CORS preflight, which we never grant.
     if (req.method !== 'GET' && req.method !== 'HEAD' && !postAllowed(req.headers)) return send(res, 403, {ok: false, error: 'workbench header or origin check failed'});
     // Spec 05: local sign-in. who() = the signed-in name (or HYPERION_REVIEWER when sign-in is off).
-    const who = () => sessionFrom(req.headers)?.name || reviewerName();
+    const who = () => actorFrom(req.headers).name;
+    const whoId = () => actorFrom(req.headers).id;
     const readBody = fn => { let b = ''; req.on('data', c => { b += c; if (b.length > 8192) req.destroy(); }); req.on('end', () => fn(b)); };
     if (req.url === '/auth/me') return send(res, 200, {ok: true, enabled: authEnabled(), user: sessionFrom(req.headers) ? publicUser(sessionFrom(req.headers)) : null});
     if (req.method === 'POST' && req.url === '/auth/logout') { res.setHeader('set-cookie', logout(req.headers)); return send(res, 200, {ok: true}); }
@@ -276,7 +283,7 @@ export function createApi({cwd = process.env.HYPERION_SIDECAR_DIR} = {}) {
       req.on('end', async () => {
         let b;
         try { b = JSON.parse(body); } catch { return send(res, 400, {ok: false, error: 'bad json'}); }
-        const env = await runTool(cwd, 'dpr_requirement_review', {req_id: String(b.req_id ?? ''), action: String(b.action ?? ''), reason: b.reason ? String(b.reason).slice(0, 500) : undefined, reviewer: who()});
+        const env = await runTool(cwd, 'dpr_requirement_review', {req_id: String(b.req_id ?? ''), action: String(b.action ?? ''), reason: b.reason ? String(b.reason).slice(0, 500) : undefined, reviewer: who(), ...(whoId() ? {reviewer_id: whoId()} : {})});
         send(res, env.ok ? 200 : 400, env);
       });
       return;
@@ -320,7 +327,7 @@ export function createApi({cwd = process.env.HYPERION_SIDECAR_DIR} = {}) {
       let body = '';
       req.on('data', c => { body += c; if (body.length > 65536) req.destroy(); });
       req.on('end', async () => {
-        const [code, out] = await handleReview(req.method, req.url, body, who(), (n, a) => runTool(cwd, n, a));
+        const [code, out] = await handleReview(req.method, req.url, body, who(), (n, a) => runTool(cwd, n, a), whoId());
         send(res, code, out);
       });
       return;
