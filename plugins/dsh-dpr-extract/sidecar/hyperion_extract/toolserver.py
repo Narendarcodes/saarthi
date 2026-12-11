@@ -11,7 +11,7 @@ import json
 import sys
 
 from . import db
-from .tools import ToolError, run_tool
+from .tools import ToolError, export_workbench, run_tool
 
 
 def handle(line: str, state: dict) -> dict:
@@ -25,6 +25,8 @@ def handle(line: str, state: dict) -> dict:
     try:
         if state.get("conn") is None or state["conn"].closed:
             state["conn"] = db.connect()
+        if name == "__export_workbench":  # internal: the /snapshot export, not reachable from Ask (ASK_TOOLS)
+            return {"id": rid, "ok": True, "tool": name, "result": export_workbench(state["conn"], str(args["project"]))}
         return {"id": rid, "ok": True, "tool": name, "result": run_tool(state["conn"], name, args)}
     except (ToolError, KeyError, RuntimeError, ValueError) as e:
         return {"id": rid, "ok": False, "tool": name, "error": str(e)}

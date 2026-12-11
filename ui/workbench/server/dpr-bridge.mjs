@@ -85,6 +85,10 @@ function send(res, code, body) {
 
 /** Live snapshot (findings + extraction status) straight from the engine: the same JSON export-workbench writes. */
 function liveSnapshot(cwd, project) {
+  if (process.env.SAARTHI_WORKER !== '0') { // Spec 08 T8.3b: same export, served by the long-lived tool server
+    if (!workers.has(cwd)) workers.set(cwd, makeToolWorker({cwd}));
+    return workers.get(cwd).call('__export_workbench', {project}).then(env => (env.ok && env.result && typeof env.result === 'object' ? env.result : null));
+  }
   return new Promise(resolve => {
     const dir = mkdtempSync(join(tmpdir(), 'hy-snap-'));
     const out = join(dir, 'snapshot.json');

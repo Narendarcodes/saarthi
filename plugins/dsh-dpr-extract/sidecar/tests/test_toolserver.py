@@ -48,3 +48,10 @@ def test_main_announces_ready_and_answers_each_line(monkeypatch):
     lines = [json.loads(x) for x in out.getvalue().splitlines()]
     assert lines[0]["ready"] is True
     assert [(x["id"], x["result"]) for x in lines[1:]] == [(7, "dpr_a"), (8, "dpr_b")]
+
+
+def test_export_workbench_goes_through_the_held_connection(monkeypatch):
+    monkeypatch.setattr(toolserver.db, "connect", FakeConn)
+    monkeypatch.setattr(toolserver, "export_workbench", lambda conn, project: {"project": project, "conn": type(conn).__name__})
+    r = toolserver.handle('{"id": 9, "name": "__export_workbench", "args": {"project": "NH753B"}}', {})
+    assert r == {"id": 9, "ok": True, "tool": "__export_workbench", "result": {"project": "NH753B", "conn": "FakeConn"}}

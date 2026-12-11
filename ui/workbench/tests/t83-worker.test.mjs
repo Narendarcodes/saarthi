@@ -55,3 +55,10 @@ test('bridge uses the worker by default and the old per-call process when SAARTH
   assert.match(src, /process\.env\.SAARTHI_WORKER !== '0'/);
   assert.match(src, /makeToolWorker\(\{cwd\}\)/);
 });
+
+test('T8.3b /snapshot uses the tool server export, and Ask cannot call it', async () => {
+  const src = readFileSync(new URL('../server/dpr-bridge.mjs', import.meta.url), 'utf8');
+  assert.match(src, /call\('__export_workbench', \{project\}\)/);
+  const {ASK_TOOLS} = await import('../server/dpr-bridge.mjs');
+  assert.ok(!ASK_TOOLS.some(t => t.startsWith('__')));
+});
