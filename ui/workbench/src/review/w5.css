@@ -36,8 +36,25 @@
 .hy-w5-decide p { margin: 0; }
 .hy-w5-decide__why { display: block; font-size: 12px; color: var(--sa-muted); }
 .hy-w5-decide__acts { display: flex; flex-wrap: wrap; gap: 6px; }
-.hy-w5-decide__acts button { font: inherit; font-size: 13px; padding: 4px 10px; min-height: 32px; border: 1px solid var(--sa-line-strong); border-radius: 6px; background: var(--sa-surface); color: var(--sa-ink); cursor: pointer; }
-.hy-w5-decide__acts button:disabled { opacity: .5; cursor: not-allowed; }
+/* Decision buttons: one clear primary (Confirm, solid green), a tinted secondary (Needs correction, amber),
+   a quiet tertiary (Dismiss, turns red on hover). Same height, radius and weight; colour carries meaning, the glyph and label repeat it. */
+.hy-act { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; font: inherit; font-size: 13px; font-weight: 600; line-height: 1;
+  border-radius: 8px; border: 1px solid transparent; cursor: pointer; white-space: nowrap; transition: background-color .12s, border-color .12s, color .12s, box-shadow .12s; }
+.hy-act svg { flex: none; }
+.hy-act[data-act='confirm'] { background: var(--sa-ok); border-color: var(--sa-ok); color: var(--sa-surface); }
+.hy-act[data-act='confirm']:hover:not(:disabled) { box-shadow: inset 0 0 0 99px color-mix(in srgb, var(--sa-ink) 12%, transparent); }
+.hy-act[data-act='correction'] { background: var(--sa-sev-major-bg); border-color: color-mix(in srgb, var(--sa-sev-major) 45%, transparent); color: var(--sa-sev-major); }
+.hy-act[data-act='correction']:hover:not(:disabled) { border-color: var(--sa-sev-major); }
+.hy-act[data-act='dismiss'] { background: transparent; border-color: var(--sa-line-strong); color: var(--sa-ink-2); }
+.hy-act[data-act='dismiss']:hover:not(:disabled) { background: var(--sa-sev-critical-bg); border-color: color-mix(in srgb, var(--sa-sev-critical) 45%, transparent); color: var(--sa-sev-critical); }
+.hy-act[data-act='dismiss'][data-solid='true'] { background: var(--sa-sev-critical); border-color: var(--sa-sev-critical); color: var(--sa-surface); }
+.hy-act[data-act='correction'][data-solid='true'] { background: var(--sa-sev-major); border-color: var(--sa-sev-major); color: var(--sa-surface); }
+.hy-act[data-act='cancel'] { background: transparent; color: var(--sa-ink-2); }
+.hy-act[data-act='cancel']:hover { color: var(--sa-ink); background: var(--sa-sunk-2); }
+.hy-act[aria-pressed='true'] { box-shadow: 0 0 0 2px var(--sa-surface), 0 0 0 4px currentColor; }
+.hy-act[data-act='confirm'][aria-pressed='true'] { box-shadow: 0 0 0 2px var(--sa-surface), 0 0 0 4px var(--sa-ok); }
+.hy-act:focus-visible { outline: 2px solid var(--sa-accent); outline-offset: 2px; }
+.hy-act:disabled { opacity: .45; cursor: not-allowed; }
 .hy-w5-decide__form { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--sa-line); border-radius: 8px; background: var(--sa-sunk); }
 .hy-w5-decide__form label { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--sa-ink-2); }
 .hy-w5-decide__form select, .hy-w5-decide__form textarea { font: inherit; font-size: 13px; padding: 4px 6px; border: 1px solid var(--sa-line-strong); border-radius: 6px; background: var(--sa-surface); color: var(--sa-ink); }

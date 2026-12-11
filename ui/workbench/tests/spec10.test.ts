@@ -93,6 +93,10 @@ test('AC10.2/AC10.5 decisions live in the row; evidence is a sheet with Back bel
   assert.match(ev, /hy-w5-ev--sheet/);
   assert.match(ev, />Back</);
   assert.doesNotMatch(d + r, /localStorage/);
+  const css = src('review/w5.css');
+  for (const a of ['confirm', 'correction', 'dismiss']) assert.match(css, new RegExp(`\\.hy-act\\[data-act='${a}'\\] \\{`), a);
+  assert.match(css, /\.hy-act\[data-act='confirm'\] \{[^}]*var\(--sa-ok\)/);
+  assert.doesNotMatch(css.slice(css.indexOf('.hy-act {')), /#[0-9a-f]{3,6}\b/i);
 });
 
 test('AC10.7 server unchanged: review.mjs accepts only the existing decisions', () => {

@@ -16,6 +16,11 @@ type Props = {
   onSaved: (text: string) => void;
 };
 
+const GLYPH: Record<RowAction, string> = {confirm: 'M3.5 8.5l3 3 6-7', correction: 'M3 13h3l7-7-3-3-7 7v3z', dismiss: 'M4 4l8 8M12 4l-8 8'};
+function Glyph({id}: {id: RowAction}) {
+  return <svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14"><path d={GLYPH[id]} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>;
+}
+
 export function RowDecide({findings, log, status, save, onSaved}: Props) {
   const [open, setOpen] = useState<RowAction | null>(null);
   const [code, setCode] = useState<ReasonCode | null>(null);
@@ -24,6 +29,8 @@ export function RowDecide({findings, log, status, save, onSaved}: Props) {
   const [err, setErr] = useState<string | null>(null);
   const state = currentState(log.get(findings[0]?.id ?? ''));
   const off = busy || status !== 'online' || !findings.length;
+  const current: RowAction | null = state.decision === 'accept_observation' ? 'confirm' : state.decision === 'needs_site_verification' ? 'correction'
+    : state.decision ? 'dismiss' : null;
 
   async function run(action: RowAction) {
     const bad = validateRow(action, code, note);
@@ -50,8 +57,10 @@ export function RowDecide({findings, log, status, save, onSaved}: Props) {
       {state.locked ? <p className="hy-w1__muted">Locked. Open the finding to unlock (logged).</p> : (
         <div className="hy-w5-decide__acts" role="group" aria-label="Decide">
           {ROW_ACTIONS.map(a => (
-            <button key={a.id} type="button" disabled={off} aria-expanded={a.id === 'confirm' ? undefined : open === a.id}
-              onClick={() => (a.id === 'confirm' ? void run('confirm') : (setOpen(open === a.id ? null : a.id), setErr(null)))}>{a.label}</button>
+            <button key={a.id} type="button" className="hy-act" data-act={a.id} disabled={off} aria-pressed={current === a.id}
+              aria-expanded={a.id === 'confirm' ? undefined : open === a.id}
+              onClick={() => (a.id === 'confirm' ? void run('confirm') : (setOpen(open === a.id ? null : a.id), setErr(null)))}>
+              <Glyph id={a.id} />{a.label}</button>
           ))}
         </div>
       )}
@@ -69,8 +78,8 @@ export function RowDecide({findings, log, status, save, onSaved}: Props) {
             <textarea rows={2} value={note} onChange={e => setNote(e.target.value)} />
           </label>
           <div className="hy-w5-decide__acts">
-            <button type="button" disabled={off} onClick={() => void run(open)}>Save {open === 'dismiss' ? 'dismissal' : 'correction'}</button>
-            <button type="button" onClick={() => { setOpen(null); setErr(null); }}>Cancel</button>
+            <button type="button" className="hy-act" data-act={open} data-solid="true" disabled={off} onClick={() => void run(open)}>Save {open === 'dismiss' ? 'dismissal' : 'correction'}</button>
+            <button type="button" className="hy-act" data-act="cancel" onClick={() => { setOpen(null); setErr(null); }}>Cancel</button>
           </div>
         </div>
       ) : null}
