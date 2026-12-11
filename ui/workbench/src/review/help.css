@@ -1,9 +1,9 @@
 /* Help page. Warm neutrals, one blue accent, text >= 12px, theme tokens so light and dark hold 4.5:1. */
 .hy-help {
-  --hp-ink: var(--color-text-primary, #1c1b18);
-  --hp-muted: var(--color-text-secondary, #5c5850);
-  --hp-line: var(--color-border, #e5e2db);
-  --hp-accent: light-dark(#1f4aa8, #8fb0ff);
+  --hp-ink: var(--color-text-primary, var(--sa-ink));
+  --hp-muted: var(--color-text-secondary, var(--sa-muted));
+  --hp-line: var(--color-border, var(--sa-line));
+  --hp-accent: var(--sa-link);
   max-width: 760px; color: var(--hp-ink); font-size: 14px; line-height: 1.55;
 }
 .hy-help h1 { margin: 0 0 12px; font-size: 22px; font-weight: 600; letter-spacing: -0.02em; }
