@@ -327,7 +327,7 @@ export function createApi({cwd = process.env.HYPERION_SIDECAR_DIR} = {}) {
       let body = '';
       req.on('data', c => { body += c; if (body.length > 65536) req.destroy(); });
       req.on('end', async () => {
-        const [code, out] = await handleReview(req.method, req.url, body, who(), (n, a) => runTool(cwd, n, a), whoId());
+        const [code, out] = await handleReview(req.method, req.url, body, who(), (n, a) => runTool(cwd, n, a), whoId(), scope.scoped ? scope.project : null);
         send(res, code, out);
       });
       return;

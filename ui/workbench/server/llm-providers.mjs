@@ -91,7 +91,8 @@ export async function directory(opts = {}) {
     provider: d.id, displayName: d.label, settingsNs: 'llm', settingsPath: ['providers', d.id], configured: false, removable: false,
     source: 'detected', local: true, profile: {name: d.label, api: 'openai-completions', baseUrl: d.base_url, models: d.models.map(id => ({id}))}, credential: null,
   }));
-  return {rows: [...rows, ...detected], routes: v.routes ?? {}};
+  // T8.6 follow-up: the page shows both halves of the remote opt-in; it can only change the Admin half.
+  return {rows: [...rows, ...detected], routes: v.routes ?? {}, allowRemote: v.allowRemote === true, remoteEnv: env.SAARTHI_ALLOW_REMOTE_LLM === '1'};
 }
 
 /** List models an endpoint offers (Hyperion discoverModels). Key comes from the credential store, never the browser. */

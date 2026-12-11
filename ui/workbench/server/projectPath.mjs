@@ -43,6 +43,6 @@ export function scopeReviewUrl(url, scope) {
   const u = new URL(url, 'http://x');
   const q = u.searchParams.get('project');
   if (q && q !== scope.project) return [null, 'project in the query does not match the path'];
-  if (!u.searchParams.get('finding_id')) u.searchParams.set('project', scope.project);
+  u.searchParams.set('project', scope.project);  // with finding_id too: the sidecar ANDs them, so another project's finding reads empty
   return [u.pathname + (u.search || ''), null];
 }

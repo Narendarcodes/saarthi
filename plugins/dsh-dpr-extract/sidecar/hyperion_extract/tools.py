@@ -174,6 +174,10 @@ def dpr_review(conn, args, emb):
     prev = conn.execute("SELECT state, message, review_status FROM validation.findings WHERE id=%s", (finding_id,)).fetchone()
     if prev is None:
         raise ToolError(f"unknown finding {finding_id}")
+    if args.get("project") and not conn.execute(  # T8.5 follow-up: /p/:project writes only that project's findings
+            "SELECT 1 FROM validation.findings f JOIN validation.validation_runs v ON v.id=f.validation_run_id "
+            "WHERE f.id=%s AND v.project_id=%s", (finding_id, args["project"])).fetchone():
+        raise ToolError(f"finding {finding_id} is not in project {args['project']}")
     from psycopg.types.json import Json
     row = conn.execute(
         "INSERT INTO validation.review_decisions (target_type, target_id, action, previous_value, corrected_value, reviewer, reviewer_id, reason) "

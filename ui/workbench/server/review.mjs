@@ -23,7 +23,7 @@ const UUIDISH = /^[0-9A-Za-z-]{1,64}$/;
 const str = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 
 /** Validate a POST /api/dpr/review body and build the dpr_review args. reviewer comes from the bridge, never the page. */
-export function reviewArgs(body, reviewer, reviewerId = null) {
+export function reviewArgs(body, reviewer, reviewerId = null, project = null) {
   if (!body || typeof body !== 'object') return {ok: false, error: 'bad request'};
   const findingId = str(body.finding_id, 64);
   if (!UUIDISH.test(findingId)) return {ok: false, error: 'finding_id required'};
@@ -43,6 +43,7 @@ export function reviewArgs(body, reviewer, reviewerId = null) {
     action: spec.action,
     reviewer: who,
     ...(reviewerId ? {reviewer_id: str(reviewerId, 120)} : {}),
+    ...(project ? {project: str(project, 120)} : {}),
     corrected: {decision: body.decision, observation: str(body.observation, 4000) || null, rule_version: ruleVersion,
       revision_sha256: revisions, ui: 'workbench-w4'},
   };
@@ -54,7 +55,7 @@ export function reviewArgs(body, reviewer, reviewerId = null) {
 export function historyArgs(url) {
   const q = new URL(String(url), 'http://local').searchParams;
   const project = str(q.get('project'), 120), findingId = str(q.get('finding_id'), 64);
-  if (findingId && UUIDISH.test(findingId)) return {ok: true, args: {finding_id: findingId}};
+  if (findingId && UUIDISH.test(findingId)) return {ok: true, args: {finding_id: findingId, ...(project ? {project} : {})}};
   if (project) return {ok: true, args: {project}};
   return {ok: false, error: 'project or finding_id required'};
 }
@@ -63,7 +64,7 @@ export function historyArgs(url) {
  * Route one /review request. runTool(name, args) -> {ok, result|error} (the sidecar CLI envelope).
  * Returns [status, body]; never throws.
  */
-export async function handleReview(method, url, rawBody, reviewer, runTool, reviewerId = null) {
+export async function handleReview(method, url, rawBody, reviewer, runTool, reviewerId = null, project = null) {
   try {
     if (method === 'GET') {
       const h = historyArgs(url);
@@ -73,7 +74,7 @@ export async function handleReview(method, url, rawBody, reviewer, runTool, revi
     if (method !== 'POST') return [404, {ok: false, error: 'not found'}];
     let body;
     try { body = JSON.parse(rawBody); } catch { return [400, {ok: false, error: 'bad json'}]; }
-    const r = reviewArgs(body, reviewer, reviewerId);
+    const r = reviewArgs(body, reviewer, reviewerId, project);
     if (!r.ok) return [400, r];
     return [200, await runTool('dpr_review', r.args)];
   } catch (e) {
