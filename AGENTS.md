@@ -1,3 +1,23 @@
+# Saarthi: read this first
+
+This repo is **Saarthi**, the NHAI DPR review workbench, built on the DeepSeek Harness. The harness guide continues below the line.
+
+- **Engineering policy:** Coding Kernel `kernel/SPEC.md` (v0.2) in `Narendarcodes/memory`, branch `kernel/phase-2`. Load it before any code, test, CI or dependency change. Pin by SHA, because the branch ref can 404 through some tools.
+- **Project profile:** `projects/saarthi/kernel.profile.yaml` in the memory repo (stack, commands, packs, risk triggers). Project state is in `projects/saarthi/STATUS.md` and `tasks.json`.
+- **Tiers:** classify C0–C3 before work and again after the diff. Auth, secrets/config, migrations, uploads, CI, new dependencies, public API and LLM prompt/tool surface are C3, which needs an ADR plus owner sign-off before code.
+- **Status words:** PASSED / FAILED / NOT RUN (reason) / BLOCKED, backed by recorded runs. Never merge; the owner merges. Never force-push.
+- **Branches:** `submission` is frozen. Work happens on `dev/p0` (or a ticket branch from it) in a fresh worktree on box `narendar-video`.
+- **Hard rules:** NHAI documents and data never go in this repo. The LLM is local-only by default. Don't change the existing OpenAI-compatible or Claude key config. Placeholder UI data is labelled "Sample / UNVERIFIED".
+
+Commands (box, after `source /data/home/saarthi/saarthi-up.sh`):
+
+```
+cd ui/workbench && npm run typecheck && npm test         # workbench
+cd plugins/dsh-dpr-extract/sidecar && python -m pytest -q # sidecar (needs HYPERION_TEST_DSN)
+```
+
+---
+
 # AGENTS.md
 
 DeepSeek Harness is an all-plugin Cordis agent harness. Read [docs/architecture.md](docs/architecture.md) before changing `packages/`; follow [docs/AGENTS.md](docs/AGENTS.md) for documentation.
