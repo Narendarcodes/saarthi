@@ -1,14 +1,14 @@
 /* Halftone background layer. Decorative only; content above it sits on a solid scrim where it carries text. */
 .hy-halftone { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; z-index: 0; }
-.hy-halftone--css { background-image: radial-gradient(circle, #8b8171 0 1.6px, transparent 1.9px); background-size: 11px 11px; }
+.hy-halftone--css { background-image: radial-gradient(circle, var(--sa-muted) 0 1.6px, transparent 1.9px); background-size: 11px 11px; }
 .hy-halftone-host { position: relative; isolation: isolate; }
 .hy-halftone-host > :not(.hy-halftone) { position: relative; z-index: 1; }
 /* Solid scrim (no gradient) under text that sits over dots: keeps contrast >= 4.5:1 regardless of the dot field. */
-.hy-halftone-scrim { background: #F3F0EA; border-radius: 10px; padding: 8px 12px; }
-.hy-ask__head .hy-halftone-scrim { background: #fff; padding: 2px 8px; }
+.hy-halftone-scrim { background: var(--sa-sunk); border-radius: 10px; padding: 8px 12px; }
+.hy-ask__head .hy-halftone-scrim { background: var(--sa-surface); padding: 2px 8px; }
 /* The scrim is always light, so its text uses fixed dark ink in every theme (dark mode had 1.00:1 on the name). */
-.hy-ask__head .hy-halftone-scrim { color: #1c1b18; }
-.hy-ask__head .hy-halftone-scrim .hy-ask__role { color: #57534b; }
+.hy-ask__head .hy-halftone-scrim { color: var(--sa-ink); }
+.hy-ask__head .hy-halftone-scrim .hy-ask__role { color: var(--sa-muted); }
 .hy-hw2__content > .hy-halftone { height: 58%; }
 .hy-hw2__content > .hy-halftone { pointer-events: none; }
 .hy-hw2__content > :not(.hy-halftone) { position: relative; z-index: 1; }
