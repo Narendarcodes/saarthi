@@ -98,190 +98,197 @@ export function postAllowed(h) {
 export const reviewerName = () => (process.env.HYPERION_REVIEWER || '').trim() || 'Unidentified';
 
 /** Vite plugin. Health: GET /api/dpr/health. Live data: GET /api/dpr/snapshot (findings), GET /api/dpr/catalog (standards, rules, documents, runs, models). Decisions (W4): GET|POST /api/dpr/review. Spec 02: GET /api/dpr/project-facts, GET /api/dpr/activity, POST /api/dpr/ask-log. Spec 06: POST /api/dpr/letter-draft. Call: POST /api/dpr/tool {name, args}. Source PDF: GET /api/dpr/doc/<revision id>. */
+/**
+ * Spec 08 T8.1: the /api/dpr handler as a plain (req, res) function, so a standalone server can mount the same
+ * code the Vite plugin uses. `req.url` is the path after /api/dpr (connect strips the mount prefix). No behaviour change.
+ */
+export function createApi({cwd = process.env.HYPERION_SIDECAR_DIR} = {}) {
+  return (req, res) => {
+    if (!LOOPBACK.has(req.socket.remoteAddress || '')) return send(res, 403, {ok: false, error: 'loopback only'});
+    if (!cwd) return send(res, 404, {ok: false, error: 'bridge disabled: HYPERION_SIDECAR_DIR not set'});
+    // Audit P0-4 stop-gap: every write/POST must carry the workbench header and come from this origin.
+    // A cross-site form or fetch cannot set a custom header without a CORS preflight, which we never grant.
+    if (req.method !== 'GET' && req.method !== 'HEAD' && !postAllowed(req.headers)) return send(res, 403, {ok: false, error: 'workbench header or origin check failed'});
+    // Spec 05: local sign-in. who() = the signed-in name (or HYPERION_REVIEWER when sign-in is off).
+    const who = () => sessionFrom(req.headers)?.name || reviewerName();
+    const readBody = fn => { let b = ''; req.on('data', c => { b += c; if (b.length > 8192) req.destroy(); }); req.on('end', () => fn(b)); };
+    if (req.url === '/auth/me') return send(res, 200, {ok: true, enabled: authEnabled(), user: sessionFrom(req.headers) ? publicUser(sessionFrom(req.headers)) : null});
+    if (req.method === 'POST' && req.url === '/auth/logout') { res.setHeader('set-cookie', logout(req.headers)); return send(res, 200, {ok: true}); }
+    if (req.method === 'POST' && req.url === '/auth/login') {
+      return readBody(b => {
+        let j; try { j = JSON.parse(b); } catch { return send(res, 400, {ok: false, error: 'bad json'}); }
+        const r = login(j?.identifier ?? j?.name, j?.password);
+        if (!r.ok) return send(res, 401, r);
+        res.setHeader('set-cookie', r.cookie);
+        send(res, 200, {ok: true, user: r.user});
+      });
+    }
+    const denied = gate(req.method, req.url, req.headers);
+    if (denied) return send(res, denied[0], denied[1]);
+    // t12: settings document (Hyperion ui-settings describe/mutate). Role = signed-in role, Admin when sign-in is off.
+    const settingsRole = () => (authEnabled() ? sessionFrom(req.headers)?.role ?? 'reviewer' : 'admin');
+    if (req.method === 'GET' && req.url === '/settings') return send(res, 200, {ok: true, settings: describeSettings(settingsRole())});
+    if (req.method === 'POST' && req.url === '/settings/mutate') {
+      return readBody(b => {
+        let j; try { j = JSON.parse(b); } catch { return send(res, 400, {ok: false, error: 'bad json'}); }
+        const [code, body] = mutateSettings(j, settingsRole());
+        send(res, code, body);
+      });
+    }
+    // Spec 05: Model Hub auto-detect (read for anyone signed in; switching the model is Admin only via gate()).
+    if (req.method === 'GET' && req.url === '/models/detect') return void detect().then(d => send(res, 200, {ok: true, result: {servers: d}}));
+    // t11: Settings > Models (Admin; gate() enforces). Provider directory joined with credential status (no values).
+    if (req.method === 'GET' && req.url === '/llm/providers') return void llmDirectory().then(d => send(res, 200, {ok: true, result: d}));
+    if (req.method === 'POST' && ['/llm/discover', '/credentials/set', '/credentials/unset'].includes(req.url)) {
+      return readBody(async b => {
+        let j; try { j = JSON.parse(b); } catch { return send(res, 400, {ok: false, error: 'bad json'}); }
+        const [c, o] = req.url === '/llm/discover' ? await discoverModels(j)
+          : req.url === '/credentials/set' ? setCredential(j?.ref, j?.value) : unsetCredential(j?.ref);
+        send(res, c, o);
+      });
+    }
+    if (req.method === 'GET' && req.url === '/health') {
+      return void probeLlm().then(p => send(res, 200, {ok: true, project: process.env.HYPERION_PROJECT || null,
+        edition: process.env.HYPERION_STD_EDITION || 'IRC:37-2018', tools: ASK_TOOLS, llm: llmConfig()?.model ?? null, llm_local: llmConfig() ? /^https?:\/\/(localhost|127\.|\[::1\])/.test(llmConfig().baseUrl) : null, llm_ok: p.ok, llm_reason: p.reason,
+        review: true, reviewer: who(), auth: authEnabled(), embed: process.env.HYPERION_EMBED_MODEL || null}));
+    }
+    if (req.method === 'GET' && req.url?.startsWith('/doc/')) return serveDoc(req.url, res, id => sidecarDocPath(cwd, id));
+    const project = process.env.HYPERION_PROJECT || '';
+    if (req.method === 'GET' && (req.url === '/snapshot' || req.url === '/catalog')) {
+      if (!project) return send(res, 404, {ok: false, error: 'HYPERION_PROJECT not set'});
+      if (req.url === '/catalog') return void runTool(cwd, 'dpr_catalog', {project}).then(env => send(res, env.ok ? 200 : 502, env));
+      return void liveSnapshot(cwd, project).then(snap => (snap ? send(res, 200, snap) : send(res, 502, {ok: false, error: 'export failed'})));
+    }
+    // Spec 02: project identity facts (AC2.1) and the activity/telemetry log (AC2.10), read-only.
+    if (req.method === 'GET' && (req.url === '/project-facts' || req.url === '/activity')) {
+      if (!project) return send(res, 404, {ok: false, error: 'HYPERION_PROJECT not set'});
+      const call = req.url === '/activity' ? ['dpr_activity', {project}] : ['dpr_facts', {project, prefix: 'project.'}];
+      return void runTool(cwd, call[0], call[1]).then(env => send(res, env.ok ? 200 : 502, env));
+    }
+    // Spec 02 AC2.11: an Ask question + answer summary + sources goes to the review log. Reviewer and project from the bridge.
+    if (req.method === 'POST' && req.url === '/ask-log') {
+      let body = '';
+      req.on('data', c => { body += c; if (body.length > 65536) req.destroy(); });
+      req.on('end', async () => {
+        let b;
+        try { b = JSON.parse(body); } catch { return send(res, 400, {ok: false, error: 'bad json'}); }
+        const a = askLogArgs(b, who(), project);
+        if (!a.ok) return send(res, 400, a);
+        const env = await runTool(cwd, 'dpr_ask_log', a.args);
+        send(res, env.ok ? 200 : 502, env);
+      });
+      return;
+    }
+    // Spec 06: the observation letter's narrative drafted by the configured model under the No-source-no-claim guard.
+    // The page sends the structured observations it built from stored findings; the draft is logged (model, ms, tokens).
+    if (req.method === 'POST' && req.url === '/letter-draft') {
+      const cfg = llmConfig(process.env, 'letter');
+      let body = '';
+      req.on('data', c => { body += c; if (body.length > 400_000) req.destroy(); });
+      req.on('end', async () => {
+        let b;
+        try { b = JSON.parse(body); } catch { return send(res, 400, {ok: false, error: 'bad json'}); }
+        if (!cfg) return send(res, 200, {ok: false, offline: true, error: 'no LLM configured'});
+        const p = await probeLlm();
+        if (p.ok === false) return send(res, 200, {ok: false, offline: true, model: cfg.model, error: p.reason});
+        const log = extra => runTool(cwd, 'dpr_ask_log', {...askLogArgs({question: 'Draft observation letter', mode: 'model', model: cfg.model, tools: ['letter_draft'], ...extra}, who(), project).args});
+        try {
+          const out = await draftLetter(b, {cfg});
+          await log({answer: (out.summary.find(x => x.verified)?.text ?? '').slice(0, 600) || `Letter drafted (${out.dropped} sentences dropped)`, ms: out.ms, tokens: out.tokens});
+          send(res, 200, {ok: true, ...out});
+        } catch (e) {
+          const error = String(e?.message ?? e).slice(0, 200);
+          await log({error});
+          send(res, 200, {ok: false, model: cfg.model, error});
+        }
+      });
+      return;
+    }
+    if (req.method === 'POST' && req.url === '/ask') {
+      const cfg = llmConfig();
+      if (!cfg) return send(res, 404, {ok: false, error: 'no LLM configured'});
+      let body = '';
+      req.on('data', c => { body += c; if (body.length > 65536) req.destroy(); });
+      req.on('end', async () => {
+        let q;
+        try { q = String(JSON.parse(body).question ?? '').trim(); } catch { return send(res, 400, {ok: false, error: 'bad json'}); }
+        const ctx = {project: process.env.HYPERION_PROJECT || null, edition: process.env.HYPERION_STD_EDITION || 'IRC:37-2018'};
+        const run = (n, a) => runTool(cwd, n, a);
+        if (String(req.headers.accept || '').includes('application/x-ndjson')) {
+          // Phase 2: stream AG-UI-named events as NDJSON so the sidebar shows real steps while the model works.
+          res.statusCode = 200;
+          res.setHeader('content-type', 'application/x-ndjson');
+          res.setHeader('cache-control', 'no-store');
+          const emit = ev => res.write(JSON.stringify(ev) + '\n');
+          try { await askLlm(q, ctx, run, {cfg, emit}); }
+          catch (e) { emit({type: 'RUN_ERROR', error: String(e?.message ?? e)}); }
+          return res.end();
+        }
+        try { send(res, 200, {ok: true, ...(await askLlm(q, ctx, run, {cfg}))}); }
+        catch (e) { send(res, 200, {ok: false, error: String(e?.message ?? e)}); }
+      });
+      return;
+    }
+    if (req.url === '/requirements') {
+      // Dynamic IRC requirements: GET latest expert decision per requirement; POST {req_id, action, reason} records one.
+      if (req.method === 'GET') return void runTool(cwd, 'dpr_requirement_decisions', {}).then(env => send(res, env.ok ? 200 : 502, env));
+      let body = '';
+      req.on('data', c => { body += c; if (body.length > 16384) req.destroy(); });
+      req.on('end', async () => {
+        let b;
+        try { b = JSON.parse(body); } catch { return send(res, 400, {ok: false, error: 'bad json'}); }
+        const env = await runTool(cwd, 'dpr_requirement_review', {req_id: String(b.req_id ?? ''), action: String(b.action ?? ''), reason: b.reason ? String(b.reason).slice(0, 500) : undefined, reviewer: who()});
+        send(res, env.ok ? 200 : 400, env);
+      });
+      return;
+    }
+    // Spec 04: Knowledge Base import (IRC / MoRTH) + expert Confirm / Reject on rules.
+    if (req.url === '/kb' || req.url?.startsWith('/kb?')) {
+      let body = '';
+      req.on('data', c => { body += c; if (body.length > 16384) req.destroy(); });
+      req.on('end', async () => {
+        const [code, out] = await handleKb(req.method, req.url, body, who(), project, (n, a) => runTool(cwd, n, a));
+        send(res, code, out);
+      });
+      return;
+    }
+    // Spec 03: New project flow (create, import + classify, officer type changes, completeness).
+    if (req.url === '/setup' || req.url?.startsWith('/setup/') || req.url?.startsWith('/setup?')) {
+      let body = '';
+      req.on('data', c => { body += c; if (body.length > 16384) req.destroy(); });
+      req.on('end', async () => {
+        const [code, out] = await handleSetup(req.method, req.url, body, who(), (n, a) => runTool(cwd, n, a));
+        send(res, code, out);
+      });
+      return;
+    }
+    if (req.url === '/review' || req.url?.startsWith('/review?')) {
+      // W4: the only write path. Ask (/tool) stays read-only; dpr_review is reachable only from here.
+      let body = '';
+      req.on('data', c => { body += c; if (body.length > 65536) req.destroy(); });
+      req.on('end', async () => {
+        const [code, out] = await handleReview(req.method, req.url, body, who(), (n, a) => runTool(cwd, n, a));
+        send(res, code, out);
+      });
+      return;
+    }
+    if (req.method !== 'POST' || req.url !== '/tool') return send(res, 404, {ok: false, error: 'not found'});
+    let body = '';
+    req.on('data', c => { body += c; if (body.length > 65536) req.destroy(); });
+    req.on('end', async () => {
+      let msg;
+      try { msg = JSON.parse(body); } catch { return send(res, 400, {ok: false, error: 'bad json'}); }
+      if (!ASK_TOOLS.includes(msg?.name)) return send(res, 400, {ok: false, error: 'tool not allowed from Ask (read-only tools only)'});
+      send(res, 200, await runTool(cwd, msg.name, msg.args && typeof msg.args === 'object' ? msg.args : {}));
+    });
+  };
+}
+
 export function dprBridge() {
   return {
     name: 'saarthi-dpr-bridge',
     configureServer(server) {
-      const cwd = process.env.HYPERION_SIDECAR_DIR;
-      server.middlewares.use('/api/dpr', (req, res) => {
-        if (!LOOPBACK.has(req.socket.remoteAddress || '')) return send(res, 403, {ok: false, error: 'loopback only'});
-        if (!cwd) return send(res, 404, {ok: false, error: 'bridge disabled: HYPERION_SIDECAR_DIR not set'});
-        // Audit P0-4 stop-gap: every write/POST must carry the workbench header and come from this origin.
-        // A cross-site form or fetch cannot set a custom header without a CORS preflight, which we never grant.
-        if (req.method !== 'GET' && req.method !== 'HEAD' && !postAllowed(req.headers)) return send(res, 403, {ok: false, error: 'workbench header or origin check failed'});
-        // Spec 05: local sign-in. who() = the signed-in name (or HYPERION_REVIEWER when sign-in is off).
-        const who = () => sessionFrom(req.headers)?.name || reviewerName();
-        const readBody = fn => { let b = ''; req.on('data', c => { b += c; if (b.length > 8192) req.destroy(); }); req.on('end', () => fn(b)); };
-        if (req.url === '/auth/me') return send(res, 200, {ok: true, enabled: authEnabled(), user: sessionFrom(req.headers) ? publicUser(sessionFrom(req.headers)) : null});
-        if (req.method === 'POST' && req.url === '/auth/logout') { res.setHeader('set-cookie', logout(req.headers)); return send(res, 200, {ok: true}); }
-        if (req.method === 'POST' && req.url === '/auth/login') {
-          return readBody(b => {
-            let j; try { j = JSON.parse(b); } catch { return send(res, 400, {ok: false, error: 'bad json'}); }
-            const r = login(j?.identifier ?? j?.name, j?.password);
-            if (!r.ok) return send(res, 401, r);
-            res.setHeader('set-cookie', r.cookie);
-            send(res, 200, {ok: true, user: r.user});
-          });
-        }
-        const denied = gate(req.method, req.url, req.headers);
-        if (denied) return send(res, denied[0], denied[1]);
-        // t12: settings document (Hyperion ui-settings describe/mutate). Role = signed-in role, Admin when sign-in is off.
-        const settingsRole = () => (authEnabled() ? sessionFrom(req.headers)?.role ?? 'reviewer' : 'admin');
-        if (req.method === 'GET' && req.url === '/settings') return send(res, 200, {ok: true, settings: describeSettings(settingsRole())});
-        if (req.method === 'POST' && req.url === '/settings/mutate') {
-          return readBody(b => {
-            let j; try { j = JSON.parse(b); } catch { return send(res, 400, {ok: false, error: 'bad json'}); }
-            const [code, body] = mutateSettings(j, settingsRole());
-            send(res, code, body);
-          });
-        }
-        // Spec 05: Model Hub auto-detect (read for anyone signed in; switching the model is Admin only via gate()).
-        if (req.method === 'GET' && req.url === '/models/detect') return void detect().then(d => send(res, 200, {ok: true, result: {servers: d}}));
-        // t11: Settings > Models (Admin; gate() enforces). Provider directory joined with credential status (no values).
-        if (req.method === 'GET' && req.url === '/llm/providers') return void llmDirectory().then(d => send(res, 200, {ok: true, result: d}));
-        if (req.method === 'POST' && ['/llm/discover', '/credentials/set', '/credentials/unset'].includes(req.url)) {
-          return readBody(async b => {
-            let j; try { j = JSON.parse(b); } catch { return send(res, 400, {ok: false, error: 'bad json'}); }
-            const [c, o] = req.url === '/llm/discover' ? await discoverModels(j)
-              : req.url === '/credentials/set' ? setCredential(j?.ref, j?.value) : unsetCredential(j?.ref);
-            send(res, c, o);
-          });
-        }
-        if (req.method === 'GET' && req.url === '/health') {
-          return void probeLlm().then(p => send(res, 200, {ok: true, project: process.env.HYPERION_PROJECT || null,
-            edition: process.env.HYPERION_STD_EDITION || 'IRC:37-2018', tools: ASK_TOOLS, llm: llmConfig()?.model ?? null, llm_local: llmConfig() ? /^https?:\/\/(localhost|127\.|\[::1\])/.test(llmConfig().baseUrl) : null, llm_ok: p.ok, llm_reason: p.reason,
-            review: true, reviewer: who(), auth: authEnabled(), embed: process.env.HYPERION_EMBED_MODEL || null}));
-        }
-        if (req.method === 'GET' && req.url?.startsWith('/doc/')) return serveDoc(req.url, res, id => sidecarDocPath(cwd, id));
-        const project = process.env.HYPERION_PROJECT || '';
-        if (req.method === 'GET' && (req.url === '/snapshot' || req.url === '/catalog')) {
-          if (!project) return send(res, 404, {ok: false, error: 'HYPERION_PROJECT not set'});
-          if (req.url === '/catalog') return void runTool(cwd, 'dpr_catalog', {project}).then(env => send(res, env.ok ? 200 : 502, env));
-          return void liveSnapshot(cwd, project).then(snap => (snap ? send(res, 200, snap) : send(res, 502, {ok: false, error: 'export failed'})));
-        }
-        // Spec 02: project identity facts (AC2.1) and the activity/telemetry log (AC2.10), read-only.
-        if (req.method === 'GET' && (req.url === '/project-facts' || req.url === '/activity')) {
-          if (!project) return send(res, 404, {ok: false, error: 'HYPERION_PROJECT not set'});
-          const call = req.url === '/activity' ? ['dpr_activity', {project}] : ['dpr_facts', {project, prefix: 'project.'}];
-          return void runTool(cwd, call[0], call[1]).then(env => send(res, env.ok ? 200 : 502, env));
-        }
-        // Spec 02 AC2.11: an Ask question + answer summary + sources goes to the review log. Reviewer and project from the bridge.
-        if (req.method === 'POST' && req.url === '/ask-log') {
-          let body = '';
-          req.on('data', c => { body += c; if (body.length > 65536) req.destroy(); });
-          req.on('end', async () => {
-            let b;
-            try { b = JSON.parse(body); } catch { return send(res, 400, {ok: false, error: 'bad json'}); }
-            const a = askLogArgs(b, who(), project);
-            if (!a.ok) return send(res, 400, a);
-            const env = await runTool(cwd, 'dpr_ask_log', a.args);
-            send(res, env.ok ? 200 : 502, env);
-          });
-          return;
-        }
-        // Spec 06: the observation letter's narrative drafted by the configured model under the No-source-no-claim guard.
-        // The page sends the structured observations it built from stored findings; the draft is logged (model, ms, tokens).
-        if (req.method === 'POST' && req.url === '/letter-draft') {
-          const cfg = llmConfig(process.env, 'letter');
-          let body = '';
-          req.on('data', c => { body += c; if (body.length > 400_000) req.destroy(); });
-          req.on('end', async () => {
-            let b;
-            try { b = JSON.parse(body); } catch { return send(res, 400, {ok: false, error: 'bad json'}); }
-            if (!cfg) return send(res, 200, {ok: false, offline: true, error: 'no LLM configured'});
-            const p = await probeLlm();
-            if (p.ok === false) return send(res, 200, {ok: false, offline: true, model: cfg.model, error: p.reason});
-            const log = extra => runTool(cwd, 'dpr_ask_log', {...askLogArgs({question: 'Draft observation letter', mode: 'model', model: cfg.model, tools: ['letter_draft'], ...extra}, who(), project).args});
-            try {
-              const out = await draftLetter(b, {cfg});
-              await log({answer: (out.summary.find(x => x.verified)?.text ?? '').slice(0, 600) || `Letter drafted (${out.dropped} sentences dropped)`, ms: out.ms, tokens: out.tokens});
-              send(res, 200, {ok: true, ...out});
-            } catch (e) {
-              const error = String(e?.message ?? e).slice(0, 200);
-              await log({error});
-              send(res, 200, {ok: false, model: cfg.model, error});
-            }
-          });
-          return;
-        }
-        if (req.method === 'POST' && req.url === '/ask') {
-          const cfg = llmConfig();
-          if (!cfg) return send(res, 404, {ok: false, error: 'no LLM configured'});
-          let body = '';
-          req.on('data', c => { body += c; if (body.length > 65536) req.destroy(); });
-          req.on('end', async () => {
-            let q;
-            try { q = String(JSON.parse(body).question ?? '').trim(); } catch { return send(res, 400, {ok: false, error: 'bad json'}); }
-            const ctx = {project: process.env.HYPERION_PROJECT || null, edition: process.env.HYPERION_STD_EDITION || 'IRC:37-2018'};
-            const run = (n, a) => runTool(cwd, n, a);
-            if (String(req.headers.accept || '').includes('application/x-ndjson')) {
-              // Phase 2: stream AG-UI-named events as NDJSON so the sidebar shows real steps while the model works.
-              res.statusCode = 200;
-              res.setHeader('content-type', 'application/x-ndjson');
-              res.setHeader('cache-control', 'no-store');
-              const emit = ev => res.write(JSON.stringify(ev) + '\n');
-              try { await askLlm(q, ctx, run, {cfg, emit}); }
-              catch (e) { emit({type: 'RUN_ERROR', error: String(e?.message ?? e)}); }
-              return res.end();
-            }
-            try { send(res, 200, {ok: true, ...(await askLlm(q, ctx, run, {cfg}))}); }
-            catch (e) { send(res, 200, {ok: false, error: String(e?.message ?? e)}); }
-          });
-          return;
-        }
-        if (req.url === '/requirements') {
-          // Dynamic IRC requirements: GET latest expert decision per requirement; POST {req_id, action, reason} records one.
-          if (req.method === 'GET') return void runTool(cwd, 'dpr_requirement_decisions', {}).then(env => send(res, env.ok ? 200 : 502, env));
-          let body = '';
-          req.on('data', c => { body += c; if (body.length > 16384) req.destroy(); });
-          req.on('end', async () => {
-            let b;
-            try { b = JSON.parse(body); } catch { return send(res, 400, {ok: false, error: 'bad json'}); }
-            const env = await runTool(cwd, 'dpr_requirement_review', {req_id: String(b.req_id ?? ''), action: String(b.action ?? ''), reason: b.reason ? String(b.reason).slice(0, 500) : undefined, reviewer: who()});
-            send(res, env.ok ? 200 : 400, env);
-          });
-          return;
-        }
-        // Spec 04: Knowledge Base import (IRC / MoRTH) + expert Confirm / Reject on rules.
-        if (req.url === '/kb' || req.url?.startsWith('/kb?')) {
-          let body = '';
-          req.on('data', c => { body += c; if (body.length > 16384) req.destroy(); });
-          req.on('end', async () => {
-            const [code, out] = await handleKb(req.method, req.url, body, who(), project, (n, a) => runTool(cwd, n, a));
-            send(res, code, out);
-          });
-          return;
-        }
-        // Spec 03: New project flow (create, import + classify, officer type changes, completeness).
-        if (req.url === '/setup' || req.url?.startsWith('/setup/') || req.url?.startsWith('/setup?')) {
-          let body = '';
-          req.on('data', c => { body += c; if (body.length > 16384) req.destroy(); });
-          req.on('end', async () => {
-            const [code, out] = await handleSetup(req.method, req.url, body, who(), (n, a) => runTool(cwd, n, a));
-            send(res, code, out);
-          });
-          return;
-        }
-        if (req.url === '/review' || req.url?.startsWith('/review?')) {
-          // W4: the only write path. Ask (/tool) stays read-only; dpr_review is reachable only from here.
-          let body = '';
-          req.on('data', c => { body += c; if (body.length > 65536) req.destroy(); });
-          req.on('end', async () => {
-            const [code, out] = await handleReview(req.method, req.url, body, who(), (n, a) => runTool(cwd, n, a));
-            send(res, code, out);
-          });
-          return;
-        }
-        if (req.method !== 'POST' || req.url !== '/tool') return send(res, 404, {ok: false, error: 'not found'});
-        let body = '';
-        req.on('data', c => { body += c; if (body.length > 65536) req.destroy(); });
-        req.on('end', async () => {
-          let msg;
-          try { msg = JSON.parse(body); } catch { return send(res, 400, {ok: false, error: 'bad json'}); }
-          if (!ASK_TOOLS.includes(msg?.name)) return send(res, 400, {ok: false, error: 'tool not allowed from Ask (read-only tools only)'});
-          send(res, 200, await runTool(cwd, msg.name, msg.args && typeof msg.args === 'object' ? msg.args : {}));
-        });
-      });
+      server.middlewares.use('/api/dpr', createApi());
     },
   };
 }
