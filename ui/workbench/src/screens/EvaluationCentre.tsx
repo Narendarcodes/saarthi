@@ -6,6 +6,7 @@ import {FILTERS, citesDoc, filterChecks, isFilter, shortDoc as short, type Filte
 import {currentState, decisionLabel} from '../review/decisions';
 import {documentsReceived} from '../review/projectHome';
 import {checkSides, libraryOf, missingStandards, type Library} from '../review/standards';
+import {COMPARED_WITH} from '../review/sideLabels';
 import {PURPOSE} from '../review/purpose';
 import {proposedSeverity} from '../review/register';
 import {StatusMark} from '../review/StatusMark';
@@ -132,16 +133,17 @@ function CheckRow({c, projectId, query, lib, decided}: {c: Check; projectId: str
         <div>
           <dt>{sides.dpr.label}</dt>
           <dd>
-            {sides.dpr.items.length ? sides.dpr.items.map((v, i) => (
-              <span key={i} className="hy-ec__val"><span className="hy-ec__vtext">{v.text}</span> <EvidenceChip source={v.source} /></span>
-            )) : <span className="hy-w1__muted">No value read</span>}
+            <SideValues items={sides.dpr.items} empty="No value read" />
           </dd>
         </div>
         <div>
           <dt>{sides.standard.label}</dt>
           <dd>
-            <span><span className={c.clause ? 'hy-mono' : undefined}>{sides.standard.text}</span>
-              {sides.standard.note ? <span className="hy-ec__note">: {sides.standard.note}</span> : null}</span>
+            {sides.standard.label === COMPARED_WITH ? <>
+              <SideValues items={sides.standard.items} empty="No second DPR value cited" />
+              <span className="hy-ec__note">{sides.standard.note}</span>
+            </> : <span><span className={c.clause ? 'hy-mono' : undefined}>{sides.standard.text}</span>
+              {sides.standard.note ? <span className="hy-ec__note">: {sides.standard.note}</span> : null}</span>}
             {missing.map(code => (
               <span key={code} className="hy-ec__miss" role="note">
                 Standard not in library: <b className="hy-mono">{code}</b> · <a href={hrefFor({kind: 'workspace', screen: 'knowledge-base'})}>Add it to the Knowledge Base</a>
@@ -152,6 +154,12 @@ function CheckRow({c, projectId, query, lib, decided}: {c: Check; projectId: str
       </dl>
     </li>
   );
+}
+
+function SideValues({items, empty}: {items: ReturnType<typeof checkSides>['dpr']['items']; empty: string}) {
+  return items.length ? <>{items.map((v, i) => (
+    <span key={i} className="hy-ec__val"><span className="hy-ec__vtext">{v.text}</span> <EvidenceChip source={v.source} /></span>
+  ))}</> : <span className="hy-w1__muted">{empty}</span>;
 }
 
 function ByDocument({checks, projectId, decidable, saved, onOpen}: {checks: Check[]; projectId: string; decidable: Set<string>;

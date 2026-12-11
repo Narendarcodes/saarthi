@@ -7,6 +7,7 @@
 import type {EvidenceSource} from '../evidence/source.ts';
 import {toSource, type SnapshotEvidence, type SnapshotFinding} from '../data/lineage.ts';
 import {readable} from '../corridor/brief.ts';
+import {paneCaption} from './sideLabels.ts';
 
 export type DecisionId = 'accept_observation' | 'not_applicable' | 'disagree' | 'needs_site_verification';
 export type LogDecision = DecisionId | 'unlock';
@@ -85,17 +86,30 @@ export function currentState(entries: LogEntry[] | undefined): DecisionState {
   return s;
 }
 
-/** Up to two side-by-side source panes: the first cited page of each distinct document. */
-export function paneSources(f: SnapshotFinding): EvidenceSource[] {
+/** The evidence behind the side-by-side panes: the first cited page of each distinct document, up to two. */
+function paneEvidence(f: SnapshotFinding): SnapshotEvidence[] {
   const seen = new Set<string>();
-  const out: EvidenceSource[] = [];
+  const out: SnapshotEvidence[] = [];
   for (const e of f.evidence) {
     if (seen.has(e.document)) continue;
     seen.add(e.document);
-    out.push({...toSource(e), cell: readable(e)});
+    out.push(e);
     if (out.length === 2) break;
   }
   return out;
+}
+
+/** Up to two side-by-side source panes: the first cited page of each distinct document. */
+export function paneSources(f: SnapshotFinding): EvidenceSource[] {
+  return paneEvidence(f).map(e => ({...toSource(e), cell: readable(e)}));
+}
+
+/**
+ * Spec 12 AC12.3: each pane with its caption, read from data. finding.evidence holds DPR facts only
+ * (sidecar tools.py exports the finding lineage of project documents), so every pane here is a DPR page.
+ */
+export function decisionPanes(f: SnapshotFinding): {source: EvidenceSource; caption: string}[] {
+  return paneEvidence(f).map(e => ({source: {...toSource(e), cell: readable(e)}, caption: paneCaption({kind: 'dpr', evidence: e})}));
 }
 
 export type ValueTable = {columns: {doc: string; page: number; printed: string | null}[]; rows: {label: string; cells: (string | null)[]; current: boolean; state: string; findingId: string}[]};

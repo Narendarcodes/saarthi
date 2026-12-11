@@ -1,14 +1,15 @@
 /**
  * Spec 02 AC2.6 / AC2.7. Pure, Node-testable.
- *  - checkSides: every check row names its two sides "DPR" (the values read from the DPR, with page) and
- *    "Standard" (the IRC/MoRTH clause it is judged against, or, for a consistency check, the other DPR document).
- *    Never "A" / "B".
+ *  - checkSides: every check row names its two sides from sideLabels.ts (spec 12): "DPR" (the values read from
+ *    the DPR, with page) and "Standard" (the IRC/MoRTH clause or governing code it is judged against), or, for a
+ *    consistency check (no clause, no code), "Compared with" (the other DPR value, with page). Never "A" / "B".
  *  - missingStandards: codes cited in the check's clause, title or message that the Knowledge Base does not hold.
  *    A code with an edition (IRC:58-2015) must match an edition in the library; a bare code (IRC:58) matches any
  *    edition of that standard.
  */
 import type {Check} from './areas.ts';
 import type {EvidenceSource} from '../evidence/source.ts';
+import {COMPARED_WITH, DPR, MUST_AGREE, STANDARD} from './sideLabels.ts';
 
 const CODE = /\b(IRC|MoRTH|MORTH)\s*:\s*((?:SP\s*:\s*)?\d+)(?:\s*[-–]\s*(\d{4}))?/gi;
 
@@ -65,21 +66,24 @@ export function valueText(label: string, value: string): string {
   return `${name}: ${parts.filter(Boolean).join(' · ')}`;
 }
 
-export type DprSide = {label: 'DPR'; items: {text: string; source: EvidenceSource}[]};
-export type StandardSide = {label: 'Standard'; text: string; note?: string};
+export type DprSide = {label: typeof DPR; items: SideItem[]};
+type SideItem = {text: string; source: EvidenceSource};
+/** Second column: the standard the check is judged against, or, for a consistency check, the DPR value it must agree with. */
+export type StandardSide =
+  | {label: typeof STANDARD; text: string; note?: string}
+  | {label: typeof COMPARED_WITH; items: SideItem[]; note: string};
 
 /**
  * The two sides of a check. DPR: the values read from the DPR (up to two, each with its page).
- * Standard: the code clause; a check with no clause tests the DPR against itself and says so.
+ * Standard: the code clause, or the governing code when no clause is linked yet.
+ * A check with neither is a consistency check: the first DPR value on the left, "Compared with" the second.
  */
 export function checkSides(c: Pick<Check, 'values' | 'clause'>, basis = '', max = 2): {dpr: DprSide; standard: StandardSide} {
-  const dpr: DprSide = {label: 'DPR', items: c.values.slice(0, max).map(v => ({text: valueText(v.label, v.value), source: v.source}))};
+  const items = c.values.slice(0, max).map(v => ({text: valueText(v.label, v.value), source: v.source}));
   const codes = citedCodes(basis);
   const agree = c.values.length > 1 ? 'the DPR values must agree with each other' : 'consistency check within the DPR';
-  const standard: StandardSide = c.clause
-    ? {label: 'Standard', text: c.clause}
-    : codes.length
-      ? {label: 'Standard', text: codes.join(' / '), note: `governing code, no clause linked yet; ${agree}`}
-      : {label: 'Standard', text: 'No code clause', note: agree};
-  return {dpr, standard};
+  if (c.clause) return {dpr: {label: DPR, items}, standard: {label: STANDARD, text: c.clause}};
+  if (codes.length) return {dpr: {label: DPR, items}, standard: {label: STANDARD, text: codes.join(' / '), note: `governing code, no clause linked yet; ${agree}`}};
+  return {dpr: {label: DPR, items: items.slice(0, 1)},
+    standard: {label: COMPARED_WITH, items: items.slice(1), note: c.values.length > 1 ? MUST_AGREE : 'consistency check within the DPR'}};
 }
