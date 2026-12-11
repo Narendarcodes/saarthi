@@ -36,3 +36,12 @@ test('AC11.2 Documents is a project tab in the agreed order and deep-links', () 
   assert.match(doc, /useEngine/);
   assert.match(doc, /docId: d\.id/);
 });
+
+test('AC11.4 Settings and Ask are header actions; the nav foot keeps engine status, not Settings', () => {
+  const app = readFileSync(join(SRC, 'App.tsx'), 'utf8'), nav = readFileSync(join(SRC, 'shell/AppNav.tsx'), 'utf8');
+  const head = app.slice(app.indexOf('hy-head-actions'), app.indexOf('</LayoutHeader>'));
+  assert.match(head, /hy-settings-btn/);
+  assert.match(head, /hy-ask-btn/);
+  assert.doesNotMatch(nav, /Settings<\/a>|hy-navfoot__settings/);
+  assert.match(nav, /hy-live-dot/);
+});

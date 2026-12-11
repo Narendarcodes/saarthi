@@ -511,3 +511,6 @@ pre, code { white-space: pre-wrap; overflow-wrap: anywhere; }
 .hy-navfoot__user span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hy-navfoot__out { border: 1px solid rgb(127 127 127 / 0.3); background: transparent; color: inherit; border-radius: 8px; padding: 2px 8px; font-size: 12.5px; cursor: pointer; }
 .hy-ask__turns { display: flex; flex-direction: column; gap: 14px; }
+
+/* Spec 11 AC11.4: header actions (Settings + Ask) on every width. */
+.hy-head-actions { display: inline-flex; align-items: center; gap: 8px; flex: none; }
