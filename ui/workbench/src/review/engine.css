@@ -1,7 +1,7 @@
 /* Knowledge Base, Model Hub, Settings, documents: live engine data. Warm neutrals, one blue accent, text >= 12px,
    light-dark() so both themes hold 4.5:1. */
-.hy-eng { --e-ink: light-dark(#1c1b18, #ece8e0); --e-muted: light-dark(#5c5850, #c9c4ba); --e-line: light-dark(#e5e2db, #3b3934);
-  --e-sunk: light-dark(#f6f4ef, #2a2925); --e-accent: light-dark(#1f4aa8, #8fb0ff);
+.hy-eng { --e-ink: var(--sa-ink); --e-muted: light-dark(var(--sa-muted), var(--sa-ink-2)); --e-line: var(--sa-line);
+  --e-sunk: light-dark(var(--sa-sunk), var(--sa-sunk-2)); --e-accent: var(--sa-link);
   color: var(--e-ink); font-size: 14px; max-width: 1180px; display: flex; flex-direction: column; gap: 16px; }
 .hy-eng h1 { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -0.02em; }
 .hy-eng h2 { margin: 0 0 8px; font-size: 15px; font-weight: 600; }
@@ -16,8 +16,8 @@
 .hy-eng td.num, .hy-eng th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .hy-eng .hy-mono { font-size: 12px; }
 .hy-eng__tag { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--e-line); color: var(--e-muted); white-space: nowrap; }
-.hy-eng__tag[data-k='ok'] { color: light-dark(#14653a, #7bd69c); border-color: currentColor; }
-.hy-eng__tag[data-k='warn'] { color: light-dark(#8a4a06, #f5b85c); border-color: currentColor; }
+.hy-eng__tag[data-k='ok'] { color: var(--sa-ok); border-color: currentColor; }
+.hy-eng__tag[data-k='warn'] { color: var(--sa-sev-minor); border-color: currentColor; }
 .hy-eng dl { margin: 0; display: grid; grid-template-columns: 220px 1fr; gap: 8px 16px; }
 .hy-eng dt { font-weight: 600; }
 .hy-eng dd { margin: 0; color: var(--e-muted); }

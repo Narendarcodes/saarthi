@@ -4,6 +4,7 @@ import {Theme} from '@astryxdesign/core/theme';
 import {neutralTheme} from '@astryxdesign/theme-neutral/built';
 import {App, type ColorMode} from './App';
 import './styles.css';
+import './tokens.css'; // Spec 07: one colour system, loaded after the Astryx theme
 import {AuthGate, AuthProvider} from './auth/auth';
 import {SettingsProvider, THEME_DEFAULTS, useSettingsScope} from './settings/store';
 

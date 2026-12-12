@@ -2,21 +2,21 @@
    status = icon + word, motion only when allowed. Colours come from the theme tokens so light and dark both
    hold 4.5:1; the status inks below are chosen per scheme with light-dark(). */
 .hy-w8, .hy-dock {
-  --w8-ink: var(--color-text-primary, #1c1b18);
-  --w8-muted: var(--color-text-secondary, #5c5850);
-  --w8-line: var(--color-border, #e5e2db);
-  --w8-surface: var(--color-background-surface, #fff);
-  --w8-sunk: var(--color-background-muted, #f6f4ef);
-  --w8-accent: light-dark(#1f4aa8, #8fb0ff);
-  --w8-accent-ink: light-dark(#ffffff, #0d1a33);
-  --w8-fail: light-dark(#a61b1b, #ff9b94);
-  --w8-review: light-dark(#8a4a06, #f5b85c);
-  --w8-pass: light-dark(#14653a, #7bd69c);
-  --w8-fail-bg: light-dark(#fbeceb, #3a1d1b);
-  --w8-review-bg: light-dark(#fbf1e2, #352813);
-  --w8-pass-bg: light-dark(#e8f4ec, #16301f);
-  --w8-seg: light-dark(#e7e3da, #34322d);
-  --w8-seg-ink: light-dark(#3d3a33, #e6e2d9);
+  --w8-ink: var(--color-text-primary, var(--sa-ink));
+  --w8-muted: var(--color-text-secondary, var(--sa-muted));
+  --w8-line: var(--color-border, var(--sa-line));
+  --w8-surface: var(--color-background-surface, var(--sa-surface));
+  --w8-sunk: var(--color-background-muted, var(--sa-sunk));
+  --w8-accent: var(--sa-link);
+  --w8-accent-ink: light-dark(var(--sa-surface), var(--sa-link));
+  --w8-fail: var(--sa-sev-critical);
+  --w8-review: var(--sa-sev-minor);
+  --w8-pass: var(--sa-ok);
+  --w8-fail-bg: light-dark(var(--sa-sunk), var(--sa-sev-critical-bg));
+  --w8-review-bg: light-dark(var(--sa-sunk), var(--sa-sev-major-bg));
+  --w8-pass-bg: light-dark(var(--sa-sunk), var(--sa-ok-bg));
+  --w8-seg: light-dark(var(--sa-sunk-2), var(--sa-line));
+  --w8-seg-ink: light-dark(var(--sa-ink-2), var(--sa-ink));
 }
 .hy-w8 { display: flex; flex-direction: column; gap: 16px; color: var(--w8-ink); font-size: 14px; max-width: 1280px; }
 .hy-w8 h1 { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -0.02em; }
@@ -50,7 +50,7 @@
 .hy-w8__ph { position: absolute; left: 0; top: 7px; font-size: 12px; color: var(--w8-muted); border: 1px dashed var(--w8-line); border-radius: 6px; padding: 1px 8px; }
 
 .hy-w8__grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 16px; align-items: start; }
-@media (max-width: 1100px) { .hy-w8__grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1023px) { .hy-w8__grid { grid-template-columns: minmax(0, 1fr); } }
 .hy-w8__card { border: 1px solid var(--w8-line); border-radius: 12px; background: var(--w8-surface); padding: 14px 16px; min-width: 0; }
 .hy-w8__table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .hy-w8__table th { text-align: left; font-weight: 600; color: var(--w8-muted); width: 170px; padding: 8px 8px 8px 0; border-top: 1px solid var(--w8-line); vertical-align: top; }
@@ -71,7 +71,7 @@
 .hy-w8__decided { font-size: 12px; border: 1px solid var(--w8-line); border-radius: 999px; padding: 1px 8px; color: var(--w8-ink); }
 .hy-w8__wide { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; }
 .hy-w8__wide li { display: grid; grid-template-columns: 170px minmax(0, 1fr) minmax(0, 0.9fr); gap: 10px; align-items: start; border-top: 1px solid var(--w8-line); padding: 8px 0; font-size: 13px; }
-@media (max-width: 1100px) { .hy-w8__wide li { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1023px) { .hy-w8__wide li { grid-template-columns: minmax(0, 1fr); } }
 .hy-w8__wide .hy-w8__open { justify-content: flex-start; text-decoration: none; }
 .hy-w8__placeholder { margin: 0; border: 1px dashed var(--w8-muted); border-radius: 8px; padding: 10px 12px; font-size: 13px; color: var(--w8-ink); background: var(--w8-sunk); }
 @media (prefers-reduced-motion: no-preference) { .hy-w8__band { transition: box-shadow 120ms ease-out; } }

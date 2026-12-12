@@ -23,7 +23,6 @@ export function AppNav({route, projectName}: {route: Route; projectName?: string
       }
       footer={
         <div className="hy-navfoot">
-          <a className="hy-navfoot__settings" href={hrefFor({kind: 'workspace', screen: 'settings'})} aria-current={route.kind === 'workspace' && route.screen === 'settings' ? 'page' : undefined}>⚙ Settings</a>
           {auth.enabled && auth.user ? (
             <div className="hy-navfoot__user">
               <span title={`${auth.user.username} · ${auth.user.role === 'admin' ? 'Admin' : 'Reviewer'}`}>{auth.user.name}</span>

@@ -1,0 +1,57 @@
+/* Spec 07 (W3.0): the one colour system. Every colour in the workbench CSS resolves to a --sa-* token here.
+   Values are light-dark(light, dark); the global tokens are set on every element (:root *) like the rest of the app.
+   Brand: ink #1B1F24, amber #F2B705 (fills and focus only, never text on surface: 1.8:1). Contrast is tested in tests/spec07.test.mjs. */
+:root, :root * {
+  /* neutrals */
+  --sa-surface: light-dark(#FFFFFF, #1B1F24);
+  --sa-sunk: light-dark(#F5F6F7, #14171B);
+  --sa-sunk-2: light-dark(#EBEDF0, #252A31);
+  --sa-line: light-dark(#DADDE1, #2E333A);
+  --sa-line-strong: light-dark(#B9BEC5, #454C55);
+  --sa-faint: light-dark(#8B929A, #6B737C);
+  --sa-muted: light-dark(#596069, #A3AAB3);
+  --sa-ink-2: light-dark(#3A4048, #C9CDD2);
+  --sa-ink: light-dark(#1B1F24, #E5E7EB);
+  /* brand */
+  --sa-accent: #F2B705;
+  --sa-accent-ink: #1B1F24;
+  --sa-accent-tint: light-dark(#FDF3CC, #3A3114);
+  --sa-link: light-dark(#1D4ED8, #93C5FD);
+  --sa-link-tint: light-dark(#E8EEFC, #1E2A3D);
+  /* severity (always shown with its word) */
+  --sa-sev-critical: light-dark(#B91C1C, #F87171);
+  --sa-sev-critical-bg: light-dark(#FDECEC, #3A1D1B);
+  --sa-sev-major: light-dark(#B45309, #FBBF24);
+  --sa-sev-major-bg: light-dark(#FDF6EC, #352813);
+  --sa-sev-minor: light-dark(#A16207, #FDE68A);
+  --sa-sev-minor-bg: light-dark(#FEF9EC, #33290F);
+  --sa-sev-advisory: var(--sa-link);
+  --sa-sev-advisory-bg: var(--sa-link-tint);
+  --sa-ok: light-dark(#15803D, #4ADE80);
+  --sa-ok-bg: light-dark(#F0F8F3, #16301F);
+  /* PDF evidence highlight: fixed so it reads on the page image in both modes */
+  --sa-highlight: #EA580C;
+  /* type and density */
+  --sa-font: 'Geist', ui-sans-serif, system-ui, sans-serif;
+  --sa-font-mono: 'Geist Mono', ui-monospace, monospace;
+  --sa-row: 36px;
+  /* Astryx follows the same set */
+  --color-text-primary: var(--sa-ink);
+  --color-text-secondary: var(--sa-muted);
+  --color-text-accent: var(--sa-link);
+  --color-background-body: var(--sa-sunk);
+  --color-background-surface: var(--sa-surface);
+  --color-background-card: var(--sa-surface);
+  --color-background-muted: var(--sa-sunk-2);
+  --color-border: var(--sa-line);
+  --color-border-emphasized: var(--sa-line-strong);
+  --color-accent: var(--sa-accent);
+  --color-on-accent: var(--sa-accent-ink);
+  --color-error: var(--sa-sev-critical);
+  --color-text-error: var(--sa-sev-critical);
+  --color-warning: var(--sa-sev-major);
+  --color-text-warning: var(--sa-sev-major);
+  --color-success: var(--sa-ok);
+  --color-text-success: var(--sa-ok);
+}
+[data-density='compact'], [data-density='compact'] * { --sa-row: 28px; }

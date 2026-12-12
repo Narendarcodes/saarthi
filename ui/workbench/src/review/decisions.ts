@@ -7,6 +7,7 @@
 import type {EvidenceSource} from '../evidence/source.ts';
 import {toSource, type SnapshotEvidence, type SnapshotFinding} from '../data/lineage.ts';
 import {readable} from '../corridor/brief.ts';
+import {readableNote} from './reasons.ts';
 
 export type DecisionId = 'accept_observation' | 'not_applicable' | 'disagree' | 'needs_site_verification';
 export type LogDecision = DecisionId | 'unlock';
@@ -166,7 +167,7 @@ export function auditTrail(f: SnapshotFinding, entries: LogEntry[] | undefined):
   steps.push({kind: 'Result', what: `${f.state}: ${f.message}`, who: 'rule engine', when: NOT_IN_SNAPSHOT, ruleVersion: f.rule_version, revision: revs});
   for (const e of entries ?? []) {
     const d = decisionOf(e);
-    steps.push({kind: 'Officer', what: `${d ? decisionLabel(d) : e.action}${e.reason ? ` · "${e.reason}"` : ''}`, who: e.reviewer, when: fmtIST(e.created_at),
+    steps.push({kind: 'Officer', what: `${d ? decisionLabel(d) : e.action}${e.reason ? ` · "${readableNote(e.reason)}"` : ''}`, who: e.reviewer, when: fmtIST(e.created_at),
       ruleVersion: e.corrected_value?.rule_version ?? '—', revision: (e.corrected_value?.revision_sha256 ?? []).map(r => r.slice(0, 12)).join(', ') || '—'});
   }
   return steps;

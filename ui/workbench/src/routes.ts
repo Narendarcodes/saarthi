@@ -18,6 +18,7 @@ export const WORKSPACE_SCREENS = [
 
 export const PROJECT_SCREENS = [
   {id: 'home', label: 'Overview', nav: true},
+  {id: 'documents', label: 'Documents', nav: true},
   {id: 'evaluation-centre', label: 'Evaluation Centre', nav: true},
   {id: 'corridor', label: 'Evaluation Centre', nav: false},
   {id: 'irc-checks', label: 'IRC checks', nav: true},

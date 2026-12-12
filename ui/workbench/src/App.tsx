@@ -10,6 +10,7 @@ import {ColorModeContext} from './shell/colorMode';
 import {AppNav} from './shell/AppNav';
 import {lazy, Suspense, useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent} from 'react';
 import {useNarrow} from './shell/useNarrow';
+import {Documents} from './screens/Documents';
 import {Spinner} from '@astryxdesign/core/Spinner';
 import {hrefFor, screenLabel, useHashRoute, type Route} from './routes';
 
@@ -40,6 +41,7 @@ function Screen({route}: {route: Route}) {
   if (route.kind === 'project' && route.screen === 'letter') return <Report projectId={route.projectId} tab="letter" />;
   if (route.kind === 'project' && route.screen === 'review-run') return <ReviewRunW7 projectId={route.projectId} />;
   if (route.kind === 'project' && route.screen === 'home') return <ProjectHome projectId={route.projectId} />;
+  if (route.kind === 'project' && route.screen === 'documents') return <Documents projectId={route.projectId} />;
   if (route.kind === 'project') return <EvaluationCentre projectId={route.projectId} />;
   return <ProjectsHome />;
 }
@@ -121,10 +123,16 @@ export function App({mode, onModeChange}: {mode: ColorMode; onModeChange: (m: Co
                   {!atHome ? <BreadcrumbItem isCurrent>{label}</BreadcrumbItem> : null}
                 </Breadcrumbs>
               )}
+              <div className="hy-head-actions">
+              {/* Spec 11 AC11.4: Settings and Ask live in the header at every width. */}
+              <Button className="hy-settings-btn" label="Settings" tooltip="Settings" variant="secondary" size="sm" isIconOnly={phone}
+                icon={<svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16"><circle cx="8" cy="8" r="2.2" fill="none" stroke="currentColor" strokeWidth="1.5" /><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" /></svg>}
+                onClick={() => { location.hash = hrefFor({kind: 'workspace', screen: 'settings'}); }} />
               {askAllowed && !showAsk ? (
                 <Button className="hy-ask-btn" label={`Ask ${ASSISTANT_NAME}`} tooltip="Open the assistant" variant="secondary" size="sm" isIconOnly={phone}
                   icon={<span className="hy-ask-btn__mark" aria-hidden="true"><Saarthi state="idle" size={22} bubble={false} label="" /></span>} onClick={() => setAskOpen(true)} />
               ) : null}
+              </div>
             </HStack>
           </LayoutHeader>
         }
