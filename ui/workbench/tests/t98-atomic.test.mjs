@@ -43,3 +43,14 @@ test('settings, users and credentials files are written only through writeFileAt
     assert.match(s, /writeFileAtomic\(/, m);
   }
 });
+
+test("T9.8 review: a large write lands whole (writeFileSync loops; writeSync may stop short)", async () => {
+  const {writeFileAtomic} = await import("../server/atomicWrite.mjs");
+  const {mkdtempSync, readFileSync} = await import("node:fs");
+  const {tmpdir} = await import("node:os"); const {join} = await import("node:path");
+  const f = join(mkdtempSync(join(tmpdir(), "t98b-")), "big.json");
+  const big = "x".repeat(8 * 1024 * 1024);
+  writeFileAtomic(f, big);
+  assert.equal(readFileSync(f, "utf8").length, big.length);
+  assert.doesNotMatch((await import("node:fs")).readFileSync(new URL("../server/atomicWrite.mjs", import.meta.url), "utf8"), /\bwriteSync\(/);
+});
