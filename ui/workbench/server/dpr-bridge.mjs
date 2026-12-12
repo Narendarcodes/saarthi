@@ -13,7 +13,7 @@ import {askLogArgs} from './asklog.mjs';
 import {draftLetter} from './letter-llm.mjs';
 import {handleSetup} from './setup.mjs';
 import {isJobsUrl, makeJobs, spawnPythonRunner} from './jobs.mjs';
-import {deprecationHeaders, makeProjectCheck, scopeReviewUrl, scopeToolArgs, splitProjectPath} from './projectPath.mjs';
+import {deprecationHeaders, makeProjectCheck, requirementArgs, scopeReviewUrl, scopeSetupRequest, scopeToolArgs, splitProjectPath} from './projectPath.mjs';
 import {handleKb} from './kb.mjs';
 import {authEnabled, gate, login, logout, sessionFrom, publicUser} from './auth.mjs';
 import {describe as describeSettings, mutate as mutateSettings} from './settings.mjs';
@@ -54,9 +54,9 @@ function runToolOnce(cwd, name, args) {
 /** Evidence viewer: id = core.document_revisions.id (UUID). The sidecar returns only a registered storage path. */
 export const DOC_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
-function sidecarDocPath(cwd, id) {
+function sidecarDocPath(cwd, id, project = null) {
   return new Promise(resolve => {
-    execFile(process.env.HYPERION_PYTHON || 'python3', ['-m', 'hyperion_extract.cli', 'doc-path', id],
+    execFile(process.env.HYPERION_PYTHON || 'python3', ['-m', 'hyperion_extract.cli', 'doc-path', id, ...(project ? ['--project', project] : [])],
       {cwd, timeout: 30_000, windowsHide: true}, (_err, stdout) => {
         try {
           const env = JSON.parse(String(stdout).trim().split('\n').pop() || '');
@@ -207,7 +207,7 @@ export function createApi({cwd = process.env.HYPERION_SIDECAR_DIR} = {}) {
         edition: process.env.HYPERION_STD_EDITION || 'IRC:37-2018', tools: ASK_TOOLS, llm: llmConfig()?.model ?? null, llm_local: llmConfig() ? /^https?:\/\/(localhost|127\.|\[::1\])/.test(llmConfig().baseUrl) : null, llm_ok: p.ok, llm_reason: p.reason,
         review: true, reviewer: who(), auth: authEnabled(), embed: process.env.HYPERION_EMBED_MODEL || null}));
     }
-    if (req.method === 'GET' && req.url?.startsWith('/doc/')) return serveDoc(req.url, res, id => sidecarDocPath(cwd, id));
+    if (req.method === 'GET' && req.url?.startsWith('/doc/')) return serveDoc(req.url, res, id => sidecarDocPath(cwd, id, scope.scoped ? scope.project : null));  // #26: path project owns the doc
     const project = scope.project;
     if (req.method === 'GET' && (req.url === '/snapshot' || req.url === '/catalog')) {
       if (!project) return send(res, 404, {ok: false, error: 'HYPERION_PROJECT not set'});
@@ -286,13 +286,13 @@ export function createApi({cwd = process.env.HYPERION_SIDECAR_DIR} = {}) {
     }
     if (req.url === '/requirements') {
       // Dynamic IRC requirements: GET latest expert decision per requirement; POST {req_id, action, reason} records one.
-      if (req.method === 'GET') return void runTool(cwd, 'dpr_requirement_decisions', {}).then(env => send(res, env.ok ? 200 : 502, env));
+      if (req.method === 'GET') return void runTool(cwd, 'dpr_requirement_decisions', requirementArgs(scope)).then(env => send(res, env.ok ? 200 : 502, env));
       let body = '';
       req.on('data', c => { body += c; if (body.length > 16384) req.destroy(); });
       req.on('end', async () => {
         let b;
         try { b = JSON.parse(body); } catch { return send(res, 400, {ok: false, error: 'bad json'}); }
-        const env = await runTool(cwd, 'dpr_requirement_review', {req_id: String(b.req_id ?? ''), action: String(b.action ?? ''), reason: b.reason ? String(b.reason).slice(0, 500) : undefined, reviewer: who()});
+        const env = await runTool(cwd, 'dpr_requirement_review', {...(scope.project ? {project: scope.project} : {}), req_id: String(b.req_id ?? ''), action: String(b.action ?? ''), reason: b.reason ? String(b.reason).slice(0, 500) : undefined, reviewer: who()});
         send(res, env.ok ? 200 : 400, env);
       });
       return;
@@ -323,7 +323,9 @@ export function createApi({cwd = process.env.HYPERION_SIDECAR_DIR} = {}) {
       let body = '';
       req.on('data', c => { body += c; if (body.length > 16384) req.destroy(); });
       req.on('end', async () => {
-        const [code, out] = await handleSetup(req.method, req.url, body, who(), (n, a) => runTool(cwd, n, a));
+        const [url, scopedBody, bad] = scopeSetupRequest(req.url, body, scope);  // #26
+        if (bad) return send(res, 400, {ok: false, error: bad});
+        const [code, out] = await handleSetup(req.method, url, scopedBody, who(), (n, a) => runTool(cwd, n, a));
         send(res, code, out);
       });
       return;
