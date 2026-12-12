@@ -262,15 +262,35 @@ def dpr_requirement_review(conn, args, emb):
     row = conn.execute(
         "INSERT INTO validation.review_decisions (target_type, target_id, action, corrected_value, reviewer, reviewer_id, reason) "
         "VALUES ('rule',%s,%s,%s,%s,%s,%s) RETURNING id, created_at",
-        ("REQ:" + str(req_id), action, Json(args.get("corrected")) if args.get("corrected") is not None else None, reviewer, args.get("reviewer_id") or None, args.get("reason"))).fetchone()
+        (_req_target(args.get("project"), req_id), action, Json(args.get("corrected")) if args.get("corrected") is not None else None, reviewer, args.get("reviewer_id") or None, args.get("reason"))).fetchone()
     return {"decision_id": row["id"], "req_id": req_id, "action": action, "at": row["created_at"].isoformat()}
 
 
+def _req_target(project, req_id) -> str:
+    """#26 decision: a requirement decision is per project (it judges that project's DPR evidence against the clause).
+    Scoped rows: REQ@<project>|<req_id> (project ids never hold '|'); legacy unscoped rows: REQ:<req_id>."""
+    if project is None or project == "":
+        return "REQ:" + str(req_id)
+    p = str(project)
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,59}", p):
+        raise ToolError("bad project id")
+    return f"REQ@{p}|{req_id}"
+
+
 def dpr_requirement_decisions(conn, args, emb):
-    """Read-only: latest expert decision per dynamic requirement."""
-    rows = conn.execute("SELECT DISTINCT ON (target_id) substr(target_id, 5) AS req_id, action, reviewer, reviewer_id, reason, created_at "
-                        "FROM validation.review_decisions WHERE target_type='rule' AND target_id LIKE 'REQ:%%' "
-                        "ORDER BY target_id, created_at DESC, id DESC").fetchall()
+    """Read-only: latest expert decision per dynamic requirement. With project: that project's decisions; with
+    include_legacy too, the pre-#26 unscoped decisions fill in requirements the project has not decided yet."""
+    def latest(where, params, cut):
+        return conn.execute(f"SELECT DISTINCT ON (target_id) substr(target_id, {cut}) AS req_id, action, reviewer, reviewer_id, reason, created_at "
+                            f"FROM validation.review_decisions WHERE target_type='rule' AND {where} "
+                            "ORDER BY target_id, created_at DESC, id DESC", params).fetchall()
+    project = args.get("project") or None
+    rows = []
+    if not project or args.get("include_legacy"):
+        rows += latest("target_id LIKE 'REQ:%%'", (), 5)
+    if project:
+        prefix = _req_target(project, "")
+        rows += latest("left(target_id, %s)=%s", (len(prefix), prefix), len(prefix) + 1)
     return {"decisions": {r["req_id"]: {**dict(r), "created_at": r["created_at"].isoformat()} for r in rows}}
 
 
@@ -401,12 +421,21 @@ def run_tool(conn, name: str, args: dict, embedder=None) -> dict:
 _UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 
 
-def document_path(conn, doc_id: str) -> str:
+def document_path(conn, doc_id: str, project: str | None = None) -> str:
     """Local path of a registered revision (doc_id = core.document_revisions.id). Only registered paths are
-    returned, never one built from the caller's input, so there is no path traversal; ToolError if unknown/missing."""
+    returned, never one built from the caller's input, so there is no path traversal; ToolError if unknown/missing.
+    #26: with project (the /p/:project/doc route) a DPR revision must belong to that project
+    (core.source_documents.project_id); another project's id answers "unknown document". Standard editions are
+    shared across projects and stay readable."""
     if not isinstance(doc_id, str) or not _UUID.match(doc_id):
         raise ToolError("unknown document")
-    row = conn.execute("SELECT storage_uri FROM core.document_revisions WHERE id=%s", (doc_id,)).fetchone()
+    if project:
+        row = conn.execute("SELECT dr.storage_uri FROM core.document_revisions dr JOIN core.source_documents sd "
+                           "ON sd.id=dr.source_document_id WHERE dr.id=%s AND sd.project_id=%s", (doc_id, project)).fetchone()
+        if row is None and conn.execute("SELECT 1 FROM core.document_revisions WHERE id=%s", (doc_id,)).fetchone():
+            raise ToolError("unknown document")
+    else:
+        row = conn.execute("SELECT storage_uri FROM core.document_revisions WHERE id=%s", (doc_id,)).fetchone()
     if row is None:  # P0-2: a registered standard edition (IRC chips); still only registered paths
         row = conn.execute("SELECT storage_uri FROM standards.editions WHERE id=%s", (doc_id,)).fetchone()
     if row is None or not row["storage_uri"] or not os.path.isfile(row["storage_uri"]):
