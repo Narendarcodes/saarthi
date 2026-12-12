@@ -1,5 +1,6 @@
 import {useEffect, useState} from 'react';
 import type {ProjectFact} from '../review/summary';
+import {dprUrl} from './api';
 
 const getJson = (url: string) => fetch(url, {cache: 'no-store'}).then(r => (r.ok ? r.json() : null)).catch(() => null);
 
@@ -8,7 +9,7 @@ export function useProjectFacts(): {facts: ProjectFact[] | null; loaded: boolean
   const [s, setS] = useState<{facts: ProjectFact[] | null; loaded: boolean}>({facts: null, loaded: false});
   useEffect(() => {
     let on = true;
-    void getJson('/api/dpr/project-facts').then(j => on && setS({facts: j?.ok && Array.isArray(j.result?.facts) ? (j.result.facts as ProjectFact[]) : null, loaded: true}));
+    void getJson(dprUrl('/project-facts')).then(j => on && setS({facts: j?.ok && Array.isArray(j.result?.facts) ? (j.result.facts as ProjectFact[]) : null, loaded: true}));
     return () => { on = false; };
   }, []);
   return s;

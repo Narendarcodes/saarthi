@@ -13,6 +13,7 @@ import {askLogArgs} from './asklog.mjs';
 import {draftLetter} from './letter-llm.mjs';
 import {handleSetup} from './setup.mjs';
 import {isJobsUrl, makeJobs, spawnPythonRunner} from './jobs.mjs';
+import {deprecationHeaders, makeProjectCheck, requirementArgs, scopeReviewUrl, scopeSetupRequest, scopeToolArgs, splitProjectPath} from './projectPath.mjs';
 import {handleKb} from './kb.mjs';
 import {authEnabled, gate, login, logout, sessionFrom, publicUser} from './auth.mjs';
 import {describe as describeSettings, mutate as mutateSettings} from './settings.mjs';
@@ -26,6 +27,8 @@ const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 // Spec 08 T8.3: one long-lived tool server per sidecar dir; SAARTHI_WORKER=0 keeps the old process-per-call path.
 const workers = new Map();
 const jobRunners = new Map();
+/** Stops every tool server this process started (tests, shutdown). */
+export function stopWorkers() { for (const w of workers.values()) w.stop(); workers.clear(); }
 function runTool(cwd, name, args) {
   if (process.env.SAARTHI_WORKER !== '0') {
     if (!workers.has(cwd)) workers.set(cwd, makeToolWorker({cwd}));
@@ -51,9 +54,9 @@ function runToolOnce(cwd, name, args) {
 /** Evidence viewer: id = core.document_revisions.id (UUID). The sidecar returns only a registered storage path. */
 export const DOC_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
-function sidecarDocPath(cwd, id) {
+function sidecarDocPath(cwd, id, project = null) {
   return new Promise(resolve => {
-    execFile(process.env.HYPERION_PYTHON || 'python3', ['-m', 'hyperion_extract.cli', 'doc-path', id],
+    execFile(process.env.HYPERION_PYTHON || 'python3', ['-m', 'hyperion_extract.cli', 'doc-path', id, ...(project ? ['--project', project] : [])],
       {cwd, timeout: 30_000, windowsHide: true}, (_err, stdout) => {
         try {
           const env = JSON.parse(String(stdout).trim().split('\n').pop() || '');
@@ -135,7 +138,27 @@ export const reviewerName = () => (process.env.HYPERION_REVIEWER || '').trim() |
  * code the Vite plugin uses. `req.url` is the path after /api/dpr (connect strips the mount prefix). No behaviour change.
  */
 export function createApi({cwd = process.env.HYPERION_SIDECAR_DIR} = {}) {
-  return (req, res) => {
+  const known = makeProjectCheck(() => runTool(cwd, 'dpr_setup_projects', {}));
+  // Spec 08 T8.5: /p/:project/<route> is checked against the registry and handled with that project; the old
+  // unscoped routes use HYPERION_PROJECT and carry a Deprecation header. Job routes check their project themselves.
+  const api = async (req, res) => {
+    const sp = isJobsUrl(req.url) ? null : splitProjectPath(req.url);
+    if (!sp) {
+      for (const [k, v] of Object.entries(deprecationHeaders(req.url, process.env.HYPERION_PROJECT))) res.setHeader(k, v);
+      return handle(req, res, {project: process.env.HYPERION_PROJECT || '', scoped: false});
+    }
+    if (!LOOPBACK.has(req.socket.remoteAddress || '')) return send(res, 403, {ok: false, error: 'loopback only'});
+    if (!hostAllowed(req.headers.host)) return send(res, 403, {ok: false, error: 'host not allowed'});
+    if (!cwd) return send(res, 404, {ok: false, error: 'bridge disabled: HYPERION_SIDECAR_DIR not set'});
+    const denied = gate(req.method, sp.rest, req.headers);  // signed-out callers learn nothing about which projects exist
+    if (denied) return send(res, denied[0], denied[1]);
+    const ok = await known(sp.project);
+    if (ok === null) return send(res, 502, {ok: false, error: 'sidecar unavailable'});
+    if (!ok) return send(res, 404, {ok: false, error: 'unknown project'});
+    req.url = sp.rest;
+    return handle(req, res, {project: sp.project, scoped: true});
+  };
+  const handle = (req, res, scope) => {
     if (!LOOPBACK.has(req.socket.remoteAddress || '')) return send(res, 403, {ok: false, error: 'loopback only'});
     if (!hostAllowed(req.headers.host)) return send(res, 403, {ok: false, error: 'host not allowed'});
     if (!cwd) return send(res, 404, {ok: false, error: 'bridge disabled: HYPERION_SIDECAR_DIR not set'});
@@ -181,12 +204,12 @@ export function createApi({cwd = process.env.HYPERION_SIDECAR_DIR} = {}) {
       });
     }
     if (req.method === 'GET' && req.url === '/health') {
-      return void probeLlm().then(p => send(res, 200, {ok: true, project: process.env.HYPERION_PROJECT || null,
+      return void probeLlm().then(p => send(res, 200, {ok: true, project: scope.project || null,
         edition: process.env.HYPERION_STD_EDITION || 'IRC:37-2018', tools: ASK_TOOLS, llm: llmConfig()?.model ?? null, llm_local: llmConfig() ? /^https?:\/\/(localhost|127\.|\[::1\])/.test(llmConfig().baseUrl) : null, llm_ok: p.ok, llm_reason: p.reason,
         review: true, reviewer: who(), auth: authEnabled(), embed: process.env.HYPERION_EMBED_MODEL || null}));
     }
-    if (req.method === 'GET' && req.url?.startsWith('/doc/')) return serveDoc(req.url, res, id => sidecarDocPath(cwd, id));
-    const project = process.env.HYPERION_PROJECT || '';
+    if (req.method === 'GET' && req.url?.startsWith('/doc/')) return serveDoc(req.url, res, id => sidecarDocPath(cwd, id, scope.scoped ? scope.project : null));  // #26: path project owns the doc
+    const project = scope.project;
     if (req.method === 'GET' && (req.url === '/snapshot' || req.url === '/catalog')) {
       if (!project) return send(res, 404, {ok: false, error: 'HYPERION_PROJECT not set'});
       if (req.url === '/catalog') return void runTool(cwd, 'dpr_catalog', {project}).then(env => send(res, env.ok ? 200 : 502, env));
@@ -245,7 +268,7 @@ export function createApi({cwd = process.env.HYPERION_SIDECAR_DIR} = {}) {
       req.on('end', async () => {
         let q;
         try { q = String(JSON.parse(body).question ?? '').trim(); } catch { return send(res, 400, {ok: false, error: 'bad json'}); }
-        const ctx = {project: process.env.HYPERION_PROJECT || null, edition: process.env.HYPERION_STD_EDITION || 'IRC:37-2018'};
+        const ctx = {project: scope.project || null, edition: process.env.HYPERION_STD_EDITION || 'IRC:37-2018'};
         const run = (n, a) => runTool(cwd, n, a);
         if (String(req.headers.accept || '').includes('application/x-ndjson')) {
           // Phase 2: stream AG-UI-named events as NDJSON so the sidebar shows real steps while the model works.
@@ -264,13 +287,13 @@ export function createApi({cwd = process.env.HYPERION_SIDECAR_DIR} = {}) {
     }
     if (req.url === '/requirements') {
       // Dynamic IRC requirements: GET latest expert decision per requirement; POST {req_id, action, reason} records one.
-      if (req.method === 'GET') return void runTool(cwd, 'dpr_requirement_decisions', {}).then(env => send(res, env.ok ? 200 : 502, env));
+      if (req.method === 'GET') return void runTool(cwd, 'dpr_requirement_decisions', requirementArgs(scope)).then(env => send(res, env.ok ? 200 : 502, env));
       let body = '';
       req.on('data', c => { body += c; if (body.length > 16384) req.destroy(); });
       req.on('end', async () => {
         let b;
         try { b = JSON.parse(body); } catch { return send(res, 400, {ok: false, error: 'bad json'}); }
-        const env = await runTool(cwd, 'dpr_requirement_review', {req_id: String(b.req_id ?? ''), action: String(b.action ?? ''), reason: b.reason ? String(b.reason).slice(0, 500) : undefined, reviewer: who()});
+        const env = await runTool(cwd, 'dpr_requirement_review', {...(scope.project ? {project: scope.project} : {}), req_id: String(b.req_id ?? ''), action: String(b.action ?? ''), reason: b.reason ? String(b.reason).slice(0, 500) : undefined, reviewer: who()});
         send(res, env.ok ? 200 : 400, env);
       });
       return;
@@ -301,12 +324,17 @@ export function createApi({cwd = process.env.HYPERION_SIDECAR_DIR} = {}) {
       let body = '';
       req.on('data', c => { body += c; if (body.length > 16384) req.destroy(); });
       req.on('end', async () => {
-        const [code, out] = await handleSetup(req.method, req.url, body, who(), (n, a) => runTool(cwd, n, a));
+        const [url, scopedBody, bad] = scopeSetupRequest(req.url, body, scope);  // #26
+        if (bad) return send(res, 400, {ok: false, error: bad});
+        const [code, out] = await handleSetup(req.method, url, scopedBody, who(), (n, a) => runTool(cwd, n, a));
         send(res, code, out);
       });
       return;
     }
     if (req.url === '/review' || req.url?.startsWith('/review?')) {
+      const [reviewUrl, bad] = scopeReviewUrl(req.url, scope);
+      if (bad) return send(res, 400, {ok: false, error: bad});
+      req.url = reviewUrl;
       // W4: the only write path. Ask (/tool) stays read-only; dpr_review is reachable only from here.
       let body = '';
       req.on('data', c => { body += c; if (body.length > 65536) req.destroy(); });
@@ -323,9 +351,10 @@ export function createApi({cwd = process.env.HYPERION_SIDECAR_DIR} = {}) {
       let msg;
       try { msg = JSON.parse(body); } catch { return send(res, 400, {ok: false, error: 'bad json'}); }
       if (!ASK_TOOLS.includes(msg?.name)) return send(res, 400, {ok: false, error: 'tool not allowed from Ask (read-only tools only)'});
-      send(res, 200, await runTool(cwd, msg.name, msg.args && typeof msg.args === 'object' ? msg.args : {}));
+      send(res, 200, await runTool(cwd, msg.name, scopeToolArgs(msg.name, msg.args && typeof msg.args === 'object' ? msg.args : {}, scope)));
     });
   };
+  return api;
 }
 
 export function dprBridge() {

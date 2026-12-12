@@ -16,6 +16,7 @@ import '../review/w4.css';
 import '../review/w1.css';
 import '../review/w5.css';
 import '../review/w6.css';
+import {dprUrl} from '../data/api';
 
 /**
  * Spec 06 Observation letter. A document model built from the stored findings (letterDoc.ts): every observation with
@@ -76,7 +77,7 @@ export function LetterW6({projectId}: {projectId: string}) {
         evidence: i.evidence.slice(0, 4).map(e => `${e.doc} p. ${e.page} ${e.label} = ${e.value}`), action: i.action}))};
     const sig = signature(doc);
     try {
-      const r = await fetch('/api/dpr/letter-draft', {method: 'POST', headers: {'content-type': 'application/json', 'x-saarthi-client': 'workbench'}, body: JSON.stringify(body)});
+      const r = await fetch(dprUrl('/letter-draft'), {method: 'POST', headers: {'content-type': 'application/json', 'x-saarthi-client': 'workbench'}, body: JSON.stringify(body)});
       const j = await r.json();
       if (!j?.ok) { setLlmError(j?.error ?? 'model did not answer'); setDraft(null); return; }
       const tpl = templateNarrative(doc, null);
