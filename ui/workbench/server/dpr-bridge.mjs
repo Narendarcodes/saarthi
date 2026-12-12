@@ -3,6 +3,7 @@
 // POST /ask runs llm-ask.mjs only when HYPERION_LLM_BASE_URL + HYPERION_LLM_MODEL are set.
 // Same argv contract as plugins/dsh-dpr-extract/plugin/src/sidecar.ts.
 import {execFile} from 'node:child_process';
+import {makeToolWorker} from './toolWorker.mjs';
 import {createReadStream, mkdtempSync, readFileSync, rmSync, statSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -21,10 +22,32 @@ import {set as setCredential, unset as unsetCredential} from './credentials.mjs'
 export const ASK_TOOLS = ['dpr_findings', 'dpr_standards_search', 'dpr_evidence_search', 'dpr_facts'];
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 
+// Spec 08 T8.3: long-lived tool servers per sidecar dir; SAARTHI_WORKER=0 keeps the old process-per-call path.
+// #24 review: one server answers one request at a time, so heavy tools (embedding search, the /snapshot export) run
+// on a second server ("heavy" lane) and never hold up fast lookups. Each tool has its own timeout.
+export const HEAVY_TOOLS = new Set(['dpr_standards_search', 'dpr_evidence_search', '__export_workbench']);
+export const DEFAULT_TOOL_TIMEOUT_MS = 120_000;
+export const TOOL_TIMEOUT_MS = Object.freeze({
+  dpr_catalog: 30_000, dpr_facts: 30_000, dpr_findings: 30_000, dpr_ask_log: 15_000,
+  dpr_standards_search: 60_000, dpr_evidence_search: 60_000, __export_workbench: 180_000,
+});
+export const toolLane = name => (HEAVY_TOOLS.has(name) ? 'heavy' : 'fast');
+export const toolTimeoutMs = name => TOOL_TIMEOUT_MS[name] ?? DEFAULT_TOOL_TIMEOUT_MS;
+const workers = new Map();
+function workerFor(cwd, lane) {
+  const key = `${lane}\u0000${cwd}`;
+  if (!workers.has(key)) workers.set(key, makeToolWorker({cwd}));
+  return workers.get(key);
+}
 function runTool(cwd, name, args) {
+  if (process.env.SAARTHI_WORKER !== '0') return workerFor(cwd, toolLane(name)).call(name, args, {timeoutMs: toolTimeoutMs(name)});
+  return runToolOnce(cwd, name, args);
+}
+
+function runToolOnce(cwd, name, args, timeout = toolTimeoutMs(name)) {
   return new Promise(resolve => {
     execFile(process.env.HYPERION_PYTHON || 'python3', ['-m', 'hyperion_extract.cli', 'tool', name, JSON.stringify(args)],
-      {cwd, timeout: 120_000, maxBuffer: 32 * 1024 * 1024, windowsHide: true}, (err, stdout) => {
+      {cwd, timeout, maxBuffer: 32 * 1024 * 1024, windowsHide: true}, (err, stdout) => {
         const line = String(stdout).trim().split('\n').pop() || '';
         try {
           const env = JSON.parse(line);
@@ -74,6 +97,9 @@ function send(res, code, body) {
 
 /** Live snapshot (findings + extraction status) straight from the engine: the same JSON export-workbench writes. */
 function liveSnapshot(cwd, project) {
+  if (process.env.SAARTHI_WORKER !== '0') { // Spec 08 T8.3b: same export, served by the long-lived tool server
+    return workerFor(cwd, toolLane('__export_workbench')).call('__export_workbench', {project}, {timeoutMs: toolTimeoutMs('__export_workbench')}).then(env => (env.ok && env.result && typeof env.result === 'object' ? env.result : null));
+  }
   return new Promise(resolve => {
     const dir = mkdtempSync(join(tmpdir(), 'hy-snap-'));
     const out = join(dir, 'snapshot.json');
