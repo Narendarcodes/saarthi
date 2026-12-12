@@ -23,6 +23,8 @@ export interface Config {
   timeoutMs?: number
   /** Register only these tools (an agent preset's read-only subset); absent registers all. */
   tools?: string[]
+  /** Keys dropped (at any depth, with null values) from the result the model reads; absent returns it unchanged. */
+  omitKeys?: string[]
 }
 
 export const Config: z<Config> = z.object({
@@ -31,7 +33,15 @@ export const Config: z<Config> = z.object({
   dsn: z.string(),
   timeoutMs: z.number().default(300_000),
   tools: z.array(z.string()),
+  omitKeys: z.array(z.string()),
 })
+
+/** Model-facing copy of a sidecar result without the `omit` keys and null values (lineage stays with the host). */
+export function prune(value: unknown, omit: ReadonlySet<string>): unknown {
+  if (Array.isArray(value)) return value.map(v => prune(v, omit))
+  if (!value || typeof value !== 'object') return value
+  return Object.fromEntries(Object.entries(value).filter(([k, v]) => !omit.has(k) && v != null).map(([k, v]) => [k, prune(v, omit)]))
+}
 
 type Param = ParameterPropertySpec
 const s = (description: string, required = true): Param =>
@@ -67,6 +77,7 @@ export function apply(ctx: Context, config: Config): void {
     ...(config.dsn === undefined ? {} : { dsn: config.dsn }),
   }
   const only = config.tools?.length ? new Set(config.tools) : null
+  const omit = config.omitKeys?.length ? new Set(config.omitKeys) : null
   for (const spec of SPECS) {
     if (only && !only.has(spec.name)) continue
     ctx.tools.register(defineTool({
@@ -78,7 +89,7 @@ export function apply(ctx: Context, config: Config): void {
       async execute(args, exec) {
         const res = await runSidecar(opts, spec.name, args as Record<string, unknown>, exec.signal)
         if (!res.ok) throw new Error(`${spec.name}: ${res.error}`)
-        return JSON.stringify(res.result)
+        return JSON.stringify(omit ? prune(res.result, omit) : res.result)
       },
     }))
   }
