@@ -1,6 +1,6 @@
 # Spec 14: BOQ cost check (min scope, built on DSH)
 
-Status: DRAFT. Owner approved D1–D9 with the proposed defaults on 13 Dec 2026, 02:55 IST. Written 13 Dec 2026, 03:10 IST. Builds on `projects/saarthi/proposals/2026-12-12-boq-plan.md` (memory repo).
+Status: DRAFT (G4, G1, G2 built 13 Dec 2026, local commits). Owner approved D1–D9 with the proposed defaults on 13 Dec 2026, 02:55 IST. Written 13 Dec 2026, 03:10 IST. Builds on `projects/saarthi/proposals/2026-12-12-boq-plan.md` (memory repo).
 Tier: C3, because it includes a schema migration. Timing: after the 14 Dec 11:00 IST demo (D9).
 
 ## 1. Why
@@ -60,9 +60,10 @@ Total: about 11.5 dev-days with G4 (estimate).
 
 ## 7. How the numbers are computed (deterministic, two engines)
 1. Engine 1 is the sidecar `boq_checks.py`, which the DSH plugin calls as `dpr_boq_check`. It uses Python `Decimal`, its inputs are read from cells, and it involves no LLM.
-2. Engine 2 is DSH office-kit `recalculate()`, the LibreOffice formula engine. It recalculates the consultant workbook and our checks workbook, in which every check is a live formula over the cited cells.
+2. Engine 2 is DSH office-kit `recalculate()`, the LibreOffice formula engine (libreoffice-kit 0.2.3, WASM on the box). It recalculates our checks workbook, in which every check is a live formula over the cited cells. A full recalculation of the consultant workbook traps the WASM engine (`{"error":"unreachable"}`, 13 Dec 2026), so engine 2 does not recalculate R4 itself; on R4 the checks workbook gives 155 numbers compared, 155 agree, 0 mismatches. BOQ-A0 (cached ≠ recalculated on the consultant workbook) waits for a native engine or a fixed WASM build.
 3. A result is final only when both engines agree. If they disagree, the result is `Review required` with reason `ENGINE_MISMATCH`.
 4. The LLM only calls tools and quotes their output. AC14.16 tests that every number it quotes equals the tool output exactly.
+5. Cell pictures (G2) use office-kit `render` on a display copy of the workbook: hidden sheets unhidden (the kit draws the active sheet when the named one is hidden), page-break preview off, and formulas removed so each cell shows its saved value (a saved error such as `#REF!` keeps its text). The WASM engine renders R4 ranges directly in about 10 s; pictures are cached per workbook sha and range.
 
 ## 8. UI: a BOQ tab in the Evaluation Centre
 - Route: `EVAL_TABS` gains `{id:'boq', label:'BOQ'}`, giving the tab `#/p/<id>/evaluation-centre/boq`. It sits next to By check, By document and By chainage.
