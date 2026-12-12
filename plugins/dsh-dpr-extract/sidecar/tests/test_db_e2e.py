@@ -28,7 +28,7 @@ def conn(tmp_path_factory):
     dsn = psycopg.conninfo.make_conninfo(DSN, dbname=name)
     c = db.connect(dsn)
     assert db.migrate(c) == ["0001_core.sql", "0002_standards.sql", "0003_validation.sql", "0004_views_grants.sql",
-                              "0005_xdoc_module.sql", "0006_supersede_runs.sql", "0007_ask_log.sql", "0008_project_setup.sql", "0009_kb_import.sql", "0010_jobs.sql"]
+                              "0005_xdoc_module.sql", "0006_supersede_runs.sql", "0007_ask_log.sql", "0008_project_setup.sql", "0009_kb_import.sql", "0010_jobs.sql", "0011_reviewer_id.sql"]
     assert db.migrate(c) == []
     yield c
     c.close()
@@ -228,6 +228,20 @@ def test_tools_review_is_append_only_and_validated(conn, world):
     with pytest.raises(psycopg.errors.RaiseException):
         conn.execute("DELETE FROM validation.review_decisions")
     conn.rollback()
+
+
+def test_t87_review_records_reviewer_id(conn, world):
+    # Spec 08 T8.7 (AC8.7): the signed-in user's id is stored with the decision; none when sign-in is off.
+    fid = str(T.run_tool(conn, "dpr_findings", {"project": PID})["findings"][0]["id"])
+    T.run_tool(conn, "dpr_review", {"finding_id": fid, "action": "comment", "reviewer": "Asha Rao", "reviewer_id": "asha"})
+    T.run_tool(conn, "dpr_review", {"finding_id": fid, "action": "comment", "reviewer": "Desk officer"})
+    h = T.run_tool(conn, "dpr_review_history", {"finding_id": fid})
+    rows = h["decisions"] if isinstance(h, dict) and "decisions" in h else h
+    got = [(d["reviewer"], d["reviewer_id"]) for d in rows][-2:]
+    assert got == [("Asha Rao", "asha"), ("Desk officer", None)]
+    T.run_tool(conn, "dpr_requirement_review", {"req_id": "T87-1", "action": "accept", "reviewer": "Asha Rao", "reviewer_id": "asha"})
+    dec = T.run_tool(conn, "dpr_requirement_decisions", {})
+    assert "asha" in json.dumps(dec, default=str)
 
 
 def test_tools_inputs_status_and_unknown(conn, world):

@@ -176,10 +176,10 @@ def dpr_review(conn, args, emb):
         raise ToolError(f"unknown finding {finding_id}")
     from psycopg.types.json import Json
     row = conn.execute(
-        "INSERT INTO validation.review_decisions (target_type, target_id, action, previous_value, corrected_value, reviewer, reason) "
-        "VALUES ('finding',%s,%s,%s,%s,%s,%s) RETURNING id",
+        "INSERT INTO validation.review_decisions (target_type, target_id, action, previous_value, corrected_value, reviewer, reviewer_id, reason) "
+        "VALUES ('finding',%s,%s,%s,%s,%s,%s,%s) RETURNING id",
         (str(finding_id), action, Json(dict(prev)), Json(args.get("corrected")) if args.get("corrected") is not None else None,
-         reviewer, args.get("reason"))).fetchone()
+         reviewer, args.get("reviewer_id") or None, args.get("reason"))).fetchone()
     if action in REVIEW_ACTIONS:
         conn.execute("UPDATE validation.findings SET review_status=%s WHERE id=%s", (REVIEW_ACTIONS[action], finding_id))
     return {"decision_id": row["id"], "finding_id": finding_id, "review_status": REVIEW_ACTIONS.get(action, prev["review_status"])}
@@ -191,7 +191,7 @@ def dpr_review_history(conn, args, emb):
     finding_id, project = args.get("finding_id"), args.get("project")
     if not finding_id and not project:
         raise ToolError("finding_id or project is required")
-    sql = ("SELECT d.id, d.target_id AS finding_id, d.action, d.corrected_value, d.reviewer, d.reason, d.created_at "
+    sql = ("SELECT d.id, d.target_id AS finding_id, d.action, d.corrected_value, d.reviewer, d.reviewer_id, d.reason, d.created_at "
            "FROM validation.review_decisions d WHERE d.target_type='finding'")
     params = []
     if finding_id:
@@ -260,15 +260,15 @@ def dpr_requirement_review(conn, args, emb):
         raise ToolError(f"{action} needs a reason")
     from psycopg.types.json import Json
     row = conn.execute(
-        "INSERT INTO validation.review_decisions (target_type, target_id, action, corrected_value, reviewer, reason) "
-        "VALUES ('rule',%s,%s,%s,%s,%s) RETURNING id, created_at",
-        ("REQ:" + str(req_id), action, Json(args.get("corrected")) if args.get("corrected") is not None else None, reviewer, args.get("reason"))).fetchone()
+        "INSERT INTO validation.review_decisions (target_type, target_id, action, corrected_value, reviewer, reviewer_id, reason) "
+        "VALUES ('rule',%s,%s,%s,%s,%s,%s) RETURNING id, created_at",
+        ("REQ:" + str(req_id), action, Json(args.get("corrected")) if args.get("corrected") is not None else None, reviewer, args.get("reviewer_id") or None, args.get("reason"))).fetchone()
     return {"decision_id": row["id"], "req_id": req_id, "action": action, "at": row["created_at"].isoformat()}
 
 
 def dpr_requirement_decisions(conn, args, emb):
     """Read-only: latest expert decision per dynamic requirement."""
-    rows = conn.execute("SELECT DISTINCT ON (target_id) substr(target_id, 5) AS req_id, action, reviewer, reason, created_at "
+    rows = conn.execute("SELECT DISTINCT ON (target_id) substr(target_id, 5) AS req_id, action, reviewer, reviewer_id, reason, created_at "
                         "FROM validation.review_decisions WHERE target_type='rule' AND target_id LIKE 'REQ:%%' "
                         "ORDER BY target_id, created_at DESC, id DESC").fetchall()
     return {"decisions": {r["req_id"]: {**dict(r), "created_at": r["created_at"].isoformat()} for r in rows}}
