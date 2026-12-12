@@ -7,7 +7,8 @@ import {Text} from '@astryxdesign/core/Text';
 import {VStack} from '@astryxdesign/core/VStack';
 import {EvidenceChip, EvidenceChips, UnverifiedChip, isSourced, useDocRefs, type EvidenceSource} from '../evidence/EvidenceChip';
 import {resolveDocId} from '../evidence/resolve.ts';
-import {inlineMarkers, numberSources, severityTone, tagHref, type Cite} from './gemini.ts';
+import {numberSources, severityTone, tagHref, type Cite} from './gemini.ts';
+import {sourcePill} from './sourcesSheet.ts';
 import {SEVERITY_VARIANT} from '../evidence/severity';
 import {shapeAnswer, type Tag} from './sections.ts';
 import type {FindingSeverity} from '../evidence/severity';
@@ -43,15 +44,13 @@ export const REGISTERED_KINDS = PART_KINDS;
 function Body({part}: {part: AnswerPart}): ReactNode {
   switch (part.kind) {
     case 'FindingList':
+      // Gemini parity: a plain bulleted list, bold id first, severity as a small coloured word.
       return (
-        <VStack gap={1}>
-          {part.items.map(i => (
-            <HStack key={i.id} gap={1} vAlign="center" wrap="wrap">
-              <Badge label={i.severity} variant={SEVERITY_VARIANT[i.severity]} />
-              <Text type="supporting">{i.id} · {i.text}</Text>
-            </HStack>
+        <ul className="hy-flist">
+          {part.items.map((i, k) => (
+            <li key={`${i.id}-${k}`}><b>{i.id}</b> <span className="hy-flist__sev" data-tone={severityTone(String(i.severity))}>{i.severity}</span> {i.text.replace(/^\S+\s·\s/, '')}</li>
           ))}
-        </VStack>
+        </ul>
       );
     case 'EvidenceCard':
       return (
@@ -159,7 +158,7 @@ export function AnswerView({parts, projectId, lead: leadNode}: {parts: AnswerPar
       {lead ? <p className={leadSourced ? 'hy-answer__lead' : 'hy-answer__lead hy-claim'}><strong>{leadNode ?? lead}</strong>{leadSourced ? null : <> <UnverifiedChip reason="This sentence has no source" /></>}</p> : null}
       {sections.map((sec, i) => (
         <section key={i} className="hy-answer__sec">
-          <h3 className="hy-answer__h">{sec.heading}{bySection[i]?.length ? <sup className="hy-cite-mark">{inlineMarkers(bySection[i])}</sup> : null}</h3>
+          <h3 className="hy-answer__h">{sec.heading}</h3>
           {sec.tags.length ? (
             <div className="hy-answer__tags">
               {sec.tags.map(t => {
@@ -172,21 +171,20 @@ export function AnswerView({parts, projectId, lead: leadNode}: {parts: AnswerPar
           {sec.parts.map((p, k) => (p.kind === 'EvidenceCard' && !p.text
             ? <div key={k} className="hy-answer__src"><EvidenceChips sources={p.sources} /></div>
             : <AnswerPartView key={k} part={p} bare />))}
-          {bySection[i]?.length ? <div className="hy-cite-chips">{bySection[i].map(n => <CiteChip key={n} c={cites[n - 1]} />)}</div> : null}
+          {bySection[i]?.length ? <SectionPill cites={bySection[i].map(n => cites[n - 1])} /> : null}
         </section>
       ))}
-      {cites.length ? (
-        <footer className="hy-answer__sources" aria-label="Sources">
-          <h3 className="hy-answer__h">Sources</h3>
-          <ol>{cites.map(c => <li key={c.n} data-resolved={c.resolved ? 'true' : 'false'}>{c.resolved ? c.label : <><span>{c.doc}</span> · <em>Source not in library</em></>}</li>)}</ol>
-        </footer>
-      ) : null}
+      {/* Gemini parity: the numbered list lives in the Sources sheet (action row), not under every answer. */}
     </div>
   );
 }
 
-function CiteChip({c}: {c: Cite}) {
-  return <span className="hy-cite" data-resolved={c.resolved ? 'true' : 'false'} title={c.resolved ? c.label : `${c.doc}: Source not in library`}>{c.n}</span>;
+/** Gemini "Wikipedia + 2" pill: the section's first document and how many more; hover lists them all. */
+function SectionPill({cites}: {cites: Cite[]}) {
+  const label = sourcePill(cites.map(c => ({doc: c.doc, page: c.page})));
+  if (!label) return null;
+  const all = cites.map(c => (c.resolved ? c.label : `${c.doc}: Source not in library`)).join('\n');
+  return <span className="hy-gem__pill" data-resolved={cites.every(c => c.resolved) ? 'true' : 'false'} title={all}>{label}</span>;
 }
 
 /** Parts that may be counted or exported: registered and sourced only. */
