@@ -20,7 +20,7 @@ import {detect} from './models.mjs';
 import {directory as llmDirectory, discoverModels} from './llm-providers.mjs';
 import {set as setCredential, unset as unsetCredential} from './credentials.mjs';
 
-export const ASK_TOOLS = ['dpr_findings', 'dpr_standards_search', 'dpr_evidence_search', 'dpr_facts'];
+export const ASK_TOOLS = ['dpr_findings', 'dpr_standards_search', 'dpr_evidence_search', 'dpr_facts', 'dpr_boq_findings', 'dpr_boq_items'];
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 
 function runTool(cwd, name, args, timeout = 120_000) {
@@ -226,6 +226,12 @@ export function dprBridge() {
           if (!project) return send(res, 404, {ok: false, error: 'HYPERION_PROJECT not set'});
           const call = req.url === '/activity' ? ['dpr_activity', {project}] : ['dpr_facts', {project, prefix: 'project.'}];
           return void runTool(cwd, call[0], call[1]).then(env => send(res, env.ok ? 200 : 502, env));
+        }
+        // Spec 14: BOQ cost check results (read-only) for the Evaluation Centre BOQ tab.
+        if (req.method === 'GET' && req.url === '/boq') {
+          if (!project) return send(res, 404, {ok: false, error: 'HYPERION_PROJECT not set'});
+          return void Promise.all([runTool(cwd, 'dpr_boq_findings', {project}), runTool(cwd, 'dpr_boq_items', {project, limit: 500})])
+            .then(([f, i]) => send(res, f.ok && i.ok ? 200 : 502, {ok: f.ok && i.ok, findings: f.result ?? f, items: i.result ?? i}));
         }
         // Spec 02 AC2.11: an Ask question + answer summary + sources goes to the review log. Reviewer and project from the bridge.
         if (req.method === 'POST' && req.url === '/ask-log') {
