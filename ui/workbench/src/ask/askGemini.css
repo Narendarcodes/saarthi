@@ -147,3 +147,17 @@
 .hy-gem__src-txt{min-width:0;flex:1}
 .hy-gem__src-n{margin-left:auto;opacity:.5;font-size:12px}
 .hy-pdf{flex:none}
+
+/* Owner 13 Dec 2026: evidence appears only after the lead has streamed; chips and sheet rows open the PDF */
+.hy-gem__answer[data-streaming="true"] .hy-brief,
+.hy-gem__answer[data-streaming="true"] .hy-answer__sec,
+.hy-gem__answer[data-streaming="true"] .hy-gem__explore,
+.hy-gem__answer[data-streaming="true"] .hy-gem__actions,
+.hy-gem__answer[data-streaming="true"] .hy-gem__disclaimer{display:none}
+.hy-gem__answer .hy-brief,.hy-gem__answer .hy-gem__explore,.hy-gem__answer .hy-gem__actions{animation:hyFadeUp .35s ease both}
+@keyframes hyFadeUp{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+button.hy-srcchip{border:0;font:inherit;font-size:12px;cursor:pointer}
+button.hy-srcchip:hover{opacity:1;background:var(--hy-chip-bg-hover,#e6e9ec)}
+.hy-gem__src-btn{display:flex;align-items:center;gap:12px;width:100%;background:none;border:0;padding:0;font:inherit;color:inherit;text-align:left;cursor:pointer}
+span.hy-gem__src-btn{cursor:default}
+.hy-gem__src-txt{display:flex;flex-direction:column}

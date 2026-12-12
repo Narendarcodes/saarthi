@@ -4,7 +4,8 @@ import {Button} from '@astryxdesign/core/Button';
 import {HStack} from '@astryxdesign/core/HStack';
 import {Icon} from '@astryxdesign/core/Icon';
 import {Text} from '@astryxdesign/core/Text';
-import {UnverifiedChip} from '../evidence/EvidenceChip';
+import {UnverifiedChip, type EvidenceSource} from '../evidence/EvidenceChip';
+import {OpenSource} from './openSource';
 import {AnswerView, countableParts} from './answerRegistry';
 import {planQuestion, toParts, type AskContext} from './toolAnswer';
 import type {AnswerPart} from './answerRegistry';
@@ -224,6 +225,7 @@ export function AskSidebar({contextLabel, projectId = 'p1', onClose, expanded = 
   const lastId = turns.length ? turns[turns.length - 1].id : null;
   const [justLanded, setJustLanded] = useState<number | null>(null);
   useEffect(() => { if (replying && lastId) setJustLanded(lastId); }, [replying, lastId]);
+  const [streamDone, setStreamDone] = useState<number | null>(null);
 
   const live = st.on;
   const status = st.label;
@@ -289,8 +291,8 @@ export function AskSidebar({contextLabel, projectId = 'p1', onClose, expanded = 
                 <div className="hy-turn__ai">
                 {t.pending ? <div className="hy-gem__thinking"><Saarthi state="thinking" size={22} bubble={false} label={ASSISTANT_NAME} /><ThinkingDots label={`${ASSISTANT_NAME} is working`} /></div> : null}
                 {t.parts ? (
-                  <div className="hy-gem__answer">
-                    <AnswerView parts={t.parts} projectId={projectId} lead={t.id === justLanded ? <StreamedLead parts={t.parts} /> : undefined} />
+                  <div className="hy-gem__answer" data-streaming={t.id === justLanded && streamDone !== t.id ? 'true' : undefined}>
+                    <AnswerView parts={t.parts} projectId={projectId} lead={t.id === justLanded ? <StreamedLead parts={t.parts} onDone={() => setStreamDone(t.id)} /> : undefined} />
                     {t.viaTools && bridge?.llm && route === 'auto' ? <p className="hy-ask__via">Answered straight from the review tools because the language model is offline.</p> : null}
                     {t.followUps?.length && t.id === lastId ? (
                       <div className="hy-gem__explore" aria-label="Suggested follow-up questions">
@@ -382,8 +384,6 @@ export function AskSidebar({contextLabel, projectId = 'p1', onClose, expanded = 
                 <div className="hy-gem__msep" />
                 <button type="button" className="hy-gem__mi" disabled title="Not available yet"><GIcon name="select" />Select from screen</button>
                 <button type="button" className="hy-gem__mi" disabled title="Not available yet"><GIcon name="attach" />Upload files</button>
-                <div className="hy-gem__msep" />
-                <button type="button" className="hy-gem__mi" disabled title="Not available yet"><GIcon name="skills" />Skills<GIcon name="chevronRight" className="hy-gem__end" /></button>
               </div>
             ) : null}
             {menu === 'model' ? (
@@ -406,12 +406,12 @@ export function AskSidebar({contextLabel, projectId = 'p1', onClose, expanded = 
 }
 
 /** AC15.5: the lead line of a just-landed answer appears word by word (text comes from the parts only). */
-function StreamedLead({parts}: {parts: AnswerPart[]}) {
+function StreamedLead({parts, onDone}: {parts: AnswerPart[]; onDone?: () => void}) {
   const lead = (parts.find(p => p.kind === 'EvidenceCard') as {text?: string} | undefined)?.text ?? '';
   const chunks = G.streamChunks(lead);
   const [n, setN] = useState(1);
   useEffect(() => {
-    if (n >= chunks.length) return;
+    if (n >= chunks.length) { const d = setTimeout(() => onDone?.(), 250); return () => clearTimeout(d); }
     const id = setTimeout(() => setN(n + 1), 40);
     return () => clearTimeout(id);
   }, [n, chunks.length]);
@@ -430,12 +430,14 @@ function SourcesSheet({parts, onClose}: {parts: AnswerPart[]; onClose: () => voi
       <ol className="hy-gem__srcs">
         {cites.map(c => (
           <li key={c.n} className="hy-gem__src" data-resolved={c.resolved ? 'true' : 'false'}>
-            <PdfIcon size={26} />
-            <div className="hy-gem__src-txt">
-              <div className="hy-gem__src-t">{c.title}</div>
-              <div className="hy-gem__src-x">{c.resolved ? `${c.kind} · ${c.where}` : 'Source not in library'}</div>
-            </div>
-            <span className="hy-gem__src-n">{c.n}</span>
+            <OpenSource source={c.src as EvidenceSource} className="hy-gem__src-btn">
+              <PdfIcon size={26} />
+              <span className="hy-gem__src-txt">
+                <span className="hy-gem__src-t">{c.title}</span>
+                <span className="hy-gem__src-x">{c.resolved ? `${c.kind} · ${c.where}` : 'Source not in library'}</span>
+              </span>
+              <span className="hy-gem__src-n">{c.n}</span>
+            </OpenSource>
           </li>
         ))}
       </ol>
