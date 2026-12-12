@@ -3,7 +3,8 @@
 // document stores only overrides, and the resolved value = schema defaults -> base -> user. Writes are path ops
 // fenced by the namespace revision (stale = 409 conflict). Stored in one file outside the repo
 // (HYPERION_SETTINGS_FILE, default ~/.saarthi-settings.json, mode 600). Admin namespaces refuse a Reviewer.
-import {existsSync, readFileSync, writeFileSync, chmodSync} from 'node:fs';
+import {existsSync, readFileSync} from 'node:fs';
+import {writeFileAtomic} from './atomicWrite.mjs';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {S, check, defaultOf, merge, getPath, setPath, unsetPath} from './schema.mjs';
@@ -81,8 +82,7 @@ export function mutate({namespace, ops, expectedRevision} = {}, role = 'admin', 
   try { check(r.schema, next); r.validate?.(next); }
   catch (e) { return [400, {ok: false, error: `invalid: ${e.message}`}]; }
   doc[namespace] = {revision: cur.revision + 1, user};
-  writeFileSync(file, JSON.stringify(doc, null, 2));
-  try { chmodSync(file, 0o600); } catch { /* best effort */ }
+  writeFileAtomic(file, JSON.stringify(doc, null, 2));
   return [200, {ok: true, view: view(namespace, doc, role, env)}];
 }
 export {getPath};

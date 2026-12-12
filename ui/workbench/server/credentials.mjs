@@ -2,7 +2,8 @@
 // name (apiKeyEnv); the value lives in the launch environment or in one local file outside the repo
 // (HYPERION_CREDENTIALS_FILE, default ~/.saarthi-credentials.json, mode 600) and is NEVER sent to the browser.
 // An environment value wins and is read-only here ("Provided by the launch environment").
-import {existsSync, readFileSync, writeFileSync, chmodSync} from 'node:fs';
+import {existsSync, readFileSync} from 'node:fs';
+import {writeFileAtomic} from './atomicWrite.mjs';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
 
@@ -26,13 +27,13 @@ export function set(ref, value, file = credentialsFile(), env = process.env) {
   if (env[ref]) return [409, {ok: false, error: 'Provided by the launch environment (read-only)'}];
   if (typeof value !== 'string' || !value.trim() || value.length > 4096) return [400, {ok: false, error: 'enter the key'}];
   const d = read(file); d[ref] = value.trim();
-  writeFileSync(file, JSON.stringify(d, null, 2)); try { chmodSync(file, 0o600); } catch { /* best effort */ }
+  writeFileAtomic(file, JSON.stringify(d, null, 2));
   return [200, {ok: true, result: describe([ref], file, env)[ref]}];
 }
 export function unset(ref, file = credentialsFile(), env = process.env) {
   if (!REF.test(ref ?? '')) return [400, {ok: false, error: 'bad credential name'}];
   if (env[ref]) return [409, {ok: false, error: 'Provided by the launch environment (read-only)'}];
   const d = read(file); delete d[ref];
-  writeFileSync(file, JSON.stringify(d, null, 2)); try { chmodSync(file, 0o600); } catch { /* best effort */ }
+  writeFileAtomic(file, JSON.stringify(d, null, 2));
   return [200, {ok: true, result: describe([ref], file, env)[ref]}];
 }

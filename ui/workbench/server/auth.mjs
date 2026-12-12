@@ -6,7 +6,8 @@
 // t10: an account has a username, an email and a display name. Sign-in takes the username OR the email
 // (case-insensitive); the display name is only what the review log and Settings show.
 import {randomBytes, scryptSync, timingSafeEqual} from 'node:crypto';
-import {existsSync, readFileSync, writeFileSync, chmodSync} from 'node:fs';
+import {existsSync, readFileSync} from 'node:fs';
+import {writeFileAtomic} from './atomicWrite.mjs';
 import {homedir} from 'node:os';
 import {join, resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
@@ -59,8 +60,7 @@ export function addUser({username, email, name, role, password} = {}, file = use
   if (others.some(u => lc(u.email) === lc(email) || lc(u.username) === lc(email))) throw new Error('email is already used by another account');
   if (others.some(u => lc(u.email) === lc(username))) throw new Error('username is already used as another account\'s email');
   others.push({username, email, name, role, ...hashPassword(password), created_at: new Date().toISOString()});
-  writeFileSync(file, JSON.stringify(others, null, 2));
-  try { chmodSync(file, 0o600); } catch { /* best effort */ }
+  writeFileAtomic(file, JSON.stringify(others, null, 2));
   return {username, email, name, role};
 }
 
