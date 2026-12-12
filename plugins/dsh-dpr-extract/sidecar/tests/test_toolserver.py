@@ -9,6 +9,9 @@ class FakeConn:
     def __init__(self):
         self.closed = False
 
+    def rollback(self):
+        pass
+
     def close(self):
         self.closed = True
 
@@ -32,7 +35,7 @@ def test_round_trip_and_errors(monkeypatch):
     r = toolserver.handle('{"id": 3, "name": "bad"}', state)
     assert r["ok"] is False and r["id"] == 3 and "unknown tool" in r["error"]
     r = toolserver.handle('{"id": 4, "name": "boom"}', state)
-    assert r["ok"] is False and "OSError" in r["error"] and conns[0].closed
+    assert r["ok"] is False and r["error"] == "sidecar database error" and conns[0].closed
     assert toolserver.handle('{"id": 5, "name": "dpr_z"}', state)["ok"] is True
     assert len(conns) == 2  # reconnected after the failure
     assert toolserver.handle("not json", state)["ok"] is False
@@ -55,3 +58,25 @@ def test_export_workbench_goes_through_the_held_connection(monkeypatch):
     monkeypatch.setattr(toolserver, "export_workbench", lambda conn, project: {"project": project, "conn": type(conn).__name__})
     r = toolserver.handle('{"id": 9, "name": "__export_workbench", "args": {"project": "NH753B"}}', {})
     assert r == {"id": 9, "ok": True, "tool": "__export_workbench", "result": {"project": "NH753B", "conn": "FakeConn"}}
+
+
+class _Conn:
+    closed = False
+    def __init__(self): self.rolled = 0
+    def rollback(self): self.rolled += 1
+    def close(self): self.closed = True
+
+
+def test_snapshot_export_ends_its_transaction(monkeypatch):
+    conn = _Conn()
+    monkeypatch.setattr(toolserver, "export_workbench", lambda c, p: {"project": p})
+    out = toolserver.handle(json.dumps({"id": 7, "name": "__export_workbench", "args": {"project": "P"}}), {"conn": conn})
+    assert out["ok"] and conn.rolled == 1
+
+
+def test_driver_errors_are_not_sent_to_the_caller(monkeypatch):
+    class Boom(Exception): pass
+    def bad(c, n, a): raise Boom("password authentication failed for user x")
+    monkeypatch.setattr(toolserver, "run_tool", bad)
+    out = toolserver.handle(json.dumps({"id": 8, "name": "dpr_catalog", "args": {}}), {"conn": _Conn()})
+    assert out == {"id": 8, "ok": False, "tool": "dpr_catalog", "error": "sidecar database error"}

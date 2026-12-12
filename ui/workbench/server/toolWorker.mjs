@@ -2,6 +2,7 @@
 // One process per sidecar dir; requests are matched to answers by id. If the process dies, pending calls get an
 // {ok:false} envelope at once (the API answers 502) and the next call restarts it after a backoff of 1/2/5/10 s.
 // A call that takes longer than its timeout gets an error envelope and the stuck process is restarted.
+// call(name, args, {timeoutMs}) overrides the worker default for one call (per-tool timeouts, #24 review).
 import {spawn} from 'node:child_process';
 
 const BACKOFF_MS = [1000, 2000, 5000, 10000];
@@ -40,7 +41,7 @@ export function makeToolWorker({cwd, cmd = process.env.HYPERION_PYTHON || 'pytho
     c.on('error', e => gone(e.message));
     c.stdin.on('error', () => {});
   }
-  function call(name, toolArgs = {}) {
+  function call(name, toolArgs = {}, {timeoutMs: ms = timeoutMs} = {}) {
     if (!child) {
       if (now() < nextStart) return Promise.resolve({ok: false, tool: name, error: 'sidecar worker restarting; try again shortly'});
       start();
@@ -49,9 +50,9 @@ export function makeToolWorker({cwd, cmd = process.env.HYPERION_PYTHON || 'pytho
     return new Promise(resolve => {
       const t = setTimeout(() => {
         pending.delete(id);
-        resolve({ok: false, tool: name, error: `sidecar timed out after ${Math.round(timeoutMs / 1000)} s`});
+        resolve({ok: false, tool: name, error: `sidecar timed out after ${Math.round(ms / 1000)} s`});
         child?.kill('SIGKILL');
-      }, timeoutMs);
+      }, ms);
       pending.set(id, {resolve, t, name});
       child.stdin.write(JSON.stringify({id, name, args: toolArgs}) + '\n');
     });

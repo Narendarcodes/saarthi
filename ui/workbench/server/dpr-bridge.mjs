@@ -27,21 +27,33 @@ import {set as setCredential, unset as unsetCredential} from './credentials.mjs'
 export const ASK_TOOLS = ['dpr_findings', 'dpr_standards_search', 'dpr_evidence_search', 'dpr_facts', 'dpr_boq_findings', 'dpr_boq_items'];
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 
-// Spec 08 T8.3: one long-lived tool server per sidecar dir; SAARTHI_WORKER=0 keeps the old process-per-call path.
+// Spec 08 T8.3: long-lived tool servers per sidecar dir; SAARTHI_WORKER=0 keeps the old process-per-call path.
+// #24 review: one server answers one request at a time, so heavy tools (embedding search, the /snapshot export) run
+// on a second server ("heavy" lane) and never hold up fast lookups. Each tool has its own timeout.
+export const HEAVY_TOOLS = new Set(['dpr_standards_search', 'dpr_evidence_search', '__export_workbench']);
+export const DEFAULT_TOOL_TIMEOUT_MS = 120_000;
+export const TOOL_TIMEOUT_MS = Object.freeze({
+  dpr_catalog: 30_000, dpr_facts: 30_000, dpr_findings: 30_000, dpr_ask_log: 15_000,
+  dpr_standards_search: 60_000, dpr_evidence_search: 60_000, __export_workbench: 180_000,
+});
+export const toolLane = name => (HEAVY_TOOLS.has(name) ? 'heavy' : 'fast');
+export const toolTimeoutMs = name => TOOL_TIMEOUT_MS[name] ?? DEFAULT_TOOL_TIMEOUT_MS;
 const workers = new Map();
 const jobRunners = new Map();
 /** Stops every tool server this process started (tests, shutdown). */
 export function stopWorkers() { for (const w of workers.values()) w.stop(); workers.clear(); }
-// Spec 14: a call that needs longer than the worker's 120 s (BOQ check, cell render, ingest) runs as its own process.
+function workerFor(cwd, lane) {
+  const key = `${lane}\u0000${cwd}`;
+  if (!workers.has(key)) workers.set(key, makeToolWorker({cwd}));
+  return workers.get(key);
+}
+// Spec 14: a call that asks for longer than its tool's worker timeout (BOQ check, cell render, ingest) runs as its own process.
 function runTool(cwd, name, args, timeout) {
-  if (process.env.SAARTHI_WORKER !== '0' && !(timeout > 120_000)) {
-    if (!workers.has(cwd)) workers.set(cwd, makeToolWorker({cwd}));
-    return workers.get(cwd).call(name, args);
-  }
-  return runToolOnce(cwd, name, args, timeout);
+  if (process.env.SAARTHI_WORKER !== '0' && !(timeout > toolTimeoutMs(name))) return workerFor(cwd, toolLane(name)).call(name, args, {timeoutMs: toolTimeoutMs(name)});
+  return runToolOnce(cwd, name, args, timeout ?? toolTimeoutMs(name));
 }
 
-function runToolOnce(cwd, name, args, timeout = 120_000) {
+function runToolOnce(cwd, name, args, timeout = toolTimeoutMs(name)) {
   return new Promise(resolve => {
     execFile(process.env.HYPERION_PYTHON || 'python3', ['-m', 'hyperion_extract.cli', 'tool', name, JSON.stringify(args)],
       {cwd, timeout, maxBuffer: 32 * 1024 * 1024, windowsHide: true}, (err, stdout) => {
@@ -126,8 +138,7 @@ function send(res, code, body) {
 /** Live snapshot (findings + extraction status) straight from the engine: the same JSON export-workbench writes. */
 function liveSnapshot(cwd, project) {
   if (process.env.SAARTHI_WORKER !== '0') { // Spec 08 T8.3b: same export, served by the long-lived tool server
-    if (!workers.has(cwd)) workers.set(cwd, makeToolWorker({cwd}));
-    return workers.get(cwd).call('__export_workbench', {project}).then(env => (env.ok && env.result && typeof env.result === 'object' ? env.result : null));
+    return workerFor(cwd, toolLane('__export_workbench')).call('__export_workbench', {project}, {timeoutMs: toolTimeoutMs('__export_workbench')}).then(env => (env.ok && env.result && typeof env.result === 'object' ? env.result : null));
   }
   return new Promise(resolve => {
     const dir = mkdtempSync(join(tmpdir(), 'hy-snap-'));

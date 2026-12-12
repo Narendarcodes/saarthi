@@ -3,6 +3,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {makeToolWorker} from '../server/toolWorker.mjs';
+import {HEAVY_TOOLS, ASK_TOOLS, toolLane, toolTimeoutMs, DEFAULT_TOOL_TIMEOUT_MS} from '../server/dpr-bridge.mjs';
 
 // A stand-in tool server: same line protocol; "slow" never answers, "die" exits mid-request.
 const FAKE = `
@@ -58,7 +59,38 @@ test('bridge uses the worker by default and the old per-call process when SAARTH
 
 test('T8.3b /snapshot uses the tool server export, and Ask cannot call it', async () => {
   const src = readFileSync(new URL('../server/dpr-bridge.mjs', import.meta.url), 'utf8');
-  assert.match(src, /call\('__export_workbench', \{project\}\)/);
+  assert.match(src, /call\('__export_workbench', \{project\}, \{timeoutMs: toolTimeoutMs\('__export_workbench'\)\}\)/);
   const {ASK_TOOLS} = await import('../server/dpr-bridge.mjs');
   assert.ok(!ASK_TOOLS.some(t => t.startsWith('__')));
+});
+
+// #24 review: heavy tools get their own lane and per-tool timeouts.
+test('#24 a per-call timeout overrides the worker default', async () => {
+  const w = mk({timeoutMs: 10_000});
+  try {
+    const t0 = Date.now();
+    const r = await w.call('slow', {}, {timeoutMs: 150});
+    assert.equal(r.ok, false); assert.match(r.error, /timed out/);
+    assert.ok(Date.now() - t0 < 2000);
+  } finally { w.stop(); }
+});
+
+test('#24 a stuck heavy call on its own worker does not hold up a fast one', async () => {
+  const heavy = mk(), fast = mk();
+  try {
+    const stuck = heavy.call('slow', {}, {timeoutMs: 3000});
+    const t0 = Date.now();
+    const r = await fast.call('dpr_x', {n: 1});
+    assert.equal(r.ok, true); assert.ok(Date.now() - t0 < 1500);
+    assert.equal((await stuck).ok, false);
+  } finally { heavy.stop(); fast.stop(); }
+});
+
+test('#24 embedding search and the snapshot export run on the heavy lane; lookups stay fast', () => {
+  for (const n of ['dpr_standards_search', 'dpr_evidence_search', '__export_workbench']) assert.equal(toolLane(n), 'heavy');
+  for (const n of ['dpr_findings', 'dpr_facts', 'dpr_catalog', 'dpr_ask_log']) assert.equal(toolLane(n), 'fast');
+  assert.ok(ASK_TOOLS.filter(n => HEAVY_TOOLS.has(n)).length === 2);
+  assert.ok(toolTimeoutMs('dpr_findings') < toolTimeoutMs('dpr_evidence_search'));
+  assert.ok(toolTimeoutMs('dpr_evidence_search') < toolTimeoutMs('__export_workbench'));
+  assert.equal(toolTimeoutMs('dpr_unknown_tool'), DEFAULT_TOOL_TIMEOUT_MS);
 });
