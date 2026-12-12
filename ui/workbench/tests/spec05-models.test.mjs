@@ -1,7 +1,7 @@
 // t11 Models in Settings (spec05 AC5.18-5.23), after Hyperion ui-settings-models + dsh-llm + credentials.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {existsSync, mkdtempSync, readFileSync, statSync} from 'node:fs';
+import {existsSync, mkdtempSync, readFileSync, statSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {mutate, describe} from '../server/settings.mjs';
@@ -12,11 +12,15 @@ import {roleFor} from '../server/auth.mjs';
 const dir = mkdtempSync(join(tmpdir(), 'sa-llm-'));
 const file = join(dir, 's.json'), credFile = join(dir, 'c.json');
 const noDetect = async () => [];
+// T8.6: a settings file whose Admin set llm.allowRemote (the second opt-in is SAARTHI_ALLOW_REMOTE_LLM=1).
+const allowFile = join(dir, 'allow.json');
+writeFileSync(allowFile, JSON.stringify({llm: {revision: 1, user: {allowRemote: true}}}));
 
 test('AC5.18 the launch environment is the base layer: provider "deployment", both jobs routed, not removable', async () => {
   const env = {HYPERION_LLM_BASE_URL: 'https://api.mistral.ai/v1/', HYPERION_LLM_MODEL: 'mistral-small', HYPERION_LLM_API_KEY: 'sk-env'};
   assert.deepEqual(envBase({}), {});
-  const c = llmFor('ask', {file, credFile, env});
+  assert.throws(() => llmFor('ask', {file, credFile, env}), {code: 'REMOTE_LLM_BLOCKED'}, 'T8.6: remote base layer needs both opt-ins');
+  const c = llmFor('ask', {file: allowFile, credFile, env: {...env, SAARTHI_ALLOW_REMOTE_LLM: '1'}});
   assert.deepEqual(c, {baseUrl: 'https://api.mistral.ai/v1', model: 'mistral-small', apiKey: 'sk-env', provider: 'deployment', local: false});
   const d = await directory({file, credFile, env, detectImpl: noDetect});
   assert.equal(d.rows[0].displayName, 'mistral.ai');
@@ -41,9 +45,11 @@ test('AC5.20 add a provider + catalog + routes through the llm namespace; job re
     {op: 'set', path: ['providers', 'mistral'], value: {name: 'Mistral', api: 'openai-completions', baseUrl: 'https://api.mistral.ai/v1', apiKeyEnv: 'MISTRAL_KEY', models: [{id: 'mistral-large-latest', contextWindow: 128000}]}},
     {op: 'set', path: ['routes', 'ask'], value: 'mistral/mistral-large-latest'},
   ]}, 'admin', file, {});
+  assert.throws(() => llmFor('ask', {file, credFile, env: {}}), {code: 'REMOTE_LLM_BLOCKED'});
+  assert.equal(mutate({namespace: 'llm', expectedRevision: 1, ops: [{op: 'set', path: ['allowRemote'], value: true}]}, 'admin', file, {})[0], 200);
   assert.equal(code, 200, JSON.stringify(body));
-  assert.deepEqual(llmFor('ask', {file, credFile, env: {}}), {baseUrl: 'https://api.mistral.ai/v1', model: 'mistral-large-latest', apiKey: 'sk-file', provider: 'mistral', local: false});
-  assert.equal(llmFor('letter', {file, credFile, env: {}}), null, 'letter is routed separately');
+  assert.deepEqual(llmFor('ask', {file, credFile, env: {SAARTHI_ALLOW_REMOTE_LLM: '1'}}), {baseUrl: 'https://api.mistral.ai/v1', model: 'mistral-large-latest', apiKey: 'sk-file', provider: 'mistral', local: false});
+  assert.equal(llmFor('letter', {file, credFile, env: {SAARTHI_ALLOW_REMOTE_LLM: '1'}}), null, 'letter is routed separately');
   const d = await directory({file, credFile, env: {}, detectImpl: noDetect});
   assert.equal(d.rows[0].removable, true);
   assert.deepEqual(d.rows[0].credential, {configured: true, source: 'file', writable: true});

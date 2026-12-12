@@ -8,9 +8,20 @@ import {llmFor} from './llm-providers.mjs';
 
 /** t11: the Ask model = settings llm.routes.ask (the HYPERION_LLM_* env is the base layer), key from credentials. */
 export function llmConfig(env = process.env, job = 'ask') {
-  const c = llmFor(job, {env});
-  return c ? {baseUrl: c.baseUrl, model: c.model, apiKey: c.apiKey} : null;
+  return llmState(env, job).cfg;
 }
+/** cfg (or null) plus why there is none: 'REMOTE_LLM_BLOCKED' or null (nothing set up). Never throws. */
+export function llmState(env = process.env, job = 'ask') {
+  try {
+    const c = llmFor(job, {env});
+    return {cfg: c ? {baseUrl: c.baseUrl, model: c.model, apiKey: c.apiKey, local: c.local} : null, blocked: null};
+  } catch (e) {
+    if (e?.code === 'REMOTE_LLM_BLOCKED') return {cfg: null, blocked: e.code, model: `${e.provider}/${e.model}`};
+    throw e;
+  }
+}
+/** Authorization header only when there is a key (a local model may have none). */
+export const authHeader = cfg => (cfg?.apiKey ? {authorization: `Bearer ${cfg.apiKey}`} : {});
 
 /**
  * Spec 01 AC1.9: a cheap live check of the configured model (GET <base>/models with the key), cached 5 minutes,
@@ -22,7 +33,7 @@ export async function probeLlm({cfg = llmConfig(), fetchImpl = fetch, now = Date
   if (probeCache && probeCache.model === cfg.model && now - probeCache.at < ttlMs) return probeCache.result;
   let result;
   try {
-    const r = await fetchImpl(`${cfg.baseUrl}/models`, {headers: {authorization: `Bearer ${cfg.apiKey}`}, signal: AbortSignal.timeout(8000)});
+    const r = await fetchImpl(`${cfg.baseUrl}/models`, {redirect: 'error', headers: authHeader(cfg), signal: AbortSignal.timeout(8000)});
     result = r.ok ? {ok: true, reason: null}
       : {ok: false, reason: r.status === 401 || r.status === 403 ? `key rejected (${r.status})` : `model service answered ${r.status}`};
   } catch (e) {
@@ -166,8 +177,8 @@ export async function askLlm(question, ctx, runTool, {cfg = llmConfig(), fetchIm
   for (let round = 0; round <= maxRounds; round++) {
     emit({type: 'STEP_STARTED', step: round === 0 ? 'Reading your question and choosing tools' : 'Reading tool results', round});
     const body = {model: cfg.model, messages, temperature: 0, ...(round < maxRounds ? {tools: LLM_TOOLS, tool_choice: 'auto'} : {})};
-    const r = await fetchImpl(`${cfg.baseUrl}/chat/completions`, {method: 'POST',
-      headers: {'content-type': 'application/json', authorization: `Bearer ${cfg.apiKey}`}, body: JSON.stringify(body)});
+    const r = await fetchImpl(`${cfg.baseUrl}/chat/completions`, {method: 'POST', redirect: 'error',
+      headers: {'content-type': 'application/json', ...authHeader(cfg)}, body: JSON.stringify(body)});
     if (!r.ok) throw new Error(`LLM HTTP ${r.status}: ${(await r.text()).slice(0, 200)}`);
     const reply = await r.json();
     if (typeof reply?.usage?.total_tokens === 'number') tokens = (tokens ?? 0) + reply.usage.total_tokens;

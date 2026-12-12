@@ -7,7 +7,7 @@ import {makeToolWorker} from './toolWorker.mjs';
 import {createReadStream, mkdtempSync, readFileSync, rmSync, statSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {askLlm, llmConfig, probeLlm} from './llm-ask.mjs';
+import {askLlm, llmConfig, llmState, probeLlm} from './llm-ask.mjs';
 import {handleReview} from './review.mjs';
 import {askLogArgs} from './asklog.mjs';
 import {draftLetter} from './letter-llm.mjs';
@@ -204,7 +204,7 @@ export function createApi({cwd = process.env.HYPERION_SIDECAR_DIR} = {}) {
     }
     if (req.method === 'GET' && req.url === '/health') {
       return void probeLlm().then(p => send(res, 200, {ok: true, project: scope.project || null,
-        edition: process.env.HYPERION_STD_EDITION || 'IRC:37-2018', tools: ASK_TOOLS, llm: llmConfig()?.model ?? null, llm_local: llmConfig() ? /^https?:\/\/(localhost|127\.|\[::1\])/.test(llmConfig().baseUrl) : null, llm_ok: p.ok, llm_reason: p.reason,
+        edition: process.env.HYPERION_STD_EDITION || 'IRC:37-2018', tools: ASK_TOOLS, ...(st => ({llm: st.cfg?.model ?? st.model ?? null, llm_local: st.cfg ? st.cfg.local : null, llm_ok: st.blocked ? false : p.ok, llm_reason: st.blocked ?? p.reason}))(llmState()),
         review: true, reviewer: who(), auth: authEnabled(), embed: process.env.HYPERION_EMBED_MODEL || null}));
     }
     if (req.method === 'GET' && req.url?.startsWith('/doc/')) return serveDoc(req.url, res, id => sidecarDocPath(cwd, id));
@@ -237,13 +237,13 @@ export function createApi({cwd = process.env.HYPERION_SIDECAR_DIR} = {}) {
     // Spec 06: the observation letter's narrative drafted by the configured model under the No-source-no-claim guard.
     // The page sends the structured observations it built from stored findings; the draft is logged (model, ms, tokens).
     if (req.method === 'POST' && req.url === '/letter-draft') {
-      const cfg = llmConfig(process.env, 'letter');
+      const {cfg, blocked} = llmState(process.env, 'letter');
       let body = '';
       req.on('data', c => { body += c; if (body.length > 400_000) req.destroy(); });
       req.on('end', async () => {
         let b;
         try { b = JSON.parse(body); } catch { return send(res, 400, {ok: false, error: 'bad json'}); }
-        if (!cfg) return send(res, 200, {ok: false, offline: true, error: 'no LLM configured'});
+        if (!cfg) return send(res, 200, {ok: false, offline: true, error: blocked ?? 'no LLM configured'});
         const p = await probeLlm();
         if (p.ok === false) return send(res, 200, {ok: false, offline: true, model: cfg.model, error: p.reason});
         const log = extra => runTool(cwd, 'dpr_ask_log', {...askLogArgs({question: 'Draft observation letter', mode: 'model', model: cfg.model, tools: ['letter_draft'], ...extra}, who(), project).args});
@@ -260,8 +260,8 @@ export function createApi({cwd = process.env.HYPERION_SIDECAR_DIR} = {}) {
       return;
     }
     if (req.method === 'POST' && req.url === '/ask') {
-      const cfg = llmConfig();
-      if (!cfg) return send(res, 404, {ok: false, error: 'no LLM configured'});
+      const {cfg, blocked} = llmState();
+      if (!cfg) return send(res, blocked ? 403 : 404, {ok: false, error: blocked ?? 'no LLM configured'});
       let body = '';
       req.on('data', c => { body += c; if (body.length > 65536) req.destroy(); });
       req.on('end', async () => {

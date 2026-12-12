@@ -18,7 +18,8 @@ const PROVIDER = S.object({
   models: S.list(MODEL, 200),
 });
 const ROUTE = S.optional(S.string({pattern: /^[a-z0-9][a-z0-9-]{1,31}\/.+$/, max: 160}));
-export const LLM_SCHEMA = S.object({providers: S.dict(PROVIDER, ID), routes: S.object({ask: ROUTE, letter: ROUTE})});
+// allowRemote: Admin opt-in to a non-local model; it only counts together with SAARTHI_ALLOW_REMOTE_LLM=1 (spec 08 T8.6).
+export const LLM_SCHEMA = S.object({providers: S.dict(PROVIDER, ID), routes: S.object({ask: ROUTE, letter: ROUTE}), allowRemote: S.optional(S.enum([true, false], false))});
 export const JOBS = ['ask', 'letter'];
 
 /** Composition layer from the launch environment (HYPERION_LLM_BASE_URL + HYPERION_LLM_MODEL). */
@@ -41,9 +42,23 @@ export function validateLlm(v) {
 
 register('llm', {schema: LLM_SCHEMA, admin: true, base: envBase, validate: validateLlm});
 
-const isLocal = url => /^https?:\/\/(localhost|127\.|\[::1\])/.test(url ?? '');
+// Loopback or LAN-private (RFC 1918, IPv6 ULA/link-local). Anything else is remote.
+export const isLocal = url => {
+  let h; try { h = new URL(url).hostname.toLowerCase().replace(/^\[|\]$/g, ''); } catch { return false; }
+  if (h === 'localhost' || h.endsWith('.localhost') || h === '::1') return true;
+  const m = /^(\d{1,3})\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/.exec(h);
+  if (m) { const [a, b] = [+m[1], +m[2]]; return a === 127 || a === 10 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31); }
+  return /^f[cd][0-9a-f]{2}:/.test(h) || /^fe[89ab][0-9a-f]:/.test(h);
+};
 
-/** The model a job uses, resolved from settings + credentials (null when none is set). */
+/** Spec 08 T8.6: thrown by llmFor() for a remote model without both opt-ins. */
+export class RemoteLlmBlocked extends Error {
+  constructor(provider, model) { super(`REMOTE_LLM_BLOCKED: ${provider}/${model} is not a local model; set llm.allowRemote and SAARTHI_ALLOW_REMOTE_LLM=1 to allow it`); this.code = 'REMOTE_LLM_BLOCKED'; this.provider = provider; this.model = model; }
+}
+export const remoteAllowed = (v, env = process.env) => v?.allowRemote === true && env.SAARTHI_ALLOW_REMOTE_LLM === '1';
+
+/** The model a job uses, resolved from settings + credentials (null when none is set, or a key it needs is missing).
+ *  A remote model throws RemoteLlmBlocked unless both opt-ins are set. A local model may run without a key (apiKey null). */
 export function llmFor(job = 'ask', opts = {}) {
   const v = get('llm', opts.file, opts.env ?? process.env);
   const route = v.routes?.[job];
@@ -51,8 +66,11 @@ export function llmFor(job = 'ask', opts = {}) {
   const slash = route.indexOf('/');
   const p = v.providers?.[route.slice(0, slash)];
   if (!p) return null;
-  const key = p.apiKeyEnv ? resolveSecret(p.apiKeyEnv, opts.credFile, opts.env ?? process.env) : null;
-  return {baseUrl: p.baseUrl.replace(/\/+$/, ''), model: route.slice(slash + 1), apiKey: key || 'injected', provider: route.slice(0, slash), local: isLocal(p.baseUrl)};
+  const env = opts.env ?? process.env, provider = route.slice(0, slash), model = route.slice(slash + 1), local = isLocal(p.baseUrl);
+  if (!local && !remoteAllowed(v, env)) throw new RemoteLlmBlocked(provider, model);
+  const key = p.apiKeyEnv ? resolveSecret(p.apiKeyEnv, opts.credFile, env) || null : null;
+  if (!key && (p.apiKeyEnv || !local)) return null;  // needs a key and has none: not configured
+  return {baseUrl: p.baseUrl.replace(/\/+$/, ''), model, apiKey: key, provider, local};
 }
 
 /** Directory rows (Hyperion ProviderDirectoryEntry + ProviderRow), joined with credential status (no values). */
@@ -81,7 +99,7 @@ export async function discoverModels({baseUrl, apiKeyEnv} = {}, opts = {}) {
   if (!/^https?:\/\/[^\s]+$/.test(baseUrl ?? '')) return [400, {ok: false, error: 'enter a valid base URL'}];
   const key = apiKeyEnv ? resolveSecret(apiKeyEnv, opts.credFile, opts.env ?? process.env) : null;
   try {
-    const r = await (opts.fetchImpl ?? fetch)(`${baseUrl.replace(/\/+$/, '')}/models`, {headers: key ? {authorization: `Bearer ${key}`} : {}, signal: AbortSignal.timeout(8000)});
+    const r = await (opts.fetchImpl ?? fetch)(`${baseUrl.replace(/\/+$/, '')}/models`, {redirect: 'error', headers: key ? {authorization: `Bearer ${key}`} : {}, signal: AbortSignal.timeout(8000)});
     if (!r.ok) return [200, {ok: false, error: r.status === 401 ? 'The provider refused the key (401)' : `The provider answered HTTP ${r.status}`}];
     const j = await r.json();
     const models = (j.data ?? j.models ?? []).map(m => (typeof m === 'string' ? m : m.id ?? m.name)).filter(x => typeof x === 'string').slice(0, 200);
