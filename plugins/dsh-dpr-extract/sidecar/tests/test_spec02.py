@@ -94,3 +94,10 @@ def test_activity_is_read_only_and_ask_log_writes():
     assert any("target_type='ask'" in sql for sql, _ in c.calls)
     with pytest.raises(T.ToolError):
         T.run_tool(FakeConn(), "dpr_ask_log", {"project": "P1", "question": "", "reviewer": "r"})
+
+
+def test_ask_log_entry_keeps_thumbs_vote():
+    base = {"project": "P1", "question": "Why?", "reviewer": "Officer A"}
+    assert activity.ask_log_entry({**base, "feedback": {"vote": "up", "at": "x"}})["value"]["feedback"] == {"vote": "up"}
+    assert activity.ask_log_entry({**base, "feedback": {"vote": "meh"}})["value"]["feedback"] is None
+    assert activity.ask_log_entry(base)["value"]["feedback"] is None

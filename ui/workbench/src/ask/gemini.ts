@@ -113,6 +113,20 @@ export function copyText(parts: readonly AnswerPart[], cites: readonly Cite[]): 
 export type Feedback = {question: string; vote: 'up' | 'down'; model: string | null; at: string};
 export const feedbackPayload = (question: string, vote: 'up' | 'down', model: string | null, now = new Date()): Feedback =>
   ({question: question.trim(), vote, model, at: now.toISOString()});
+/* AC15.8 Add to letter: the Ask answer hands one sourced observation draft to the letter screen through localStorage. */
+export const LETTER_PENDING_KEY = 'saarthi.letter.pending';
+export type PendingDraft = {severity: string; text: string; sources: {doc: string; page: number; printed?: string | null; docId?: string | null}[]};
+export function readPendingDraft(s: KV | undefined | null): PendingDraft | null {
+  let v: unknown;
+  try { v = JSON.parse(s?.getItem(LETTER_PENDING_KEY) ?? 'null'); } catch { return null; }
+  if (!v || typeof v !== 'object') return null;
+  const d = v as Record<string, unknown>;
+  const sources = Array.isArray(d.sources) ? d.sources.filter((x): x is PendingDraft['sources'][number] =>
+    !!x && typeof x === 'object' && typeof (x as {doc?: unknown}).doc === 'string' && Number.isInteger((x as {page?: unknown}).page)) : [];
+  if (d.kind !== 'ObservationDraft' || typeof d.text !== 'string' || !d.text.trim() || !sources.length) return null;
+  return {severity: typeof d.severity === 'string' ? d.severity : 'Advisory', text: d.text.trim(), sources};
+}
+export const clearPendingDraft = (s: {removeItem(k: string): void} | undefined | null) => { s?.removeItem(LETTER_PENDING_KEY); };
 export const canAddToLetter = (parts: readonly AnswerPart[]) => parts.some(p => p.kind === 'ObservationDraft' && (p.sources?.length ?? 0) > 0);
 
 /* AC15.10 Chat history per project: new chat, list titled by first question, persisted. */

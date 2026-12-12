@@ -11,6 +11,8 @@ import {DOCX_MIME, docxBytes} from '../register/docx';
 import {PDF_MIME, pdfBytes} from '../register/pdf';
 import {PURPOSE} from '../review/purpose';
 import {approxKB} from '../register/xlsx';
+import {clearPendingDraft, readPendingDraft, type PendingDraft} from '../ask/gemini.ts';
+import {formatSource} from '../evidence/source';
 import '../review/s02.css';
 import '../review/w4.css';
 import '../review/w1.css';
@@ -47,6 +49,8 @@ export function LetterW6({projectId}: {projectId: string}) {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [busy, setBusy] = useState(false);
   const [llmError, setLlmError] = useState<string | null>(null);
+  // Spec 15 AC15.8: an observation drafted in Ask waits here for the officer; it is shown, not exported, until accepted as a finding.
+  const [fromAsk, setFromAsk] = useState<PendingDraft | null>(() => readPendingDraft(globalThis.localStorage));
   useEffect(() => {
     void getJson('/data/dynreq-results.json').then(d => setIrc(d && Array.isArray(d.results) ? d : null));
     void getJson('/api/dpr/requirements').then(j => setIrcDec(j?.result?.decisions ?? {}));
@@ -132,6 +136,15 @@ export function LetterW6({projectId}: {projectId: string}) {
           {busy ? 'Drafting…' : nar.mode === 'llm' ? 'Redraft with model' : `Draft with ${health?.llm ?? 'model'}`}
         </button>
       </div>
+
+      {fromAsk ? (
+        <section className="hy-w1-card hy-w6-fromask" aria-label="Observation from Ask">
+          <p className="hy-w1__eyebrow">From Ask · {fromAsk.severity} · not in the exported letter</p>
+          <p>{fromAsk.text}</p>
+          <ul>{fromAsk.sources.map((s, k) => <li key={k}>{formatSource(s as never)}</li>)}</ul>
+          <button type="button" className="hy-w1-btn" onClick={() => { clearPendingDraft(globalThis.localStorage); setFromAsk(null); }}>Dismiss</button>
+        </section>
+      ) : null}
 
       <p className="hy-w6-count" role="status">
         <span className="hy-mono">{doc.counts.included}</span> observation{doc.counts.included === 1 ? '' : 's'} in this letter

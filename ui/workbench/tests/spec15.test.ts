@@ -120,3 +120,24 @@ test('AC15.12 no Ask on Model Hub', () => {
   assert.equal(g.askAllowedOn('model-hub'), false);
   assert.equal(g.askAllowedOn('Evaluation Centre'), true);
 });
+
+test('AC15.8 Add to letter: letter screen reads only a sourced pending draft, and Dismiss clears it', () => {
+  const m = new Map<string, string>();
+  const kv = {getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k)};
+  assert.equal(g.readPendingDraft(kv), null);
+  kv.setItem(g.LETTER_PENDING_KEY, '{bad json');
+  assert.equal(g.readPendingDraft(kv), null);
+  kv.setItem(g.LETTER_PENDING_KEY, JSON.stringify({kind: 'ObservationDraft', severity: 'Major', text: 'VDF differs', sources: []}));
+  assert.equal(g.readPendingDraft(kv), null, 'unsourced draft is not shown');
+  kv.setItem(g.LETTER_PENDING_KEY, JSON.stringify({kind: 'ObservationDraft', severity: 'Major', text: ' VDF differs ', sources: [{doc: 'Traffic.pdf', page: 134}]}));
+  assert.deepEqual(g.readPendingDraft(kv), {severity: 'Major', text: 'VDF differs', sources: [{doc: 'Traffic.pdf', page: 134}]});
+  g.clearPendingDraft(kv);
+  assert.equal(g.readPendingDraft(kv), null);
+});
+
+test('AC15.8 thumbs: the ask-log bridge keeps a valid vote and drops anything else', async () => {
+  const {askLogArgs} = await import('../server/asklog.mjs');
+  assert.deepEqual(askLogArgs({question: 'q', feedback: g.feedbackPayload('q', 'down', null)}, 'Officer A', 'P1').args.feedback, {vote: 'down'});
+  assert.equal(askLogArgs({question: 'q', feedback: {vote: 'meh'}}, 'Officer A', 'P1').args.feedback, null);
+  assert.equal(askLogArgs({question: 'q'}, 'Officer A', 'P1').args.feedback, null);
+});

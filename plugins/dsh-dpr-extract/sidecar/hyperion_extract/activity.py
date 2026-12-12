@@ -47,7 +47,8 @@ def ask_log_entry(args: dict) -> dict:
         "model": _s(args.get("model"), 120) or None, "tools": [t for t in (_s(x, 60) for x in (args.get("tools") or [])[:8]) if t],
         "ms": round(float(ms)) if isinstance(ms, (int, float)) and ms >= 0 else None,
         "tokens": int(tok) if isinstance(tok, (int, float)) and tok >= 0 else None,
-        "error": _s(args.get("error"), 300) or None}}
+        "error": _s(args.get("error"), 300) or None,
+        "feedback": {"vote": fb["vote"]} if isinstance(fb := args.get("feedback"), dict) and fb.get("vote") in ("up", "down") else None}}
 
 
 def dpr_ask_log(conn, args, emb):

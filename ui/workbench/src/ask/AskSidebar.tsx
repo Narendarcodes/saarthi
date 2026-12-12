@@ -365,7 +365,7 @@ function ActionRow({turn, vote, onVote, onRegenerate, projectId}: {turn: Turn; v
   const toLetter = () => {
     const d = parts.find(p => p.kind === 'ObservationDraft');
     if (!d) return;
-    store()?.setItem('saarthi.letter.pending', JSON.stringify(d));
+    store()?.setItem(G.LETTER_PENDING_KEY, JSON.stringify(d));
     location.hash = `#/p/${projectId}/letter`;
   };
   return (
