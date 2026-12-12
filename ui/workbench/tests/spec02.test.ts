@@ -145,7 +145,7 @@ test('AC2.4 your actions follow the state: done work disappears, new work appear
 });
 
 test('AC2.5 Evaluation Centre tabs; the old /corridor link opens By chainage; no Overview tab', () => {
-  assert.deepEqual(EVAL_TABS.map(t => t.label), ['By check', 'By document', 'By chainage']);
+  assert.deepEqual(EVAL_TABS.map(t => t.label), ['By check', 'By document', 'By chainage', 'BOQ']); // Spec 14 G4 adds BOQ
   assert.deepEqual(parseHash('#/p/P1/corridor'), {kind: 'project', projectId: 'P1', screen: 'evaluation-centre', tab: 'by-chainage', query: {}});
   assert.deepEqual(parseHash('#/p/P1/review-desk'), {kind: 'project', projectId: 'P1', screen: 'evaluation-centre', tab: 'by-check', query: {}});
   assert.deepEqual(parseHash('#/p/P1/evaluation-centre'), {kind: 'project', projectId: 'P1', screen: 'evaluation-centre', tab: 'by-check', query: {}});

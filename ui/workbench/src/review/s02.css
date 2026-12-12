@@ -50,6 +50,8 @@
 
 /* Evaluation Centre */
 .hy-ec__tabs, .hy-ec__filters { overflow-x: auto; scrollbar-width: thin; }
+.hy-area__tabs.hy-ec__tabs { flex-wrap: nowrap; }
+@media (max-width: 639px) { .hy-w1 .hy-area__tabs.hy-ec__tabs a { padding: 8px 7px; font-size: 13px; } }
 .hy-w1 .hy-ec__tabs a, .hy-ec__tabs a, .hy-ec__tabs button { color: var(--sa-ink-2) !important; font: inherit; font-size: 14px; padding: 8px 12px; border: 0; background: none; color: var(--sa-ink-2); text-decoration: none; border-bottom: 2px solid transparent; display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; cursor: pointer; }
 .hy-w1 .hy-ec__tabs a[data-active], .hy-ec__tabs button[aria-selected='true'] { color: var(--hy-ink) !important; border-bottom-color: var(--hy-ink); font-weight: 600; }
 .hy-ec__tabs i { font-style: normal; font-size: 11px; background: var(--sa-sev-critical-bg); color: var(--sa-sev-critical); border-radius: 999px; padding: 0 6px; }

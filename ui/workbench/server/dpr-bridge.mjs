@@ -8,6 +8,9 @@ import {createReadStream, mkdtempSync, readFileSync, rmSync, statSync} from 'nod
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {askLlm, llmConfig, llmState, probeLlm} from './llm-ask.mjs';
+import {askDsh, dshConfig, DSH_PRESET} from './dsh-ask.mjs';
+import {startUpload, uploadStatus, MAX_UPLOAD_BYTES} from './upload.mjs';
+import {handleBoq} from './boq.mjs';
 import {handleReview} from './review.mjs';
 import {askLogArgs} from './asklog.mjs';
 import {draftLetter} from './letter-llm.mjs';
@@ -21,7 +24,7 @@ import {detect} from './models.mjs';
 import {directory as llmDirectory, discoverModels} from './llm-providers.mjs';
 import {set as setCredential, unset as unsetCredential} from './credentials.mjs';
 
-export const ASK_TOOLS = ['dpr_findings', 'dpr_standards_search', 'dpr_evidence_search', 'dpr_facts'];
+export const ASK_TOOLS = ['dpr_findings', 'dpr_standards_search', 'dpr_evidence_search', 'dpr_facts', 'dpr_boq_findings', 'dpr_boq_items'];
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 
 // Spec 08 T8.3: one long-lived tool server per sidecar dir; SAARTHI_WORKER=0 keeps the old process-per-call path.
@@ -29,18 +32,19 @@ const workers = new Map();
 const jobRunners = new Map();
 /** Stops every tool server this process started (tests, shutdown). */
 export function stopWorkers() { for (const w of workers.values()) w.stop(); workers.clear(); }
-function runTool(cwd, name, args) {
-  if (process.env.SAARTHI_WORKER !== '0') {
+// Spec 14: a call that needs longer than the worker's 120 s (BOQ check, cell render, ingest) runs as its own process.
+function runTool(cwd, name, args, timeout) {
+  if (process.env.SAARTHI_WORKER !== '0' && !(timeout > 120_000)) {
     if (!workers.has(cwd)) workers.set(cwd, makeToolWorker({cwd}));
     return workers.get(cwd).call(name, args);
   }
-  return runToolOnce(cwd, name, args);
+  return runToolOnce(cwd, name, args, timeout);
 }
 
-function runToolOnce(cwd, name, args) {
+function runToolOnce(cwd, name, args, timeout = 120_000) {
   return new Promise(resolve => {
     execFile(process.env.HYPERION_PYTHON || 'python3', ['-m', 'hyperion_extract.cli', 'tool', name, JSON.stringify(args)],
-      {cwd, timeout: 120_000, maxBuffer: 32 * 1024 * 1024, windowsHide: true}, (err, stdout) => {
+      {cwd, timeout, maxBuffer: 32 * 1024 * 1024, windowsHide: true}, (err, stdout) => {
         const line = String(stdout).trim().split('\n').pop() || '';
         try {
           const env = JSON.parse(line);
@@ -49,6 +53,25 @@ function runToolOnce(cwd, name, args) {
         resolve({ok: false, tool: name, error: `sidecar failed${err ? `: ${err.message.split('\n')[0]}` : ''}`});
       });
   });
+}
+
+/**
+ * Ask answer: the DSH agent runtime with the `saarthi` preset first (dsh-ask.mjs); the direct llm-ask.mjs loop only
+ * when DSH is not configured or its run fails. RUN_FINISHED says which path answered (runtime, preset, fallback).
+ */
+export async function askAnswer(q, ctx, run, cfg, emit = () => {}, {dsh = dshConfig(), dshAsk = askDsh, llmAsk = askLlm} = {}) {
+  let fallback = dsh ? null : 'DSH runtime not configured';
+  if (dsh) {
+    try { return await dshAsk(q, ctx, run, {cfg, dsh, emit}); }
+    catch (e) {
+      fallback = String(e?.message ?? e).slice(0, 200);
+      console.log(`[ask] DSH saarthi preset failed, falling back to the direct model loop: ${fallback}`);
+      emit({type: 'STEP_STARTED', step: 'DSH runtime unavailable, answering on the direct model path', round: 99});
+    }
+  }
+  const tag = ev => (ev.type === 'RUN_STARTED' || ev.type === 'RUN_FINISHED' ? {...ev, runtime: 'direct', fallback} : ev);
+  const out = await llmAsk(q, ctx, run, {cfg, emit: ev => emit(tag(ev))});
+  return {...out, runtime: 'direct', fallback};
 }
 
 /** Evidence viewer: id = core.document_revisions.id (UUID). The sidecar returns only a registered storage path. */
@@ -79,6 +102,18 @@ export async function serveDoc(url, res, resolvePath) {
   res.setHeader('content-length', String(size));
   res.setHeader('cache-control', 'no-store');
   createReadStream(path).pipe(res);
+}
+
+/** Stream a picture a sidecar tool wrote (Spec 14 G2 cell render). 404 unless it is an existing .png file. */
+export function servePicture(res, file, type) {
+  let size;
+  try { const st = typeof file === 'string' && file.endsWith('.png') ? statSync(file) : null; size = st?.isFile() ? st.size : undefined; } catch { size = undefined; }
+  if (size === undefined) return send(res, 404, {ok: false, error: 'picture not found'});
+  res.statusCode = 200;
+  res.setHeader('content-type', type);
+  res.setHeader('content-length', String(size));
+  res.setHeader('cache-control', 'no-store');
+  createReadStream(file).pipe(res);
 }
 
 function send(res, code, body) {
@@ -138,7 +173,7 @@ export function actorFrom(headers, authOn = authEnabled()) {
   return s ? {name: s.name || s.username, id: s.username} : {name: reviewerName(), id: null};
 }
 
-/** Vite plugin. Health: GET /api/dpr/health. Live data: GET /api/dpr/snapshot (findings), GET /api/dpr/catalog (standards, rules, documents, runs, models). Decisions (W4): GET|POST /api/dpr/review. Spec 02: GET /api/dpr/project-facts, GET /api/dpr/activity, POST /api/dpr/ask-log. Spec 06: POST /api/dpr/letter-draft. Call: POST /api/dpr/tool {name, args}. Source PDF: GET /api/dpr/doc/<revision id>. */
+/** Vite plugin. Health: GET /api/dpr/health. Live data: GET /api/dpr/snapshot (findings), GET /api/dpr/catalog (standards, rules, documents, runs, models). Decisions (W4): GET|POST /api/dpr/review. Spec 02: GET /api/dpr/project-facts, GET /api/dpr/activity, POST /api/dpr/ask-log. Spec 06: POST /api/dpr/letter-draft. Spec 14: GET /api/dpr/boq, POST /api/dpr/boq-run, GET /api/dpr/boq-cell[.png]?ref=. Call: POST /api/dpr/tool {name, args}. Source PDF: GET /api/dpr/doc/<revision id>. */
 /**
  * Spec 08 T8.1: the /api/dpr handler as a plain (req, res) function, so a standalone server can mount the same
  * code the Vite plugin uses. `req.url` is the path after /api/dpr (connect strips the mount prefix). No behaviour change.
@@ -253,6 +288,7 @@ export function createApi({cwd = process.env.HYPERION_SIDECAR_DIR} = {}) {
     if (req.method === 'GET' && req.url === '/health') {
       return void probeLlm().then(p => send(res, 200, {ok: true, project: scope.project || null,
         edition: process.env.HYPERION_STD_EDITION || 'IRC:37-2018', tools: ASK_TOOLS, ...(st => ({llm: st.cfg?.model ?? st.model ?? null, llm_local: st.cfg ? st.cfg.local : null, llm_ok: st.blocked ? false : p.ok, llm_reason: st.blocked ?? p.reason}))(llmState()),
+        runtime: dshConfig() ? `dsh:${DSH_PRESET}` : 'direct', upload: true,
         review: true, reviewer: who(), auth: authEnabled(), embed: process.env.HYPERION_EMBED_MODEL || null}));
     }
     if (req.method === 'GET' && req.url?.startsWith('/doc/')) return serveDoc(req.url, res, id => sidecarDocPath(cwd, id, scope.scoped ? scope.project : null));  // #26: path project owns the doc
@@ -268,6 +304,9 @@ export function createApi({cwd = process.env.HYPERION_SIDECAR_DIR} = {}) {
       const call = req.url === '/activity' ? ['dpr_activity', {project}] : ['dpr_facts', {project, prefix: 'project.'}];
       return void runTool(cwd, call[0], call[1]).then(env => send(res, env.ok ? 200 : 502, env));
     }
+    // Spec 14: BOQ cost check results (GET /boq) and re-run (POST /boq-run) for the Evaluation Centre BOQ tab.
+    const boq = handleBoq(req.method, req.url, project, (n, a, t) => runTool(cwd, n, a, t));
+    if (boq) return void boq.then(([code, out, type]) => (type ? servePicture(res, out.file, type) : send(res, code, out)));
     // Spec 02 AC2.11: an Ask question + answer summary + sources goes to the review log. Reviewer and project from the bridge.
     if (req.method === 'POST' && req.url === '/ask-log') {
       let body = '';
@@ -323,11 +362,11 @@ export function createApi({cwd = process.env.HYPERION_SIDECAR_DIR} = {}) {
           res.setHeader('content-type', 'application/x-ndjson');
           res.setHeader('cache-control', 'no-store');
           const emit = ev => res.write(JSON.stringify(ev) + '\n');
-          try { await askLlm(q, ctx, run, {cfg, emit}); }
+          try { await askAnswer(q, ctx, run, cfg, emit); }
           catch (e) { emit({type: 'RUN_ERROR', error: String(e?.message ?? e)}); }
           return res.end();
         }
-        try { send(res, 200, {ok: true, ...(await askLlm(q, ctx, run, {cfg}))}); }
+        try { send(res, 200, {ok: true, ...(await askAnswer(q, ctx, run, cfg))}); }
         catch (e) { send(res, 200, {ok: false, error: String(e?.message ?? e)}); }
       });
       return;
@@ -388,6 +427,20 @@ export function createApi({cwd = process.env.HYPERION_SIDECAR_DIR} = {}) {
       req.on('end', async () => {
         const [code, out] = await handleReview(req.method, req.url, body, who(), (n, a) => runTool(cwd, n, a), whoId(), scope.scoped ? scope.project : null);
         send(res, code, out);
+      });
+      return;
+    }
+    if (req.method === 'GET' && req.url?.startsWith('/upload/status')) {
+      return send(res, ...uploadStatus(new URL(req.url, 'http://x').searchParams.get('id')));
+    }
+    if (req.method === 'POST' && req.url === '/upload') {
+      // Ask "+" > Upload files: raw PDF body; register now, ingest in the background (upload.mjs).
+      const chunks = []; let size = 0;
+      req.on('data', c => { size += c.length; if (size > MAX_UPLOAD_BYTES) { send(res, 413, {ok: false, error: 'file is larger than 80 MB'}); req.destroy(); } else chunks.push(c); });
+      req.on('end', async () => {
+        if (size > MAX_UPLOAD_BYTES) return;
+        try { send(res, ...(await startUpload(Buffer.concat(chunks), req.headers['x-file-name'], project, (n, a, t) => runTool(cwd, n, a, t)))); }
+        catch (e) { send(res, 500, {ok: false, error: String(e?.message ?? e).slice(0, 200)}); }
       });
       return;
     }

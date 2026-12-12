@@ -1,10 +1,12 @@
 import {ASK_DEFAULTS, useSettingsScope} from '../settings/store';
 import {useCallback, useEffect, useRef, useState} from 'react';
+import {dprUrl} from '../data/api.ts';
 import {Button} from '@astryxdesign/core/Button';
 import {HStack} from '@astryxdesign/core/HStack';
 import {Icon} from '@astryxdesign/core/Icon';
 import {Text} from '@astryxdesign/core/Text';
-import {EvidenceChip, UnverifiedChip, type EvidenceSource} from '../evidence/EvidenceChip';
+import {UnverifiedChip, type EvidenceSource} from '../evidence/EvidenceChip';
+import {OpenSource} from './openSource';
 import {AnswerView, countableParts} from './answerRegistry';
 import {planQuestion, toParts, type AskContext} from './toolAnswer';
 import type {AnswerPart} from './answerRegistry';
@@ -12,15 +14,16 @@ import {Saarthi, ThinkingDots} from './Saarthi';
 import {followUpsFromParts} from './followUps.ts';
 import {askLogPayload} from './askLog.ts';
 import '../review/s02.css';
-import {dprUrl} from '../data/api';
 import './ask15.css';
 import './askGemini.css';
 import {GIcon} from './gicons';
+import {PdfIcon} from './pdfIcon';
 import {HalftoneShader} from '../brand/HalftoneShader';
 import {numberSourcesForSheet} from './sourcesSheet';
 import {askStatus} from './status.ts';
 import {useAuth} from '../auth/auth';
 import * as G from './gemini.ts';
+import {acceptsFile, applyUploadReply, runtimeLabel, uploadLabel, type Upload} from './uploads.ts';
 import {micLabel, probeLocalAsr, recordingSupport, transcribeClip, withTranscript, type MicState} from './voice';
 
 /**
@@ -38,7 +41,9 @@ export const ASK_CONNECTED = false as const;
 type Turn = {id: number; question: string; tool?: string; model?: string; parts?: AnswerPart[]; error?: string; pending?: boolean;
   calls?: {name: string; sourced: number}[]; ms?: number; t0?: number; tokens?: number | null;
   /** Phase 2: live steps from streamed AG-UI-named events (real tool calls only). */
-  steps?: {key: string; label: string; done: boolean}[]; followUps?: string[]; viaTools?: boolean; actions?: {label: string; screen: string}[]};
+  steps?: {key: string; label: string; done: boolean}[]; followUps?: string[]; viaTools?: boolean; actions?: {label: string; screen: string}[];
+  /** Which runtime answered: 'dsh' (DSH agent, saarthi preset) or 'direct' (llm-ask.mjs fallback). */
+  runtime?: string; preset?: string; fallback?: string | null};
 
 type AskEvent = {type: string; [k: string]: unknown};
 
@@ -49,9 +54,10 @@ const STEP_LABEL: Record<string, string> = {
   dpr_facts: 'Read extracted values',
   dpr_standards_search: 'Searched IRC codes',
   dpr_evidence_search: 'Searched the DPR reports',
+  skill: 'Loaded the dpr-checks skill',
 };
 
-type Bridge = AskContext & {llm?: string | null; llm_ok?: boolean | null; llm_reason?: string | null};
+type Bridge = AskContext & {llm?: string | null; llm_ok?: boolean | null; llm_reason?: string | null; runtime?: string | null; upload?: boolean};
 function useBridge(): Bridge | null {
   const [ctx, setCtx] = useState<Bridge | null>(null);
   useEffect(() => {
@@ -59,7 +65,7 @@ function useBridge(): Bridge | null {
     fetch('/api/dpr/health', {cache: 'no-store'})
       .then(r => (r.ok ? r.json() : null))
       .catch(() => null)
-      .then(j => live && j?.ok && setCtx({project: j.project ?? null, edition: String(j.edition), llm: j.llm ?? null, llm_ok: j.llm_ok ?? null, llm_reason: j.llm_reason ?? null}));
+      .then(j => live && j?.ok && setCtx({project: j.project ?? null, edition: String(j.edition), llm: j.llm ?? null, llm_ok: j.llm_ok ?? null, llm_reason: j.llm_reason ?? null, runtime: j.runtime ?? null, upload: !!j.upload}));
     return () => {
       live = false;
     };
@@ -142,6 +148,32 @@ export function AskSidebar({contextLabel, projectId = 'p1', onClose, expanded = 
   const [details, setDetails] = useState<Record<number, boolean>>({});
   const [sharing, setSharing] = useState(true);
   const [route, setRoute] = useState<'auto' | 'tools' | 'model'>('auto');
+  // Ask "+" > Upload files: register a PDF now, read it in the background, poll until it can be cited.
+  const [uploads, setUploads] = useState<Upload[]>([]);
+  const fileInput = useRef<HTMLInputElement | null>(null);
+  const setUpload = (key: string, f: (u: Upload) => Upload) => setUploads(us => us.map(u => (u.key === key ? f(u) : u)));
+  const uploadFiles = (files: FileList | null) => {
+    for (const file of Array.from(files ?? [])) {
+      const key = `${Date.now()}-${file.name}`;
+      if (!acceptsFile(file)) { setUploads(us => [...us, {key, file: file.name, status: 'failed', error: 'only PDF files can be uploaded'}]); continue; }
+      setUploads(us => [...us, {key, file: file.name, status: 'uploading'}]);
+      fetch(dprUrl('/upload'), {method: 'POST', headers: {'content-type': 'application/pdf', 'x-file-name': encodeURIComponent(file.name), 'x-saarthi-client': 'workbench'}, body: file})
+        .then(r => r.json()).catch(() => null)
+        .then(env => setUpload(key, u => applyUploadReply(u, env)));
+    }
+  };
+  const reading = uploads.filter(u => u.status === 'reading' && u.id).map(u => `${u.key}|${u.id}`).join(',');
+  useEffect(() => {
+    if (!reading) return;
+    const timer = setInterval(() => {
+      for (const pair of reading.split(',')) {
+        const [key, id] = pair.split('|');
+        fetch(dprUrl(`/upload/status?id=${encodeURIComponent(id)}`), {cache: 'no-store'}).then(r => r.json()).catch(() => null)
+          .then(env => env && setUpload(key, u => applyUploadReply(u, env)));
+      }
+    }, 3000);
+    return () => clearInterval(timer);
+  }, [reading]);
   useEffect(() => { store()?.setItem(activeKey(projectId), threadId); }, [projectId, threadId]);
   useEffect(() => {
     const done = settled(turns);
@@ -224,6 +256,10 @@ export function AskSidebar({contextLabel, projectId = 'p1', onClose, expanded = 
   const lastId = turns.length ? turns[turns.length - 1].id : null;
   const [justLanded, setJustLanded] = useState<number | null>(null);
   useEffect(() => { if (replying && lastId) setJustLanded(lastId); }, [replying, lastId]);
+  const [streamDone, setStreamDone] = useState<number | null>(null);
+  // Mascot wave once the lead has finished streaming (cleared after one wave).
+  const [waving, setWaving] = useState<number | null>(null);
+  const landed = (id: number) => { setStreamDone(id); setWaving(id); setTimeout(() => setWaving(w => (w === id ? null : w)), 1600); };
 
   const live = st.on;
   const status = st.label;
@@ -287,10 +323,18 @@ export function AskSidebar({contextLabel, projectId = 'p1', onClose, expanded = 
               <div key={t.id} className="hy-turn">
                 <div className="hy-turn__user"><div className="hy-ask__q">{t.question}</div></div>
                 <div className="hy-turn__ai">
-                {t.pending ? <div className="hy-gem__thinking"><Saarthi state="thinking" size={22} bubble={false} label={ASSISTANT_NAME} /><ThinkingDots label={`${ASSISTANT_NAME} is working`} /></div> : null}
+                {t.id === lastId && (t.pending || t.parts) ? (() => {
+                  const act = G.mascotAction(t, t.id === justLanded && streamDone !== t.id, waving === t.id);
+                  return (
+                    <div className="hy-gem__thinking" data-action={act}>
+                      <Saarthi state={act} size={32} bubble={false} label={ASSISTANT_NAME} />
+                      {t.pending ? <ThinkingDots label={`${ASSISTANT_NAME} is working`} /> : null}
+                    </div>
+                  );
+                })() : null}
                 {t.parts ? (
-                  <div className="hy-gem__answer">
-                    <AnswerView parts={t.parts} projectId={projectId} lead={t.id === justLanded ? <StreamedLead parts={t.parts} /> : undefined} />
+                  <div className="hy-gem__answer" data-streaming={t.id === justLanded && streamDone !== t.id ? 'true' : undefined}>
+                    <AnswerView parts={t.parts} projectId={projectId} lead={t.id === justLanded ? <StreamedLead parts={t.parts} onDone={() => landed(t.id)} /> : undefined} />
                     {t.viaTools && bridge?.llm && route === 'auto' ? <p className="hy-ask__via">Answered straight from the review tools because the language model is offline.</p> : null}
                     {t.followUps?.length && t.id === lastId ? (
                       <div className="hy-gem__explore" aria-label="Suggested follow-up questions">
@@ -354,6 +398,21 @@ export function AskSidebar({contextLabel, projectId = 'p1', onClose, expanded = 
               </div>
             ) : null}
             {voice.error ? <p className="hy-comp__warn" role="status">{voice.error}</p> : null}
+            <input ref={fileInput} type="file" accept="application/pdf,.pdf" multiple hidden aria-hidden="true" tabIndex={-1}
+              onChange={e => { uploadFiles(e.target.files); e.target.value = ''; }} />
+            {uploads.length ? (
+              <ul className="hy-gem__uploads" aria-label="Uploaded files" aria-live="polite">
+                {uploads.map(u => (
+                  <li key={u.key} className="hy-gem__share" data-status={u.status} title={u.docType ? `Read as ${u.docType}` : undefined}>
+                    <PdfIcon /><span className="hy-gem__ell">{u.file} <span className="hy-gem__sub">· {uploadLabel(u)}</span></span>
+                    {u.status === 'uploading' || u.status === 'reading' ? <ThinkingDots /> : null}
+                    {u.status === 'ready' || u.status === 'failed' ? (
+                      <button type="button" className="hy-gem__ib hy-gem__ib--sm" aria-label={`Dismiss ${u.file}`} title="Dismiss" onClick={() => setUploads(us => us.filter(x => x.key !== u.key))}><GIcon name="close" /></button>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
             <div className="hy-gem__row">
               <button type="button" className="hy-gem__ib" aria-label={menu === 'plus' ? 'Close menu' : 'Add context'} title="Add context" aria-expanded={menu === 'plus'}
                 onClick={() => setMenu(m => (m === 'plus' ? null : 'plus'))}><GIcon name={menu === 'plus' ? 'close' : 'plus'} /></button>
@@ -378,12 +437,9 @@ export function AskSidebar({contextLabel, projectId = 'p1', onClose, expanded = 
                 <button type="button" role="menuitemcheckbox" aria-checked={sharing} className="hy-gem__mi" onClick={() => setSharing(s => !s)}>
                   <GIcon name="screen" /><span className="hy-gem__ell">{contextLabel} <span className="hy-gem__sub">· Current screen</span></span>{sharing ? <GIcon name="checkCircle" className="hy-gem__end" /> : null}
                 </button>
-                <button type="button" className="hy-gem__mi" disabled title="Not available yet"><GIcon name="moreHoriz" />Add more screens<GIcon name="chevronRight" className="hy-gem__end" /></button>
                 <div className="hy-gem__msep" />
-                <button type="button" className="hy-gem__mi" disabled title="Not available yet"><GIcon name="select" />Select from screen</button>
-                <button type="button" className="hy-gem__mi" disabled title="Not available yet"><GIcon name="attach" />Upload files</button>
-                <div className="hy-gem__msep" />
-                <button type="button" className="hy-gem__mi" disabled title="Not available yet"><GIcon name="skills" />Skills<GIcon name="chevronRight" className="hy-gem__end" /></button>
+                <button type="button" role="menuitem" className="hy-gem__mi" disabled={!bridge?.upload} title={bridge?.upload ? 'Add a PDF to this project; Saarthi can cite it once read' : 'Review engine not connected'}
+                  onClick={() => { close(); fileInput.current?.click(); }}><GIcon name="attach" />Upload files</button>
               </div>
             ) : null}
             {menu === 'model' ? (
@@ -406,12 +462,12 @@ export function AskSidebar({contextLabel, projectId = 'p1', onClose, expanded = 
 }
 
 /** AC15.5: the lead line of a just-landed answer appears word by word (text comes from the parts only). */
-function StreamedLead({parts}: {parts: AnswerPart[]}) {
+function StreamedLead({parts, onDone}: {parts: AnswerPart[]; onDone?: () => void}) {
   const lead = (parts.find(p => p.kind === 'EvidenceCard') as {text?: string} | undefined)?.text ?? '';
   const chunks = G.streamChunks(lead);
   const [n, setN] = useState(1);
   useEffect(() => {
-    if (n >= chunks.length) return;
+    if (n >= chunks.length) { const d = setTimeout(() => onDone?.(), 250); return () => clearTimeout(d); }
     const id = setTimeout(() => setN(n + 1), 40);
     return () => clearTimeout(id);
   }, [n, chunks.length]);
@@ -430,10 +486,14 @@ function SourcesSheet({parts, onClose}: {parts: AnswerPart[]; onClose: () => voi
       <ol className="hy-gem__srcs">
         {cites.map(c => (
           <li key={c.n} className="hy-gem__src" data-resolved={c.resolved ? 'true' : 'false'}>
-            <div className="hy-gem__src-site"><GIcon name="doc" />{c.kind}</div>
-            <div className="hy-gem__src-t">{c.title}</div>
-            <div className="hy-gem__src-x">{c.resolved ? c.where : 'Source not in library'}</div>
-            <div className="hy-gem__src-open"><EvidenceChip source={c.src as EvidenceSource} /></div>
+            <OpenSource source={c.src as EvidenceSource} className="hy-gem__src-btn">
+              <PdfIcon size={26} />
+              <span className="hy-gem__src-txt">
+                <span className="hy-gem__src-t">{c.title}</span>
+                <span className="hy-gem__src-x">{c.resolved ? `${c.kind} · ${c.where}` : 'Source not in library'}</span>
+              </span>
+              <span className="hy-gem__src-n">{c.n}</span>
+            </OpenSource>
           </li>
         ))}
       </ol>
@@ -509,10 +569,12 @@ function StepTrace({turn, open = false}: {turn: Turn; open?: boolean}) {
     );
   }
   const n = Math.max(calls.length, turn.tool ? 1 : 0);
+  const ran = runtimeLabel(turn);
   return (
     <details className="hy-steps" open={open}>
-      <summary>How I got this · {G.howIGotThis(turn).lines[0]} · worked{secs} · {n} step{n === 1 ? '' : 's'} · {turn.parts ? countableParts(turn.parts).length : 0} of {turn.parts?.length ?? 0} parts sourced{turn.model ? ` · ${turn.model}` : ''}</summary>
+      <summary>How I got this · {G.howIGotThis(turn).lines[0]} · worked{secs} · {n} step{n === 1 ? '' : 's'} · {turn.parts ? countableParts(turn.parts).length : 0} of {turn.parts?.length ?? 0} parts sourced{turn.model ? ` · ${turn.model}` : ''}{ran ? ` · ${ran}` : ''}</summary>
       <ol>
+        {ran ? <li data-runtime={turn.runtime}>Ran on {ran}{turn.runtime === 'dsh' ? ' (dpr-checks skill, read-only dpr_* tools)' : ''}</li> : null}
         {calls.length
           ? calls.map((c, i) => <li key={i}>{STEP_LABEL[c.name] ?? c.name} · {c.sourced} source{c.sourced === 1 ? '' : 's'}</li>)
           : <li>{STEP_LABEL[turn.tool ?? ''] ?? turn.tool}</li>}
@@ -549,6 +611,8 @@ export function applyEvent(t: Turn, ev: AskEvent): Turn {
   const steps = [...(t.steps ?? [])];
   const finishOpen = () => steps.forEach((s, i) => { if (!s.done) steps[i] = {...s, done: true}; });
   switch (ev.type) {
+    case 'RUN_STARTED':
+      return {...t, ...(ev.runtime ? {runtime: String(ev.runtime)} : {}), ...(ev.preset ? {preset: String(ev.preset)} : {})};
     case 'STEP_STARTED':
       finishOpen();
       steps.push({key: `step-${String(ev.round)}`, label: String(ev.step), done: false});
@@ -559,13 +623,14 @@ export function applyEvent(t: Turn, ev: AskEvent): Turn {
       return {...t, steps, tool: String(ev.name)};
     case 'TOOL_CALL_RESULT': {
       const i = steps.findIndex(s => s.key === `tool-${String(ev.id)}`);
-      const label = `${STEP_LABEL[String(ev.name)] ?? String(ev.name)} · ${Number(ev.sourced ?? 0)} source${Number(ev.sourced) === 1 ? '' : 's'}`;
+      const label = ev.name === 'skill' ? STEP_LABEL.skill : `${STEP_LABEL[String(ev.name)] ?? String(ev.name)} · ${Number(ev.sourced ?? 0)} source${Number(ev.sourced) === 1 ? '' : 's'}`;
       if (i >= 0) steps[i] = {...steps[i], label, done: true};
       return {...t, steps};
     }
     case 'RUN_FINISHED': {
       const calls = (ev.calls as {name: string; sourced: number}[] | undefined) ?? [];
-      return {...t, pending: false, steps, model: String(ev.model ?? t.model ?? ''), calls, tokens: typeof ev.tokens === 'number' ? ev.tokens : null, parts: (ev.parts as AnswerPart[]) ?? [],
+      return {...t, pending: false, steps, model: String(ev.model ?? t.model ?? ''), calls,
+        runtime: ev.runtime ? String(ev.runtime) : t.runtime, preset: ev.preset ? String(ev.preset) : t.preset, fallback: ev.fallback ? String(ev.fallback) : null, tokens: typeof ev.tokens === 'number' ? ev.tokens : null, parts: (ev.parts as AnswerPart[]) ?? [],
         // AC1.10: follow-ups come from what this answer returned; the server's list is only a fallback.
         followUps: (() => { const f = followUpsFromParts((ev.parts as AnswerPart[]) ?? []); return f.length ? f : (ev.followUps as string[]) ?? []; })(), actions: (ev.actions as {label: string; screen: string}[]) ?? [],
         ms: t.t0 != null ? performance.now() - t.t0 : undefined, tool: calls.map(c => c.name).join(' + ') || 'no tool call'};

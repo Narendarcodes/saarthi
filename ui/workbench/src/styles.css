@@ -108,23 +108,32 @@ body { font-family: var(--font-family-body); background: var(--color-background-
 /* Evidence viewer (A20) */
 .hy-chip--link { cursor: pointer; font: inherit; background: inherit; }
 .hy-chip--link:hover, .hy-chip--link:focus-visible { text-decoration: underline; }
-.hy-viewer { width: min(1180px, calc(100vw - 48px)); max-height: calc(100vh - 48px); padding: 0; border: 1px solid var(--sa-line-strong); border-radius: 8px; }
+.hy-viewer { width: min(1180px, calc(100vw - 48px)); max-height: calc(100vh - 48px); padding: 0; border: 1px solid var(--sa-line-strong, var(--color-border)); border-radius: 8px; background: var(--sa-surface, var(--color-background-surface)); color: var(--sa-ink, var(--color-text-primary)); white-space: normal; }
 .hy-viewer::backdrop { background: rgb(0 0 0 / 0.45); }
-.hy-viewer__head { position: sticky; top: 0; z-index: 2; display: flex; gap: 12px; align-items: center; padding: 10px 16px; background: var(--sa-surface); border-bottom: 1px solid var(--sa-line); }
-.hy-viewer__title { margin: 0; font-size: 15px; font-weight: 600; }
-.hy-viewer__cell { font-size: 13px; color: var(--sa-muted); }
-.hy-viewer__note { font-size: 12px; padding: 1px 6px; border-radius: 4px; background: var(--sa-accent-tint); color: var(--sa-sev-minor); }
-.hy-viewer__close { margin-left: auto; border: 0; background: none; font-size: 18px; cursor: pointer; padding: 2px 8px; }
-.hy-viewer__body { display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 16px; background: var(--sa-sunk-2); overflow: auto; max-height: calc(100vh - 110px); }
-.hy-viewer__page { position: relative; background: var(--sa-surface); box-shadow: 0 1px 4px rgb(0 0 0 / 0.2); flex: none; }
-.hy-viewer__page[data-page-level='true'] { outline: 4px solid rgb(234 88 12 / 0.7); animation: hy-page-pulse 1.8s ease-out 1 forwards; }
-.hy-viewer__box { position: absolute; pointer-events: none; border: 3px solid var(--sa-highlight); border-radius: 2px; background: rgb(234 88 12 / 0.18); animation: hy-box-pulse 1.8s ease-out 1 forwards; }
-@keyframes hy-box-pulse {
-  0%, 60% { box-shadow: 0 0 0 0 rgb(234 88 12 / 0.6); border-color: var(--sa-highlight); background: rgb(234 88 12 / 0.22); }
-  30% { box-shadow: 0 0 0 10px rgb(234 88 12 / 0.15); }
-  100% { box-shadow: none; border-width: 2px; border-color: rgb(234 88 12 / 0.45); background: transparent; }
+.hy-viewer__head { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; row-gap: 6px; gap: 12px; align-items: center; min-width: 0; padding: 10px 16px; background: var(--sa-surface, var(--color-background-surface)); border-bottom: 1px solid var(--sa-line, var(--color-border)); }
+.hy-viewer__title { flex: 1 1 10rem; margin: 0; font-size: 15px; font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.hy-viewer__cell { font-size: 13px; color: var(--sa-muted, var(--color-text-secondary)); }
+.hy-viewer__note { font-size: 12px; padding: 1px 6px; border-radius: 4px; background: var(--sa-sev-major-bg, var(--color-background-muted)); color: var(--sa-sev-major, var(--color-text-warning)); }
+.hy-viewer__open { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: var(--sa-link, var(--color-text-accent)); text-decoration: none; padding: 4px 8px; border: 1px solid var(--sa-line, var(--color-border)); border-radius: 6px; white-space: nowrap; }
+.hy-viewer__open:hover { background: var(--sa-link-tint, var(--color-background-muted)); }
+.hy-viewer__open + .hy-viewer__close { margin-left: 4px; }
+.hy-viewer__close { margin-left: auto; border: 0; background: none; color: inherit; font-size: 18px; cursor: pointer; padding: 2px 8px; }
+.hy-viewer__body { display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 16px; background: var(--sa-sunk, var(--color-background-muted)); overflow: auto; max-height: calc(100vh - 110px); }
+.hy-viewer__page { position: relative; background: var(--sa-surface, var(--color-background-surface)); box-shadow: 0 1px 4px rgb(0 0 0 / 0.2); flex: none; }
+.hy-viewer__page[data-page-level='true'] { outline: 4px solid color-mix(in srgb, var(--sa-highlight, var(--color-warning)) 70%, transparent); animation: hy-page-pulse 1.8s ease-out 1 forwards; }
+.hy-viewer__box { position: absolute; pointer-events: none; border: 3px solid var(--sa-highlight, var(--color-warning)); border-radius: 2px; background: color-mix(in srgb, var(--sa-highlight, var(--color-warning)) 18%, transparent); animation: hy-box-pulse 1.8s ease-out 1 forwards; }
+/* At phone width the Open link shows only its arrow so title, Open and close stay on the header line; the cited range wraps below. */
+@media (max-width: 639px) {
+  .hy-viewer__open-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .hy-viewer__cell, .hy-viewer__note { order: 3; }
+  .hy-viewer__cell { flex-basis: 100%; }
 }
-@keyframes hy-page-pulse { 0%, 60% { outline-color: rgb(234 88 12 / 0.7); } 100% { outline-color: rgb(234 88 12 / 0.2); } }
+@keyframes hy-box-pulse {
+  0%, 60% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--sa-highlight, var(--color-warning)) 60%, transparent); border-color: var(--sa-highlight, var(--color-warning)); background: color-mix(in srgb, var(--sa-highlight, var(--color-warning)) 22%, transparent); }
+  30% { box-shadow: 0 0 0 10px color-mix(in srgb, var(--sa-highlight, var(--color-warning)) 15%, transparent); }
+  100% { box-shadow: none; border-width: 2px; border-color: color-mix(in srgb, var(--sa-highlight, var(--color-warning)) 45%, transparent); background: transparent; }
+}
+@keyframes hy-page-pulse { 0%, 60% { outline-color: color-mix(in srgb, var(--sa-highlight, var(--color-warning)) 70%, transparent); } 100% { outline-color: color-mix(in srgb, var(--sa-highlight, var(--color-warning)) 20%, transparent); } }
 @media (prefers-reduced-motion: reduce) { .hy-viewer__box, .hy-viewer__page { animation-duration: 0.01s; } }
 
 /* ---- v3 identity (owner 5 Dec 2026): Geist type (Latin subsets of the geist npm package 1.9.2, OFL-1.1, public/fonts/OFL-Geist.txt), NHAI logo in the shell, Saarthi logo only in Ask ---- */
@@ -260,6 +269,22 @@ h1, h2, h3 { letter-spacing: -0.02em; }
 .hy-saarthi__dot:nth-of-type(3) { animation-delay: .3s; }
 .hy-saarthi[data-state='replying'] .hy-saarthi__arm-r { animation: hy-sa-wave 1.3s ease-in-out 1; }
 .hy-saarthi[data-state='replying'] .hy-saarthi__hop { animation: hy-sa-hop .55s ease-out 1; }
+/* generating actions (owner 13 Dec 2026): reading / searching / writing; thinking keeps its bubble and adds a head tilt */
+.hy-saarthi__glass, .hy-saarthi__pencil { opacity: 0; transition: opacity .2s ease; }
+.hy-saarthi[data-state='searching'] .hy-saarthi__glass, .hy-saarthi[data-state='writing'] .hy-saarthi__pencil { opacity: 1; }
+.hy-saarthi[data-state='reading'] .hy-saarthi__scan { animation: hy-sa-scan 1.5s ease-in-out infinite; }
+.hy-saarthi[data-state='reading'] .hy-saarthi__bob { animation-duration: 2.4s; }
+.hy-saarthi[data-state='searching'] .hy-saarthi__arm-r { animation: hy-sa-search 1.6s ease-in-out infinite; }
+.hy-saarthi[data-state='searching'] .hy-saarthi__breathe { animation: hy-sa-lean 1.6s ease-in-out infinite; }
+.hy-saarthi[data-state='searching'] .hy-saarthi__mouth { d: path('M63 90.5 a3 2.6 0 1 0 6 0 a3 2.6 0 1 0 -6 0'); }
+.hy-saarthi[data-state='thinking'] .hy-saarthi__breathe { animation: hy-sa-tilt 2.2s ease-in-out infinite; }
+.hy-saarthi[data-state='writing'] .hy-saarthi__arm-r { animation: hy-sa-scribble .42s ease-in-out infinite alternate; }
+.hy-saarthi[data-state='writing'] .hy-saarthi__bob { animation-duration: 1.2s; }
+@keyframes hy-sa-scan { 0%, 100% { transform: translateX(-2.6px); } 45% { transform: translateX(2.6px); } 55% { transform: translateX(2.6px) translateY(.6px); } }
+@keyframes hy-sa-search { 0%, 100% { transform: rotate(-58deg) translate(0, 0); } 30% { transform: rotate(-44deg) translate(1px, -2px); } 65% { transform: rotate(-66deg) translate(-1px, 1px); } }
+@keyframes hy-sa-lean { 0%, 100% { transform: rotate(2deg); } 50% { transform: rotate(4deg); } }
+@keyframes hy-sa-tilt { 0%, 100% { transform: rotate(0deg); } 35% { transform: rotate(-4deg); } 70% { transform: rotate(2deg); } }
+@keyframes hy-sa-scribble { 0% { transform: rotate(-6deg); } 50% { transform: rotate(4deg) translateY(1px); } 100% { transform: rotate(-2deg) translateX(1.5px); } }
 @keyframes hy-sa-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
 @keyframes hy-sa-breathe { 0%, 100% { transform: scale(1, 1); } 50% { transform: scale(1.012, 1.03); } }
 @keyframes hy-sa-shadow { 0%, 100% { transform: scaleX(1); opacity: .12; } 50% { transform: scaleX(.88); opacity: .08; } }

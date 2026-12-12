@@ -79,5 +79,8 @@
   --sa-ask15-21: #9b1c1c;
   --sa-ask15-22: #e3efff;
   --sa-ask15-23: #1d4ed8;
+  --sa-ask15-24: #f1f3f4;
+  --sa-ask15-25: #e6e9ec;
+  --sa-ask15-26: light-dark(#4a463f, #d3cec4);
 }
 [data-density='compact'], [data-density='compact'] * { --sa-row: 28px; }

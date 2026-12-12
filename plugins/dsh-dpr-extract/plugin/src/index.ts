@@ -21,6 +21,10 @@ export interface Config {
   sidecarDir: string
   dsn?: string
   timeoutMs?: number
+  /** Register only these tools (an agent preset's read-only subset); absent registers all. */
+  tools?: string[]
+  /** Keys dropped (at any depth, with null values) from the result the model reads; absent returns it unchanged. */
+  omitKeys?: string[]
 }
 
 export const Config: z<Config> = z.object({
@@ -28,7 +32,16 @@ export const Config: z<Config> = z.object({
   sidecarDir: z.string().required(),
   dsn: z.string(),
   timeoutMs: z.number().default(300_000),
+  tools: z.array(z.string()),
+  omitKeys: z.array(z.string()),
 })
+
+/** Model-facing copy of a sidecar result without the `omit` keys and null values (lineage stays with the host). */
+export function prune(value: unknown, omit: ReadonlySet<string>): unknown {
+  if (Array.isArray(value)) return value.map(v => prune(v, omit))
+  if (!value || typeof value !== 'object') return value
+  return Object.fromEntries(Object.entries(value).filter(([k, v]) => !omit.has(k) && v != null).map(([k, v]) => [k, prune(v, omit)]))
+}
 
 type Param = ParameterPropertySpec
 const s = (description: string, required = true): Param =>
@@ -55,6 +68,11 @@ const SPECS: ReadonlyArray<{ name: DprToolName; description: string; parameters:
   { name: 'dpr_review', readOnly: false, description: 'Record an officer decision (accept / modify / reject / comment) on a finding. Only on explicit officer instruction.',
     parameters: { finding_id: s('Finding id'), action: s('accept | modify | reject | comment'), reviewer: s('Officer name'), reason: s('Required for modify/reject', false) } },
   { name: 'dpr_extract_status', readOnly: true, description: 'Extraction runs by engine and mode (mock/replay make no hardware claim).', parameters: { project: s('Project id') } },
+  // Spec 14: BOQ cost check results. Numbers are deterministic tool output (Python Decimal, confirmed by a LibreOffice recalc).
+  { name: 'dpr_boq_findings', readOnly: true, description: 'BOQ cost-workbook check results (BOQ-L* lengths, BOQ-A* arithmetic and RECAP): state, message, formula, cited Sheet!Cell inputs and computed values. Quote numbers exactly; never recompute.' + CITE,
+    parameters: { project: s('Project id') } },
+  { name: 'dpr_boq_items', readOnly: true, description: 'BOQ items (Quantity, Rate, Amount, recomputed Quantity x Rate, state, Sheet!Cell refs), TCS rows and RECAP lines. Quote numbers exactly; never recompute.' + CITE,
+    parameters: { project: s('Project id'), sheet: s('Abs-* sheet name, e.g. Abs-Toll', false), state: s('Passed | Failed | Not evaluated', false) } },
 ]
 
 /** Register all `dpr_*` tools on `ctx.tools`. */
@@ -63,7 +81,10 @@ export function apply(ctx: Context, config: Config): void {
     python: config.python ?? 'python3', cwd: config.sidecarDir, timeoutMs: config.timeoutMs ?? 300_000,
     ...(config.dsn === undefined ? {} : { dsn: config.dsn }),
   }
+  const only = config.tools?.length ? new Set(config.tools) : null
+  const omit = config.omitKeys?.length ? new Set(config.omitKeys) : null
   for (const spec of SPECS) {
+    if (only && !only.has(spec.name)) continue
     ctx.tools.register(defineTool({
       name: spec.name,
       description: spec.description,
@@ -73,7 +94,7 @@ export function apply(ctx: Context, config: Config): void {
       async execute(args, exec) {
         const res = await runSidecar(opts, spec.name, args as Record<string, unknown>, exec.signal)
         if (!res.ok) throw new Error(`${spec.name}: ${res.error}`)
-        return JSON.stringify(res.result)
+        return JSON.stringify(omit ? prune(res.result, omit) : res.result)
       },
     }))
   }

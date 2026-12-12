@@ -150,7 +150,7 @@ test('Gemini parity: source pill reads "first doc + N" and the sheet numbers eac
   assert.equal(sourcePill([]), null);
   const sheet = numberSourcesForSheet([lead, cards, draft]);
   assert.deepEqual(sheet.map(c => c.n), [1, 2, 3]);
-  assert.equal(sheet[0].title, 'Traffic Survey Report');
+  assert.equal(sheet[0].title, 'Traffic Survey');
   assert.equal(sheet[0].where, 'p. 134');
   assert.ok(sheet.every(c => c.resolved));
 });
@@ -160,4 +160,15 @@ test('Gemini parity: panel has the Gemini header, menus, starters, composer and 
     'Good response', 'Bad response', 'Redo', 'See response details', 'View sources', 'All sources', 'is AI and can make mistakes', 'Adapts to your question'])
     assert.ok(s.includes(t), t);
   assert.ok(!s.includes('motif="jaali"'), 'no halftone header strip; halftone only behind the greeting (owner 13 Dec)');
+});
+
+test('Owner 13 Dec: the mascot acts out each generating phase (reading, searching, thinking, writing, wave)', () => {
+  const step = (key: string, done: boolean) => ({key, done});
+  assert.equal(g.mascotAction({pending: true, steps: []}), 'reading');
+  assert.equal(g.mascotAction({pending: true, steps: [step('step-1', false)]}), 'reading');
+  assert.equal(g.mascotAction({pending: true, steps: [step('step-1', true), step('tool-a', false)]}), 'searching');
+  assert.equal(g.mascotAction({pending: true, steps: [step('tool-a', true), step('step-2', false)]}), 'thinking');
+  assert.equal(g.mascotAction({pending: false}, true), 'writing');
+  assert.equal(g.mascotAction({pending: false}, false, true), 'replying');
+  assert.equal(g.mascotAction({pending: false}), 'idle');
 });

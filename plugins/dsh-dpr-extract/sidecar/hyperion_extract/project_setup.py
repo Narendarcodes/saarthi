@@ -70,17 +70,22 @@ def import_folder(conn, args: dict, progress=None) -> dict:
     if not conn.execute("SELECT 1 FROM core.projects WHERE id=%s", (project,)).fetchone():
         raise SetupError("unknown project")
     folder = _safe_folder(args.get("folder"))
-    pdfs = sorted(p for p in folder.rglob("*") if p.suffix.lower() == ".pdf" and p.is_file())[:200]
+    office = set(registry.OFFICE_FORMATS) | registry.REJECTED_OFFICE
+    pdfs = sorted(p for p in folder.rglob("*") if (p.suffix.lower() == ".pdf" or p.suffix.lower() in office) and p.is_file())[:200]
     if not pdfs:
-        raise SetupError("no PDF files in that folder")
+        raise SetupError("no PDF or Office files in that folder")
     out = []
     for i, pdf in enumerate(pdfs):
         if progress:
             progress(i, len(pdfs), pdf.name)
         try:
-            c = doc_classify.classify(pdf)
-        except Exception as e:  # unreadable PDF: still listed, the officer decides
-            out.append({"file": pdf.name, "error": f"could not read PDF: {str(e)[:120]}"})
+            if pdf.suffix.lower() in office:  # Spec 14 B2a: registered as a source; the officer sets its type
+                registry.office_info(pdf)
+                c = {"doc_type": "other", "status": "needs_review", "basis": "Office source (.xlsx/.pptx): set its type"}
+            else:
+                c = doc_classify.classify(pdf)
+        except Exception as e:  # unreadable or rejected file: still listed, the officer decides
+            out.append({"file": pdf.name, "error": f"could not read file: {str(e)[:120]}"})
             continue
         reg = registry.register_document(conn, project, pdf, c["doc_type"], commit=progress is None)
         owner = conn.execute("SELECT sd.project_id FROM core.document_revisions dr JOIN core.source_documents sd ON sd.id=dr.source_document_id "

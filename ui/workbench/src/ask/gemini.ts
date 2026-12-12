@@ -153,3 +153,21 @@ export const newThread = <T>(now = Date.now()): Thread<T> => ({id: `t${now.toStr
 /* AC15.11 Honesty: offline banner text; AC15.12 no Ask on Model Hub. */
 export const offlineBanner = (bridgeUp: boolean) => (bridgeUp ? null : 'Assistant is offline. Answers need the review engine; nothing will be guessed.');
 export const askAllowedOn = (screen: string) => !/model[- ]?hub/i.test(screen);
+
+/**
+ * Mascot action for the latest Ask turn (owner 13 Dec 2026: "different actions while generating").
+ * reading = the question is being read (no tool yet); searching = a dpr_* tool is running;
+ * thinking = tool results are being read / the answer is being composed; writing = the lead is streaming;
+ * replying = one wave when the answer has landed; idle otherwise.
+ */
+export type MascotAction = 'idle' | 'reading' | 'searching' | 'thinking' | 'writing' | 'replying';
+export function mascotAction(t: {pending?: boolean; steps?: {key: string; done: boolean}[]}, streaming = false, waving = false): MascotAction {
+  if (t.pending) {
+    const steps = t.steps ?? [];
+    const open = [...steps].reverse().find(s => !s.done);
+    if (open?.key.startsWith('tool-')) return 'searching';
+    return steps.some(s => s.key.startsWith('tool-')) ? 'thinking' : 'reading';
+  }
+  if (streaming) return 'writing';
+  return waving ? 'replying' : 'idle';
+}

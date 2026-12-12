@@ -53,6 +53,8 @@
 @media (prefers-reduced-motion: reduce) { .hy-gem__spark--sm[data-spin='true'] { animation: none; } }
 .hy-gem__ready { margin: 0; font-family: 'Geist Serif', Georgia, serif; font-size: 28px; line-height: 1.25; font-weight: 400; letter-spacing: 0; color: var(--g-text); }
 .hy-gem__thinking { display: flex; align-items: center; gap: 8px; color: var(--g-sub); }
+.hy-gem__thinking[data-action] { min-height: 34px; margin-bottom: 2px; }
+.hy-gem__act { font-size: 12px; color: var(--g-sub); }
 
 /* Footer: starters, recent chat, composer card. */
 .hy-gem .hy-ask__composer { border-top: 0; padding: 0 12px 12px; display: flex; flex-direction: column; gap: 12px; }
@@ -135,3 +137,31 @@
 .hy-gem__hello.hy-halftone-host { overflow: hidden; border-radius: 16px; }
 .hy-gem__hello .hy-ask__greet { font-size: 26px; text-align: center; }
 .hy-gem__hello .hy-ask__intro { text-align: center; max-width: 30ch; margin: 6px auto 0; background: var(--g-bg, var(--sa-ask15-16)); border-radius: 8px; padding: 2px 6px; }
+
+/* Owner 13 Dec 2026: brief answer + PDF source chips (Gemini/ChatGPT parity) */
+.hy-answer--brief .hy-answer__lead{font-size:15px;line-height:1.55;margin:0 0 12px}
+.hy-brief{margin:0 0 4px;padding-left:20px}
+.hy-brief li{font-size:14.5px;line-height:1.6;margin-bottom:12px}
+.hy-srcchip{display:inline-flex;align-items:center;gap:5px;vertical-align:middle;background:var(--hy-chip-bg,var(--sa-ask15-24));border-radius:999px;padding:2px 9px 2px 6px;font-size:12px;line-height:18px;color:inherit;opacity:.85;margin-left:4px;white-space:nowrap}
+.hy-srcchip__pg,.hy-srcchip__more{opacity:.6}
+.hy-gem__src{display:flex !important;align-items:center;gap:12px}
+.hy-gem__src-txt{min-width:0;flex:1}
+.hy-gem__src-n{margin-left:auto;opacity:.5;font-size:12px}
+.hy-pdf{flex:none}
+
+/* Owner 13 Dec 2026: evidence appears only after the lead has streamed; chips and sheet rows open the PDF */
+.hy-gem__answer[data-streaming="true"] .hy-brief,
+.hy-gem__answer[data-streaming="true"] .hy-answer__sec,
+.hy-gem__answer[data-streaming="true"] .hy-gem__explore,
+.hy-gem__answer[data-streaming="true"] .hy-gem__actions,
+.hy-gem__answer[data-streaming="true"] .hy-gem__disclaimer{display:none}
+.hy-gem__answer .hy-brief,.hy-gem__answer .hy-gem__explore,.hy-gem__answer .hy-gem__actions{animation:hyFadeUp .35s ease both}
+@keyframes hyFadeUp{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+button.hy-srcchip{border:0;font:inherit;font-size:12px;cursor:pointer}
+button.hy-srcchip:hover{opacity:1;background:var(--hy-chip-bg-hover,var(--sa-ask15-25))}
+.hy-gem__src-btn{display:flex;align-items:center;gap:12px;width:100%;background:none;border:0;padding:0;font:inherit;color:inherit;text-align:left;cursor:pointer}
+span.hy-gem__src-btn{cursor:default}
+.hy-gem__src-txt{display:flex;flex-direction:column}
+
+/* Ask + > Upload files: one status row per PDF (owner 13 Dec 2026). */
+.hy-gem__uploads{list-style:none;margin:0 0 6px;padding:0;display:flex;flex-direction:column;gap:4px}

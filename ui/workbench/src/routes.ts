@@ -38,18 +38,20 @@ export const EVAL_TABS = [
   {id: 'by-check', label: 'By check'},
   {id: 'by-document', label: 'By document'},
   {id: 'by-chainage', label: 'By chainage'},
+  // Spec 14 G4: BOQ cost check (cost workbook vs DPR; numbers from the BOQ tools only).
+  {id: 'boq', label: 'BOQ'},
 ] as const;
 export type EvalTab = (typeof EVAL_TABS)[number]['id'];
 
-/** Filters carried in an Evaluation Centre link: ?result=Failed&check=<key>&area=<area>&doc=<name>. */
-export type EvalQuery = {result?: string; check?: string; area?: string; doc?: string};
+/** Filters carried in an Evaluation Centre link: ?result=Failed&check=<key>&area=<area>&doc=<name>; BOQ tab: ?section=items&sheet=<sheet>. */
+export type EvalQuery = {result?: string; check?: string; area?: string; doc?: string; section?: string; sheet?: string};
 
 export type Route =
   | {kind: 'workspace'; screen: WorkspaceScreenId}
   | {kind: 'project'; projectId: string; screen: ProjectScreenId; tab?: EvalTab; query?: EvalQuery};
 
 const DEFAULT_ROUTE: Route = {kind: 'workspace', screen: 'projects'};
-const QUERY_KEYS = ['result', 'check', 'area', 'doc'] as const;
+const QUERY_KEYS = ['result', 'check', 'area', 'doc', 'section', 'sheet'] as const;
 
 function readQuery(q: string): EvalQuery {
   const p = new URLSearchParams(q);

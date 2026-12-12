@@ -18,13 +18,14 @@ import {FindingDecision} from './FindingDecision';
 import {CoverageMap} from './CoverageMap';
 import {ChecklistW3} from './ChecklistW3';
 import {Corridor} from './Corridor';
+import {BoqTab} from './BoqTab';
 import '../review/w1.css';
 import '../review/w4.css';
 import '../review/s02.css';
 
 /**
  * Evaluation Centre (Spec 02 AC2.5-AC2.8): the single work list. Tabs By check / By document / By chainage
- * (the old Corridor screen). Filters live in the link (?result=, ?check=, ?area=, ?doc=), so the Overview can
+ * (the old Corridor screen) / BOQ (Spec 14 G4, cost workbook checks). Filters live in the link (?result=, ?check=, ?area=, ?doc=), so the Overview can
  * open it already filtered. Every row names its two sides "DPR" and "Standard". No sample data.
  */
 const go = (href: string) => { window.location.hash = href; };
@@ -44,7 +45,7 @@ export function EvaluationCentre({projectId, tab = 'by-check', query = {}}: {pro
     return <FindingDecision findings={snapshot.findings} finding={finding} entries={review.log.get(finding.id)} status={review.status}
       reviewer={review.reviewer} save={review.save} onBack={back} onOpenFinding={k => go(evalHref(projectId, tab, {...query, check: k}))} />;
   }
-  if (!loaded && tab !== 'by-chainage') return <Spinner label="Loading checks" />;
+  if (!loaded && tab !== 'by-chainage' && tab !== 'boq') return <Spinner label="Loading checks" />;
 
   const openCount = checks.filter(c => c.result !== 'Passed').length;
   return (
@@ -66,6 +67,8 @@ export function EvaluationCentre({projectId, tab = 'by-check', query = {}}: {pro
 
       {tab === 'by-chainage' ? (
         <div className="hy-ec__chainage"><Corridor projectId={projectId} /></div>
+      ) : tab === 'boq' ? (
+        <BoqTab projectId={projectId} query={query} />
       ) : !snapshot && !corridor ? (
         <p className="hy-w1__muted">No review results for this project yet. <a href="#/help#setup">How to add a project</a></p>
       ) : tab === 'by-document' ? (
