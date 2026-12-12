@@ -156,8 +156,8 @@ test('Gemini parity: source pill reads "first doc + N" and the sheet numbers eac
 });
 test('Gemini parity: panel has the Gemini header, menus, starters, composer and action row', () => {
   const s = readGem(new URL('../src/ask/AskSidebar.tsx', import.meta.url), 'utf8');
-  for (const t of ['Ready when you are', 'Pop-out chat', 'More chats', 'Settings and help', 'Move here', 'Sharing &lsquo;', 'To explore this further:',
+  for (const t of ['G.greeting(auth.user?.name)', 'HalftoneShader motif="rangoli"', 'Pop-out chat', 'More chats', 'Settings and help', 'Move here', 'Sharing &lsquo;', 'To explore this further:',
     'Good response', 'Bad response', 'Redo', 'See response details', 'View sources', 'All sources', 'is AI and can make mistakes', 'Adapts to your question'])
     assert.ok(s.includes(t), t);
-  assert.ok(!s.includes('HalftoneShader'), 'no halftone header');
+  assert.ok(!s.includes('motif="jaali"'), 'no halftone header strip; halftone only behind the greeting (owner 13 Dec)');
 });

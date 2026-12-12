@@ -3,7 +3,7 @@
 .hy-gem { --g-bg: light-dark(#ffffff, #1b1c1d); --g-card: light-dark(#f0f4f9, #282a2c); --g-card-2: light-dark(#e9eef6, #333537);
   --g-text: light-dark(#1f1f1f, #e3e3e3); --g-sub: light-dark(#444746, #c4c7c5); --g-muted: light-dark(#5f6368, #9aa0a6);
   --g-line: light-dark(#dde3ea, #3c4043); --g-hover: light-dark(rgba(68,71,70,.08), rgba(227,227,227,.08)); --g-accent: light-dark(#0b57d0, #a8c7fa);
-  font-family: 'Google Sans Text', 'Google Sans', Roboto, system-ui, -apple-system, 'Segoe UI', sans-serif; color: var(--g-text);
+  font-family: var(--font-family-body, 'Geist'), ui-sans-serif, system-ui, sans-serif; color: var(--g-text);
   padding: 8px; gap: 0; background: var(--color-background-body); }
 .hy-gem .hy-ask__card { position: relative; background: var(--g-bg); border: 0; border-radius: 16px; box-shadow: 0 1px 3px rgba(0,0,0,.12), 0 4px 16px rgba(0,0,0,.08); }
 .hy-gem[data-mode='expanded'] .hy-ask__card { border-radius: 16px; }
@@ -51,7 +51,7 @@
 .hy-gem__spark--sm[data-spin='true'] { animation: hy-gem-spin 1.6s linear infinite; }
 @keyframes hy-gem-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .hy-gem__spark--sm[data-spin='true'] { animation: none; } }
-.hy-gem__ready { margin: 0; font-family: 'Google Sans', system-ui, sans-serif; font-size: 28px; line-height: 1.25; font-weight: 400; letter-spacing: 0; color: var(--g-text); }
+.hy-gem__ready { margin: 0; font-family: 'Geist Serif', Georgia, serif; font-size: 28px; line-height: 1.25; font-weight: 400; letter-spacing: 0; color: var(--g-text); }
 .hy-gem__thinking { display: flex; align-items: center; gap: 8px; color: var(--g-sub); }
 
 /* Footer: starters, recent chat, composer card. */
@@ -133,3 +133,6 @@
 .hy-gem .hy-answer__sec { border: 0 !important; padding-top: 0; }
 .hy-gem .hy-answer > * + * { border-top: 0 !important; }
 .hy-gem__mascot { display: grid; place-items: center; }
+.hy-gem__hello.hy-halftone-host { overflow: hidden; border-radius: 16px; }
+.hy-gem__hello .hy-ask__greet { font-size: 26px; text-align: center; }
+.hy-gem__hello .hy-ask__intro { text-align: center; max-width: 30ch; margin: 6px auto 0; background: var(--g-bg, #fff); border-radius: 8px; padding: 2px 6px; }
