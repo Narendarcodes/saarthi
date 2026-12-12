@@ -4,7 +4,7 @@ import {Button} from '@astryxdesign/core/Button';
 import {HStack} from '@astryxdesign/core/HStack';
 import {Icon} from '@astryxdesign/core/Icon';
 import {Text} from '@astryxdesign/core/Text';
-import {EvidenceChip, UnverifiedChip, type EvidenceSource} from '../evidence/EvidenceChip';
+import {UnverifiedChip} from '../evidence/EvidenceChip';
 import {AnswerView, countableParts} from './answerRegistry';
 import {planQuestion, toParts, type AskContext} from './toolAnswer';
 import type {AnswerPart} from './answerRegistry';
@@ -15,6 +15,7 @@ import '../review/s02.css';
 import './ask15.css';
 import './askGemini.css';
 import {GIcon} from './gicons';
+import {PdfIcon} from './pdfIcon';
 import {HalftoneShader} from '../brand/HalftoneShader';
 import {numberSourcesForSheet} from './sourcesSheet';
 import {askStatus} from './status.ts';
@@ -429,10 +430,12 @@ function SourcesSheet({parts, onClose}: {parts: AnswerPart[]; onClose: () => voi
       <ol className="hy-gem__srcs">
         {cites.map(c => (
           <li key={c.n} className="hy-gem__src" data-resolved={c.resolved ? 'true' : 'false'}>
-            <div className="hy-gem__src-site"><GIcon name="doc" />{c.kind}</div>
-            <div className="hy-gem__src-t">{c.title}</div>
-            <div className="hy-gem__src-x">{c.resolved ? c.where : 'Source not in library'}</div>
-            <div className="hy-gem__src-open"><EvidenceChip source={c.src as EvidenceSource} /></div>
+            <PdfIcon size={26} />
+            <div className="hy-gem__src-txt">
+              <div className="hy-gem__src-t">{c.title}</div>
+              <div className="hy-gem__src-x">{c.resolved ? `${c.kind} · ${c.where}` : 'Source not in library'}</div>
+            </div>
+            <span className="hy-gem__src-n">{c.n}</span>
           </li>
         ))}
       </ol>

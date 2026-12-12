@@ -150,7 +150,7 @@ test('Gemini parity: source pill reads "first doc + N" and the sheet numbers eac
   assert.equal(sourcePill([]), null);
   const sheet = numberSourcesForSheet([lead, cards, draft]);
   assert.deepEqual(sheet.map(c => c.n), [1, 2, 3]);
-  assert.equal(sheet[0].title, 'Traffic Survey Report');
+  assert.equal(sheet[0].title, 'Traffic Survey');
   assert.equal(sheet[0].where, 'p. 134');
   assert.ok(sheet.every(c => c.resolved));
 });

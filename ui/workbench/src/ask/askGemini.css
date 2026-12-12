@@ -136,3 +136,14 @@
 .hy-gem__hello.hy-halftone-host { overflow: hidden; border-radius: 16px; }
 .hy-gem__hello .hy-ask__greet { font-size: 26px; text-align: center; }
 .hy-gem__hello .hy-ask__intro { text-align: center; max-width: 30ch; margin: 6px auto 0; background: var(--g-bg, #fff); border-radius: 8px; padding: 2px 6px; }
+
+/* Owner 13 Dec 2026: brief answer + PDF source chips (Gemini/ChatGPT parity) */
+.hy-answer--brief .hy-answer__lead{font-size:15px;line-height:1.55;margin:0 0 12px}
+.hy-brief{margin:0 0 4px;padding-left:20px}
+.hy-brief li{font-size:14.5px;line-height:1.6;margin-bottom:12px}
+.hy-srcchip{display:inline-flex;align-items:center;gap:5px;vertical-align:middle;background:var(--hy-chip-bg,#f1f3f4);border-radius:999px;padding:2px 9px 2px 6px;font-size:12px;line-height:18px;color:inherit;opacity:.85;margin-left:4px;white-space:nowrap}
+.hy-srcchip__pg,.hy-srcchip__more{opacity:.6}
+.hy-gem__src{display:flex !important;align-items:center;gap:12px}
+.hy-gem__src-txt{min-width:0;flex:1}
+.hy-gem__src-n{margin-left:auto;opacity:.5;font-size:12px}
+.hy-pdf{flex:none}
