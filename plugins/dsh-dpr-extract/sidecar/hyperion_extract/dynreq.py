@@ -157,13 +157,36 @@ def evaluate(spec: dict, facts: dict, project: dict) -> dict:
 
 
 # ---------- LLM (dev: Mistral via OpenAI-compatible API; never decides pass/fail) ----------
+def _is_local(url: str) -> bool:
+    """#27, same rule as llm-providers.mjs isLocal: exact localhost, loopback, RFC 1918, IPv6 ULA/link-local."""
+    import ipaddress
+    from urllib.parse import urlsplit
+    try:
+        h = (urlsplit(url).hostname or "").lower()
+    except ValueError:
+        return False
+    if h in ("localhost", "::1"):
+        return True
+    try:
+        ip = ipaddress.ip_address(h)
+    except ValueError:
+        return False
+    nets = ("127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16") if ip.version == 4 else ("::1/128", "fc00::/7", "fe80::/10")
+    return any(ip in ipaddress.ip_network(n) for n in nets)
+
+
 def _llm(messages: list[dict]) -> str:
     base, model, key = os.environ.get("HYPERION_LLM_BASE_URL"), os.environ.get("HYPERION_LLM_MODEL"), os.environ.get("HYPERION_LLM_API_KEY", "")
     if not (base and model):
         raise RuntimeError("no LLM configured (HYPERION_LLM_BASE_URL / HYPERION_LLM_MODEL)")
+    if not _is_local(base) and os.environ.get("SAARTHI_ALLOW_REMOTE_LLM") != "1":
+        raise RuntimeError(f"REMOTE_LLM_BLOCKED: {base} is not a local model; set SAARTHI_ALLOW_REMOTE_LLM=1 to allow it")
+    headers = {"content-type": "application/json"}
+    if key:
+        headers["authorization"] = f"Bearer {key}"
     req = urllib.request.Request(base.rstrip("/") + "/chat/completions", method="POST",
                                  data=json.dumps({"model": model, "messages": messages, "temperature": 0, "response_format": {"type": "json_object"}}).encode(),
-                                 headers={"content-type": "application/json", "authorization": f"Bearer {key}"})
+                                 headers=headers)
     with urllib.request.urlopen(req, timeout=90) as r:
         return json.load(r)["choices"][0]["message"]["content"]
 

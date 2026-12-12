@@ -45,7 +45,7 @@ register('llm', {schema: LLM_SCHEMA, admin: true, base: envBase, validate: valid
 // Loopback or LAN-private (RFC 1918, IPv6 ULA/link-local). Anything else is remote.
 export const isLocal = url => {
   let h; try { h = new URL(url).hostname.toLowerCase().replace(/^\[|\]$/g, ''); } catch { return false; }
-  if (h === 'localhost' || h.endsWith('.localhost') || h === '::1') return true;
+  if (h === 'localhost' || h === '::1') return true;  // #27: exact localhost only (*.localhost is not ours to trust)
   const m = /^(\d{1,3})\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/.exec(h);
   if (m) { const [a, b] = [+m[1], +m[2]]; return a === 127 || a === 10 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31); }
   return /^f[cd][0-9a-f]{2}:/.test(h) || /^fe[89ab][0-9a-f]:/.test(h);
@@ -97,7 +97,11 @@ export async function directory(opts = {}) {
 /** List models an endpoint offers (Hyperion discoverModels). Key comes from the credential store, never the browser. */
 export async function discoverModels({baseUrl, apiKeyEnv} = {}, opts = {}) {
   if (!/^https?:\/\/[^\s]+$/.test(baseUrl ?? '')) return [400, {ok: false, error: 'enter a valid base URL'}];
-  const key = apiKeyEnv ? resolveSecret(apiKeyEnv, opts.credFile, opts.env ?? process.env) : null;
+  const env = opts.env ?? process.env;
+  // #27: the stored key goes only to a local endpoint, or to a remote one when both remote opt-ins are set.
+  const v = opts.settings ?? get('llm', opts.file, env);
+  const mayKey = isLocal(baseUrl) || remoteAllowed(v, env);
+  const key = apiKeyEnv && mayKey ? resolveSecret(apiKeyEnv, opts.credFile, env) : null;
   try {
     const r = await (opts.fetchImpl ?? fetch)(`${baseUrl.replace(/\/+$/, '')}/models`, {redirect: 'error', headers: key ? {authorization: `Bearer ${key}`} : {}, signal: AbortSignal.timeout(8000)});
     if (!r.ok) return [200, {ok: false, error: r.status === 401 ? 'The provider refused the key (401)' : `The provider answered HTTP ${r.status}`}];
