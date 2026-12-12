@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {numbersIn, unsourcedNumbers} from '../server/quoted-numbers.mjs';
-import {PRESET_DIR} from '../server/dsh-ask.mjs';
+import {PRESET_DIR, toDshParts} from '../server/dsh-ask.mjs';
 import {ASK_TOOLS} from '../server/dpr-bridge.mjs';
 
 // Shaped like dpr_boq_findings after omitKeys (synthetic values).
@@ -46,4 +46,20 @@ test('AC14.16 a number the model computed, rounded or converted is caught', () =
   assert.deepEqual(unsourcedNumbers('BOQ-A4: total ₹123.46 crore', tool), ['123.46']);
   assert.deepEqual(unsourcedNumbers('BOQ-L1: short 7656 m', tool), ['7656']);
   assert.deepEqual(numbersIn('BOQ-L1 G12 R4 p.15 Δ 0.00 ₹7,90,07,95,909.51'), ['0.00', '7900795909.51']);
+});
+
+test('AC14.15 BOQ lines cite only [Sheet!Cell]: persona and skill forbid p.N, and a "[workbook.xlsx p.N]" the model adds is dropped', () => {
+  const yml = readFileSync(join(PRESET_DIR, 'saarthi.patch.yml'), 'utf8');
+  assert.match(yml, /\[Sheet!Cell\] only, never a \[document p\.N\]/);
+  const skill = readFileSync(join(PRESET_DIR, 'skills/boq-checks/SKILL.md'), 'utf8');
+  assert.match(skill, /cite only \[Sheet!Cell\], never `\[document p\.N\]`/);
+  const parts = toDshParts([
+    "BOQ-L1: workbook TCS covers 34723 m of 56230 m (short 21507 m) ['TCS Schedule'!B7:B59] [Cost Estimate - Road works (R4) (15.09.2026).xlsx p.1]",
+    "BOQ-A1: 140/144 priced items [Abs-* sheets] [Cost Estimate (R4).XLSX p. 3].",
+    'TR-3: traffic differs [Main Report (R2) p.15]',
+  ].join('\n'), []);
+  assert.equal(parts[0].text, "BOQ-L1: workbook TCS covers 34723 m of 56230 m (short 21507 m) ['TCS Schedule'!B7:B59]");
+  assert.equal(parts[1].text, 'BOQ-A1: 140/144 priced items [Abs-* sheets].');
+  assert.equal(parts[2].text, 'TR-3: traffic differs [Main Report (R2) p.15]');
+  assert.ok(parts.every(p => !/xlsx p\.\d/i.test(p.text)));
 });

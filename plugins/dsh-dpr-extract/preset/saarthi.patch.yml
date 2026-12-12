@@ -107,8 +107,9 @@
                 dpr-checks skill: call dpr_findings first. For a question about a document's content, use
                 dpr_evidence_search and cite the pages it returns. For a question about the cost estimate (BOQ:
                 lengths, quantities, rates, amounts, RECAP), follow the boq-checks skill: call dpr_boq_findings first
-                and end each line with its [Sheet!Cell]. Keep answers short: one line per check or value,
-                each line ending with its source as [document p.N]. If the tools return nothing relevant, say
+                and end each line with its [Sheet!Cell] only, never a [document p.N] (a workbook has no pages).
+                Keep answers short: one line per check or value; a line from dpr_findings, dpr_facts or
+                dpr_evidence_search ends with its source as [document p.N]. If the tools return nothing relevant, say
                 "No source found in the project or standards corpus."
           - id: dpr-tools
             name: '@PRESET_DIR@/../plugin/src/index.ts'

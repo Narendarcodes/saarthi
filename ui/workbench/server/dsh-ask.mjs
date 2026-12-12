@@ -109,7 +109,9 @@ export function toDshParts(text, pool) {
     const src = sourcesForLine(line, pool);
     // A sourced line shows its PDF chips, so the model's trailing "[document p.N]" text is dropped; an unsourced
     // line keeps it so the officer still sees what was claimed (rendered Unverified).
-    const shown = src.length ? line.replace(/(?:\s*\[[^\]]*\bp\.?\s?\d[^\]]*\])+(\s*[.;]?)\s*$/i, '$1').trim() || line : line;
+    // A workbook has no pages: a "[<file>.xlsx p.N]" the model appends to a BOQ line is dropped (its [Sheet!Cell] stays).
+    const noXlsxPage = line.replace(/\s*\[[^\]]*\.xls[xm]?\b[^\]]*\bp\.?\s?\d+[^\]]*\]/gi, '').trim() || line;
+    const shown = src.length ? noXlsxPage.replace(/(?:\s*\[[^\]]*\bp\.?\s?\d[^\]]*\])+(\s*[.;]?)\s*$/i, '$1').trim() || noXlsxPage : noXlsxPage;
     const part = {kind: 'EvidenceCard', title: 'Answer', text: shown};
     return src.length ? {...part, sources: src} : part;
   });
