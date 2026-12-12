@@ -102,6 +102,21 @@ function liveSnapshot(cwd, project) {
   });
 }
 
+/**
+ * DNS-rebinding guard: the API answers only when the Host header names this machine. A page on another site can
+ * point its own hostname at 127.0.0.1, so a loopback socket alone does not prove the caller is the workbench.
+ * Allowed: localhost, 127.0.0.1, [::1], the SAARTHI_HOST bind address, and SAARTHI_ALLOWED_HOSTS (comma list). Any port.
+ */
+export function hostAllowed(hostHeader, env = process.env) {
+  const raw = String(hostHeader || '').trim().toLowerCase();
+  if (!raw) return false;
+  const name = raw.startsWith('[') ? raw.slice(0, raw.indexOf(']') + 1) : raw.replace(/:\d+$/, '');
+  const ok = new Set(['localhost', '127.0.0.1', '[::1]']);
+  const bind = String(env.SAARTHI_HOST || '').trim().toLowerCase();
+  if (bind && bind !== '0.0.0.0' && bind !== '::') ok.add(bind.includes(':') && !bind.startsWith('[') ? `[${bind}]` : bind);
+  for (const h of String(env.SAARTHI_ALLOWED_HOSTS || '').split(',')) if (h.trim()) ok.add(h.trim().toLowerCase());
+  return ok.has(name);
+}
 /** Officer identity recorded on every decision (W4). Set by whoever runs the bridge, never by the page. */
 /** CSRF stop-gap for POSTs: x-saarthi-client: workbench, and Origin (when sent) must match Host. */
 export function postAllowed(h) {
@@ -120,6 +135,7 @@ export const reviewerName = () => (process.env.HYPERION_REVIEWER || '').trim() |
 export function createApi({cwd = process.env.HYPERION_SIDECAR_DIR} = {}) {
   return (req, res) => {
     if (!LOOPBACK.has(req.socket.remoteAddress || '')) return send(res, 403, {ok: false, error: 'loopback only'});
+    if (!hostAllowed(req.headers.host)) return send(res, 403, {ok: false, error: 'host not allowed'});
     if (!cwd) return send(res, 404, {ok: false, error: 'bridge disabled: HYPERION_SIDECAR_DIR not set'});
     // Audit P0-4 stop-gap: every write/POST must carry the workbench header and come from this origin.
     // A cross-site form or fetch cannot set a custom header without a CORS preflight, which we never grant.
