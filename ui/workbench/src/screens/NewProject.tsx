@@ -2,6 +2,7 @@ import {useCallback, useEffect, useState} from 'react';
 import {Badge} from '@astryxdesign/core/Badge';
 import {Spinner} from '@astryxdesign/core/Spinner';
 import '../review/engine.css';
+import {ACTIVE, jobKey, jobLine, jobsUrl, POLL_MS, type Job} from '../setup/jobModel';
 import {completenessLine, docRow, DOC_TYPES, formErrors, type Completeness, type SetupDoc} from '../setup/setupModel';
 
 /**
@@ -24,6 +25,7 @@ export function NewProject() {
   const [comp, setComp] = useState<Completeness | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string[]>([]);
+  const [job, setJob] = useState<Job | null>(null);
 
   const load = useCallback((id: string) => fetch(`/api/dpr/setup/docs?project=${encodeURIComponent(id)}`).then(r => r.json())
     .then(j => { if (j?.ok) { setDocs(j.result.documents); setComp(j.result.completeness); } }).catch(() => {}), []);
@@ -48,16 +50,38 @@ export function NewProject() {
     setPid(j.result.id);
     window.location.hash = `#/new-project?id=${encodeURIComponent(j.result.id)}`;
   };
+  // Spec 08 T8.4: import runs as a background job; poll every second, and pick it up again after a reload.
+  useEffect(() => {
+    if (!pid) return;
+    const id = job?.id ?? localStorage.getItem(jobKey(pid));
+    if (!id || (job && !ACTIVE.has(job.state))) return;
+    let stop = false;
+    const tick = () => fetch(jobsUrl(pid, id)).then(r => r.json()).then(j => {
+      if (stop) return;
+      if (!j?.ok) { localStorage.removeItem(jobKey(pid)); return setJob(null); }
+      const next: Job = j.result.job;
+      setJob(next);
+      if (!ACTIVE.has(next.state)) { localStorage.removeItem(jobKey(pid)); setErr(jobLine(next).errors); void load(pid); }
+    }).catch(() => {});
+    void tick();
+    const t = setInterval(tick, POLL_MS);
+    return () => { stop = true; clearInterval(t); };
+  }, [pid, job?.id, job?.state, load]);
   const doImport = async () => {
     if (!pid || !folder.trim()) return setErr(['Enter the folder that holds the DPR PDFs']);
-    setErr([]); setBusy('Importing and classifying');
-    const j = await post({action: 'import', project: pid, folder: folder.trim()}).catch(() => null);
-    setBusy(null);
+    setErr([]);
+    const j = await fetch(jobsUrl(pid), {method: 'POST', headers: H, body: JSON.stringify({kind: 'setup_import', args: {folder: folder.trim()}})})
+      .then(r => r.json()).catch(() => null);
     if (!j?.ok) return setErr([j?.error ?? 'Import failed']);
-    const failed = (j.result.documents as SetupDoc[]).filter(d => d.error).map(d => `${d.file}: ${d.error}`);
-    setErr(failed);
-    void load(pid);
+    localStorage.setItem(jobKey(pid), j.result.job.id);
+    setJob(j.result.job);
   };
+  const cancelImport = async () => {
+    if (!pid || !job) return;
+    const j = await fetch(jobsUrl(pid, job.id, true), {method: 'POST', headers: H}).then(r => r.json()).catch(() => null);
+    if (j?.ok) setJob(j.result.job);
+  };
+  const running = !!job && ACTIVE.has(job.state);
   const setType = async (revision_id: string, doc_type: string) => {
     if (!pid) return;
     setBusy('Saving type');
@@ -100,8 +124,15 @@ export function NewProject() {
               <span>Folder with the DPR PDFs (on this machine)</span>
               <input value={folder} onChange={e => setFolder(e.target.value)} placeholder="/data/home/saarthi/src/inputs/NH-753B" />
             </label>
-            <button type="button" className="hy-hw__btn hy-hw__btn--primary" onClick={doImport} disabled={!!busy}>Import and classify</button>
+            <button type="button" className="hy-hw__btn hy-hw__btn--primary" onClick={doImport} disabled={!!busy || running}>Import and classify</button>
           </div>
+          {job ? (
+            <div className="hy-np__row" role="status" aria-live="polite">
+              {running ? <progress max={100} value={job.progress} aria-label="Import progress" /> : null}
+              <span className="hy-eng__muted">{jobLine(job).label}</span>
+              {running && !job.cancel_requested ? <button type="button" className="hy-hw__btn" onClick={cancelImport}>Cancel</button> : null}
+            </div>
+          ) : null}
         </section>
       ) : null}
       {busy ? <Spinner label={busy} /> : null}

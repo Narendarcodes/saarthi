@@ -12,6 +12,7 @@ import {handleReview} from './review.mjs';
 import {askLogArgs} from './asklog.mjs';
 import {draftLetter} from './letter-llm.mjs';
 import {handleSetup} from './setup.mjs';
+import {isJobsUrl, makeJobs, spawnPythonRunner} from './jobs.mjs';
 import {handleKb} from './kb.mjs';
 import {authEnabled, gate, login, logout, sessionFrom, publicUser} from './auth.mjs';
 import {describe as describeSettings, mutate as mutateSettings} from './settings.mjs';
@@ -24,6 +25,7 @@ const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 
 // Spec 08 T8.3: one long-lived tool server per sidecar dir; SAARTHI_WORKER=0 keeps the old process-per-call path.
 const workers = new Map();
+const jobRunners = new Map();
 function runTool(cwd, name, args) {
   if (process.env.SAARTHI_WORKER !== '0') {
     if (!workers.has(cwd)) workers.set(cwd, makeToolWorker({cwd}));
@@ -279,6 +281,17 @@ export function createApi({cwd = process.env.HYPERION_SIDECAR_DIR} = {}) {
       req.on('data', c => { body += c; if (body.length > 16384) req.destroy(); });
       req.on('end', async () => {
         const [code, out] = await handleKb(req.method, req.url, body, who(), project, (n, a) => runTool(cwd, n, a));
+        send(res, code, out);
+      });
+      return;
+    }
+    // Spec 08 T8.4: background jobs with progress and cancel (one runner process per job).
+    if (isJobsUrl(req.url)) {
+      if (!jobRunners.has(cwd)) jobRunners.set(cwd, makeJobs({run: (n, a) => runTool(cwd, n, a), spawnRunner: spawnPythonRunner(cwd)}));
+      let body = '';
+      req.on('data', c => { body += c; if (body.length > 16384) req.destroy(); });
+      req.on('end', async () => {
+        const [code, out] = await jobRunners.get(cwd).handle(req.method, req.url, body, who());
         send(res, code, out);
       });
       return;

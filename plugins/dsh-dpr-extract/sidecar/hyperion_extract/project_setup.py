@@ -63,7 +63,9 @@ def _safe_folder(folder: str) -> Path:
     return p
 
 
-def import_folder(conn, args: dict) -> dict:
+def import_folder(conn, args: dict, progress=None) -> dict:
+    """progress(i, n, file) is called before each document (T8.4 jobs); with it, each document is committed
+    whole (revision + classification) or not at all, so a cancel leaves no half-registered revision."""
     project = str(args.get("project") or "")
     if not conn.execute("SELECT 1 FROM core.projects WHERE id=%s", (project,)).fetchone():
         raise SetupError("unknown project")
@@ -72,13 +74,15 @@ def import_folder(conn, args: dict) -> dict:
     if not pdfs:
         raise SetupError("no PDF files in that folder")
     out = []
-    for pdf in pdfs:
+    for i, pdf in enumerate(pdfs):
+        if progress:
+            progress(i, len(pdfs), pdf.name)
         try:
             c = doc_classify.classify(pdf)
         except Exception as e:  # unreadable PDF: still listed, the officer decides
             out.append({"file": pdf.name, "error": f"could not read PDF: {str(e)[:120]}"})
             continue
-        reg = registry.register_document(conn, project, pdf, c["doc_type"])
+        reg = registry.register_document(conn, project, pdf, c["doc_type"], commit=progress is None)
         owner = conn.execute("SELECT sd.project_id FROM core.document_revisions dr JOIN core.source_documents sd ON sd.id=dr.source_document_id "
                              "WHERE dr.id=%s", (reg["revision_id"],)).fetchone()
         if owner and owner["project_id"] != project:
@@ -87,6 +91,8 @@ def import_folder(conn, args: dict) -> dict:
         conn.execute("UPDATE core.source_documents sd SET classification=%s FROM core.document_revisions dr "
                      "WHERE dr.source_document_id=sd.id AND dr.id=%s AND sd.project_id=%s",
                      (Json({**c, "by": "saarthi"}), reg["revision_id"], project))
+        if progress:
+            conn.commit()
         out.append({"file": pdf.name, "revision_id": str(reg["revision_id"]), "new": reg["new"], **c})
     return {"project": project, "folder": str(folder), "documents": out, "completeness": completeness(conn, project)}
 
