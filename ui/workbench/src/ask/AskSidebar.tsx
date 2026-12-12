@@ -15,6 +15,7 @@ import '../review/s02.css';
 import './ask15.css';
 import './askGemini.css';
 import {GIcon} from './gicons';
+import {HalftoneShader} from '../brand/HalftoneShader';
 import {numberSourcesForSheet} from './sourcesSheet';
 import {askStatus} from './status.ts';
 import {useAuth} from '../auth/auth';
@@ -274,9 +275,11 @@ export function AskSidebar({contextLabel, projectId = 'p1', onClose, expanded = 
           ) : sheetTurn?.parts ? (
             <SourcesSheet parts={sheetTurn.parts} onClose={() => setSheet(null)} />
           ) : turns.length === 0 ? (
-            <div className="hy-gem__hello">
-              <span className="hy-gem__mascot"><Saarthi state={anyPending ? 'thinking' : 'idle'} size={expanded ? 72 : 56} bubble={false} label={ASSISTANT_NAME} /></span>
-              <p className="hy-gem__ready">{auth.user?.name ? `${G.greeting(auth.user.name)}` : 'Ready when you are'}</p>
+            <div className="hy-gem__hello hy-halftone-host">
+              <HalftoneShader motif="rangoli" intensity={0.5} />
+              <div className="hy-ask__mascot"><Saarthi state={anyPending ? 'thinking' : 'idle'} size={expanded ? 120 : 96} label={ASSISTANT_NAME} /></div>
+              <p className="hy-ask__greet">{G.greeting(auth.user?.name)}</p>
+              <p className="hy-ask__intro">{G.contextLine(contextLabel)}</p>
             </div>
           ) : (
             <div className="hy-ask__turns">{turns.map(t => (
