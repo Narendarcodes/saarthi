@@ -108,26 +108,32 @@ body { font-family: var(--font-family-body); background: var(--color-background-
 /* Evidence viewer (A20) */
 .hy-chip--link { cursor: pointer; font: inherit; background: inherit; }
 .hy-chip--link:hover, .hy-chip--link:focus-visible { text-decoration: underline; }
-.hy-viewer { width: min(1180px, calc(100vw - 48px)); max-height: calc(100vh - 48px); padding: 0; border: 1px solid #c9ccd1; border-radius: 8px; }
+.hy-viewer { width: min(1180px, calc(100vw - 48px)); max-height: calc(100vh - 48px); padding: 0; border: 1px solid var(--sa-line-strong, var(--color-border)); border-radius: 8px; background: var(--sa-surface, var(--color-background-surface)); color: var(--sa-ink, var(--color-text-primary)); white-space: normal; }
 .hy-viewer::backdrop { background: rgb(0 0 0 / 0.45); }
-.hy-viewer__head { position: sticky; top: 0; z-index: 2; display: flex; gap: 12px; align-items: center; padding: 10px 16px; background: #fff; border-bottom: 1px solid #e3e5e8; }
-.hy-viewer__title { margin: 0; font-size: 15px; font-weight: 600; }
-.hy-viewer__cell { font-size: 13px; color: #555; }
-.hy-viewer__note { font-size: 12px; padding: 1px 6px; border-radius: 4px; background: #fff4d6; color: #6b4e00; }
-.hy-viewer__open { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: #1a56db; text-decoration: none; padding: 4px 8px; border: 1px solid #d5dbe5; border-radius: 6px; white-space: nowrap; }
-.hy-viewer__open:hover { background: #f3f6fb; }
+.hy-viewer__head { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; row-gap: 6px; gap: 12px; align-items: center; min-width: 0; padding: 10px 16px; background: var(--sa-surface, var(--color-background-surface)); border-bottom: 1px solid var(--sa-line, var(--color-border)); }
+.hy-viewer__title { flex: 1 1 10rem; margin: 0; font-size: 15px; font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.hy-viewer__cell { font-size: 13px; color: var(--sa-muted, var(--color-text-secondary)); }
+.hy-viewer__note { font-size: 12px; padding: 1px 6px; border-radius: 4px; background: var(--sa-sev-major-bg, var(--color-background-muted)); color: var(--sa-sev-major, var(--color-text-warning)); }
+.hy-viewer__open { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: var(--sa-link, var(--color-text-accent)); text-decoration: none; padding: 4px 8px; border: 1px solid var(--sa-line, var(--color-border)); border-radius: 6px; white-space: nowrap; }
+.hy-viewer__open:hover { background: var(--sa-link-tint, var(--color-background-muted)); }
 .hy-viewer__open + .hy-viewer__close { margin-left: 4px; }
-.hy-viewer__close { margin-left: auto; border: 0; background: none; font-size: 18px; cursor: pointer; padding: 2px 8px; }
-.hy-viewer__body { display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 16px; background: #eef0f2; overflow: auto; max-height: calc(100vh - 110px); }
-.hy-viewer__page { position: relative; background: #fff; box-shadow: 0 1px 4px rgb(0 0 0 / 0.2); flex: none; }
-.hy-viewer__page[data-page-level='true'] { outline: 4px solid rgb(234 88 12 / 0.7); animation: hy-page-pulse 1.8s ease-out 1 forwards; }
-.hy-viewer__box { position: absolute; pointer-events: none; border: 3px solid #ea580c; border-radius: 2px; background: rgb(234 88 12 / 0.18); animation: hy-box-pulse 1.8s ease-out 1 forwards; }
-@keyframes hy-box-pulse {
-  0%, 60% { box-shadow: 0 0 0 0 rgb(234 88 12 / 0.6); border-color: #ea580c; background: rgb(234 88 12 / 0.22); }
-  30% { box-shadow: 0 0 0 10px rgb(234 88 12 / 0.15); }
-  100% { box-shadow: none; border-width: 2px; border-color: rgb(234 88 12 / 0.45); background: transparent; }
+.hy-viewer__close { margin-left: auto; border: 0; background: none; color: inherit; font-size: 18px; cursor: pointer; padding: 2px 8px; }
+.hy-viewer__body { display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 16px; background: var(--sa-sunk, var(--color-background-muted)); overflow: auto; max-height: calc(100vh - 110px); }
+.hy-viewer__page { position: relative; background: var(--sa-surface, var(--color-background-surface)); box-shadow: 0 1px 4px rgb(0 0 0 / 0.2); flex: none; }
+.hy-viewer__page[data-page-level='true'] { outline: 4px solid color-mix(in srgb, var(--sa-highlight, var(--color-warning)) 70%, transparent); animation: hy-page-pulse 1.8s ease-out 1 forwards; }
+.hy-viewer__box { position: absolute; pointer-events: none; border: 3px solid var(--sa-highlight, var(--color-warning)); border-radius: 2px; background: color-mix(in srgb, var(--sa-highlight, var(--color-warning)) 18%, transparent); animation: hy-box-pulse 1.8s ease-out 1 forwards; }
+/* At phone width the Open link shows only its arrow so title, Open and close stay on the header line; the cited range wraps below. */
+@media (max-width: 600px) {
+  .hy-viewer__open-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .hy-viewer__cell, .hy-viewer__note { order: 3; }
+  .hy-viewer__cell { flex-basis: 100%; }
 }
-@keyframes hy-page-pulse { 0%, 60% { outline-color: rgb(234 88 12 / 0.7); } 100% { outline-color: rgb(234 88 12 / 0.2); } }
+@keyframes hy-box-pulse {
+  0%, 60% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--sa-highlight, var(--color-warning)) 60%, transparent); border-color: var(--sa-highlight, var(--color-warning)); background: color-mix(in srgb, var(--sa-highlight, var(--color-warning)) 22%, transparent); }
+  30% { box-shadow: 0 0 0 10px color-mix(in srgb, var(--sa-highlight, var(--color-warning)) 15%, transparent); }
+  100% { box-shadow: none; border-width: 2px; border-color: color-mix(in srgb, var(--sa-highlight, var(--color-warning)) 45%, transparent); background: transparent; }
+}
+@keyframes hy-page-pulse { 0%, 60% { outline-color: color-mix(in srgb, var(--sa-highlight, var(--color-warning)) 70%, transparent); } 100% { outline-color: color-mix(in srgb, var(--sa-highlight, var(--color-warning)) 20%, transparent); } }
 @media (prefers-reduced-motion: reduce) { .hy-viewer__box, .hy-viewer__page { animation-duration: 0.01s; } }
 
 /* ---- v3 identity (owner 5 Dec 2026): Geist type (Latin subsets of the geist npm package 1.9.2, OFL-1.1, public/fonts/OFL-Geist.txt), NHAI logo in the shell, Saarthi logo only in Ask ---- */

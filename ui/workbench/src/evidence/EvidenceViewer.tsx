@@ -128,7 +128,7 @@ export function EvidenceViewer({source, onClose}: {source: EvidenceSource; onClo
           <a className="hy-viewer__open" href={pageUrl(source.docId, source.page)} target="_blank" rel="noopener noreferrer"
             title="Open this PDF in a new window at the cited page"
             onClick={e => { e.preventDefault(); openPdfWindow(source.docId!, source.page); }}>
-            <span aria-hidden="true">↗</span> Open in new window
+            <span aria-hidden="true">↗</span> <span className="hy-viewer__open-label">Open in new window</span>
           </a>
         ) : null}
         <button type="button" className="hy-viewer__close" aria-label="Close source viewer" onClick={() => dlg.current?.close()} autoFocus>
@@ -194,7 +194,7 @@ export function CellViewer({cellRef, onClose}: {cellRef: string; onClose: () => 
         {cell ? <span className="hy-viewer__cell">{cell.sheet}!{cell.range}</span> : null}
         <a className="hy-viewer__open" href={cellImageUrl(cellRef)} target="_blank" rel="noopener noreferrer"
           title="Open this cell picture in a new window" onClick={e => { e.preventDefault(); openCellWindow(cellRef); }}>
-          <span aria-hidden="true">↗</span> Open in new window
+          <span aria-hidden="true">↗</span> <span className="hy-viewer__open-label">Open in new window</span>
         </a>
         <button type="button" className="hy-viewer__close" aria-label="Close cell viewer" onClick={() => dlg.current?.close()} autoFocus>✕</button>
       </div>
