@@ -64,6 +64,41 @@ export function addUser({username, email, name, role, password} = {}, file = use
   return {username, email, name, role};
 }
 
+/** saarthi-accounts (My account): the signed-in user edits their display name and email. Username and role stay.
+ *  Live sessions of that user pick up the new values. Returns the public user. */
+export function updateProfile(username, {name, email} = {}, file = usersFile()) {
+  const users = loadUsers(file);
+  const u = users.find(x => lc(x.username) === lc(username));
+  if (!u) throw new Error('account not found');
+  name = String(name ?? u.name).trim(); email = String(email ?? u.email).trim();
+  if (!EMAIL_RE.test(email) || email.length > 254) throw new Error('email: a valid address is required');
+  if (!/^[\p{L}\p{N} ._-]{2,60}$/u.test(name)) throw new Error('name: 2-60 letters, digits, space . _ -');
+  if (users.some(x => x !== u && (lc(x.email) === lc(email) || lc(x.username) === lc(email)))) throw new Error('email is already used by another account');
+  u.name = name; u.email = email; u.updated_at = new Date().toISOString();
+  saveUsers(users, file);
+  for (const s of sessions.values()) if (lc(s.username) === lc(u.username)) { s.name = name; s.email = email; }
+  return publicUser(u);
+}
+
+/** saarthi-accounts (My account): change password. The current password is required; the new one has 10+ characters.
+ *  Every other session of that user is signed out; keepToken (the caller's session) stays. */
+export function changePassword(username, current, next, {keepToken, file = usersFile()} = {}) {
+  const users = loadUsers(file);
+  const u = users.find(x => lc(x.username) === lc(username));
+  if (!verifyPassword(current, u)) throw new Error('current password is wrong');
+  if (String(next || '').length < 10) throw new Error('password must be at least 10 characters');
+  if (String(next) === String(current)) throw new Error('new password must differ from the current one');
+  Object.assign(u, hashPassword(next), {password_changed_at: new Date().toISOString()});
+  saveUsers(users, file);
+  for (const [t, s] of sessions) if (lc(s.username) === lc(u.username) && t !== keepToken) sessions.delete(t);
+  return {ok: true};
+}
+
+function saveUsers(users, file) {
+  writeFileSync(file, JSON.stringify(users, null, 2));
+  try { chmodSync(file, 0o600); } catch { /* best effort */ }
+}
+
 /** The account a sign-in identifier names: its username or its email, case-insensitive. */
 export const findUser = (identifier, users) => {
   const k = lc(identifier);

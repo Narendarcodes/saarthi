@@ -12,7 +12,7 @@ import {askLogArgs} from './asklog.mjs';
 import {draftLetter} from './letter-llm.mjs';
 import {handleSetup} from './setup.mjs';
 import {handleKb} from './kb.mjs';
-import {authEnabled, gate, login, logout, sessionFrom, publicUser} from './auth.mjs';
+import {authEnabled, gate, login, logout, sessionFrom, publicUser, updateProfile, changePassword} from './auth.mjs';
 import {describe as describeSettings, mutate as mutateSettings} from './settings.mjs';
 import {detect} from './models.mjs';
 import {directory as llmDirectory, discoverModels} from './llm-providers.mjs';
@@ -125,6 +125,23 @@ export function dprBridge() {
         }
         const denied = gate(req.method, req.url, req.headers);
         if (denied) return send(res, denied[0], denied[1]);
+        // saarthi-accounts: My account. Needs sign-in on; acts only on the signed-in user.
+        if (req.url === '/account' || req.url.startsWith('/account/')) {
+          const me = sessionFrom(req.headers);
+          if (!authEnabled() || !me) return send(res, 409, {ok: false, error: 'sign-in is off: accounts are managed on the command line'});
+          if (req.method === 'GET' && req.url === '/account') return send(res, 200, {ok: true, user: publicUser(me)});
+          if (req.method === 'POST' && (req.url === '/account/profile' || req.url === '/account/password')) {
+            return readBody(b => {
+              let j; try { j = JSON.parse(b); } catch { return send(res, 400, {ok: false, error: 'bad json'}); }
+              try {
+                if (req.url === '/account/profile') return send(res, 200, {ok: true, user: updateProfile(me.username, {name: j?.name, email: j?.email})});
+                changePassword(me.username, j?.current, j?.next, {keepToken: me.token});
+                send(res, 200, {ok: true});
+              } catch (e) { send(res, 400, {ok: false, error: e.message}); }
+            });
+          }
+          return send(res, 404, {ok: false, error: 'unknown account route'});
+        }
         // t12: settings document (Hyperion ui-settings describe/mutate). Role = signed-in role, Admin when sign-in is off.
         const settingsRole = () => (authEnabled() ? sessionFrom(req.headers)?.role ?? 'reviewer' : 'admin');
         if (req.method === 'GET' && req.url === '/settings') return send(res, 200, {ok: true, settings: describeSettings(settingsRole())});
