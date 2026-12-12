@@ -12,7 +12,7 @@ import {askLogArgs} from './asklog.mjs';
 import {draftLetter} from './letter-llm.mjs';
 import {handleSetup} from './setup.mjs';
 import {handleKb} from './kb.mjs';
-import {authEnabled, gate, login, logout, sessionFrom, publicUser, updateProfile, changePassword} from './auth.mjs';
+import {authEnabled, gate, login, logout, sessionFrom, publicUser, updateProfile, changePassword, listAccounts, createAccount, setRole, setDisabled, resetPassword, unlockAccount} from './auth.mjs';
 import {describe as describeSettings, mutate as mutateSettings} from './settings.mjs';
 import {detect} from './models.mjs';
 import {directory as llmDirectory, discoverModels} from './llm-providers.mjs';
@@ -128,7 +128,7 @@ export function dprBridge() {
         // saarthi-accounts: My account. Needs sign-in on; acts only on the signed-in user.
         if (req.url === '/account' || req.url.startsWith('/account/')) {
           const me = sessionFrom(req.headers);
-          if (!authEnabled() || !me) return send(res, 409, {ok: false, error: 'sign-in is off: accounts are managed on the command line'});
+          if (!authEnabled() || !me) return send(res, 409, {ok: false, error: 'sign-in is off: add the first Admin in Settings > Accounts'});
           if (req.method === 'GET' && req.url === '/account') return send(res, 200, {ok: true, user: publicUser(me)});
           if (req.method === 'POST' && (req.url === '/account/profile' || req.url === '/account/password')) {
             return readBody(b => {
@@ -141,6 +141,25 @@ export function dprBridge() {
             });
           }
           return send(res, 404, {ok: false, error: 'unknown account route'});
+        }
+        // saarthi-accounts slice 2: Admin accounts (gate() + roleFor make every /accounts route Admin-only when sign-in is on).
+        // With sign-in off the list is empty and the only allowed write is adding the first account, which must be an Admin.
+        if (req.url === '/accounts' || req.url.startsWith('/accounts/')) {
+          if (req.method === 'GET' && req.url === '/accounts') return send(res, 200, {ok: true, enabled: authEnabled(), accounts: listAccounts()});
+          const m = /^\/accounts(?:\/([^/]+)\/(role|disable|reset-password|unlock))?$/.exec(req.url);
+          if (req.method !== 'POST' || !m) return send(res, 404, {ok: false, error: 'unknown accounts route'});
+          const me = sessionFrom(req.headers);
+          return readBody(b => {
+            let j; try { j = b ? JSON.parse(b) : {}; } catch { return send(res, 400, {ok: false, error: 'bad json'}); }
+            try {
+              if (!m[1]) return send(res, 200, {ok: true, user: createAccount({username: j?.username, email: j?.email, name: j?.name, role: j?.role, password: j?.password})});
+              const who = decodeURIComponent(m[1]);
+              if (m[2] === 'role') return send(res, 200, {ok: true, user: setRole(who, j?.role)});
+              if (m[2] === 'disable') return send(res, 200, {ok: true, user: setDisabled(who, j?.disabled !== false, {by: me?.username})});
+              if (m[2] === 'reset-password') return send(res, 200, resetPassword(who, j?.password));
+              send(res, 200, unlockAccount(who));
+            } catch (e) { send(res, e.status ?? 400, {ok: false, error: e.message}); }
+          });
         }
         // t12: settings document (Hyperion ui-settings describe/mutate). Role = signed-in role, Admin when sign-in is off.
         const settingsRole = () => (authEnabled() ? sessionFrom(req.headers)?.role ?? 'reviewer' : 'admin');

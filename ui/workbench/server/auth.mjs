@@ -94,6 +94,76 @@ export function changePassword(username, current, next, {keepToken, file = users
   return {ok: true};
 }
 
+// saarthi-accounts slice 2 (Admin accounts, settings plan v2 §3): list/add/role/disable/reset/unlock from Settings,
+// replacing CLI-only `node server/auth.mjs add`. Nothing deletes an account. The server never lets the last enabled
+// Admin be demoted or disabled, so a machine with sign-in on always keeps one Admin who can sign in.
+const LOCK_MS = 5 * 60_000;
+const isLocked = (u, now = Date.now()) => { const f = fails.get('u:' + lc(u.username)); return !!f && f.n >= 5 && now - f.at < LOCK_MS; };
+const enabledAdmins = users => users.filter(u => u.role === 'admin' && !u.disabled);
+const mustFind = (users, username) => {
+  const u = users.find(x => lc(x.username) === lc(username));
+  if (!u) throw Object.assign(new Error('account not found'), {status: 404});
+  return u;
+};
+const guardLastAdmin = (users, u, what) => {
+  if (u.role === 'admin' && !u.disabled && enabledAdmins(users).length <= 1) throw Object.assign(new Error(`the last enabled Admin cannot be ${what}`), {status: 409});
+};
+const dropSessions = (username, keep) => { for (const [t, s] of sessions) if (lc(s.username) === lc(username) && t !== keep) sessions.delete(t); };
+
+/** Admin list: public fields plus status. Never hashes or salts. */
+export function listAccounts(file = usersFile(), now = Date.now()) {
+  return loadUsers(file).map(u => ({...publicUser(u), disabled: !!u.disabled, locked: isLocked(u, now), created_at: u.created_at ?? null}));
+}
+
+/** Admin add. Unlike addUser (the CLI, which replaces a same-name account) this refuses an existing username.
+ *  The first account on a machine must be an Admin: it turns sign-in on, and someone must be able to manage it. */
+export function createAccount(input = {}, file = usersFile()) {
+  const users = loadUsers(file);
+  if (users.some(u => lc(u.username) === lc(String(input.username ?? '').trim()))) throw Object.assign(new Error('username is already taken'), {status: 409});
+  if (users.length === 0 && input.role !== 'admin') throw new Error('the first account must be an Admin');
+  return addUser(input, file);
+}
+
+export function setRole(username, role, file = usersFile()) {
+  if (!ROLES.includes(role)) throw new Error(`role must be ${ROLES.join(' or ')}`);
+  const users = loadUsers(file), u = mustFind(users, username);
+  if (u.role === role) return publicUser(u);
+  if (role !== 'admin') guardLastAdmin(users, u, 'demoted');
+  u.role = role; u.updated_at = new Date().toISOString();
+  saveUsers(users, file);
+  for (const s of sessions.values()) if (lc(s.username) === lc(u.username)) s.role = role;
+  return publicUser(u);
+}
+
+/** Disable (signs the account out everywhere; sign-in refused) or enable again. An Admin cannot disable themselves. */
+export function setDisabled(username, disabled, {by, file = usersFile()} = {}) {
+  const users = loadUsers(file), u = mustFind(users, username);
+  if (disabled && by && lc(by) === lc(u.username)) throw new Error('you cannot disable your own account');
+  if (disabled) guardLastAdmin(users, u, 'disabled');
+  u.disabled = !!disabled; u.updated_at = new Date().toISOString();
+  saveUsers(users, file);
+  if (disabled) dropSessions(u.username);
+  return {...publicUser(u), disabled: !!u.disabled};
+}
+
+/** Admin sets a new password (10+). Every session of that account is signed out, and a lock is cleared. */
+export function resetPassword(username, password, file = usersFile()) {
+  if (String(password || '').length < 10) throw new Error('password must be at least 10 characters');
+  const users = loadUsers(file), u = mustFind(users, username);
+  Object.assign(u, hashPassword(password), {password_changed_at: new Date().toISOString()});
+  saveUsers(users, file);
+  dropSessions(u.username);
+  fails.delete('u:' + lc(u.username));
+  return {ok: true};
+}
+
+/** Clears the five-failure lock on an account. */
+export function unlockAccount(username, file = usersFile()) {
+  const u = mustFind(loadUsers(file), username);
+  fails.delete('u:' + lc(u.username));
+  return {ok: true};
+}
+
 function saveUsers(users, file) {
   writeFileSync(file, JSON.stringify(users, null, 2));
   try { chmodSync(file, 0o600); } catch { /* best effort */ }
@@ -136,6 +206,7 @@ export function login(identifier, password, users = loadUsers(), now = Date.now(
     return {ok: false, error: 'Username, email or password is wrong.'};
   }
   fails.delete(key);
+  if (u.disabled) return {ok: false, error: 'This account is disabled. Ask your Admin.'};
   const token = randomBytes(32).toString('hex');
   sessions.set(token, {...publicUser(u), exp: now + TTL_MS});
   return {ok: true, user: publicUser(u), cookie: `${COOKIE}=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${TTL_MS / 1000}`};
@@ -153,6 +224,8 @@ export function roleFor(method, url) {
   if (method !== 'GET' && (path === '/kb' || path.startsWith('/models'))) return 'admin';
   // Models settings (llm providers, credentials) are Admin-only, reads included (Hyperion: the Models section).
   if (path.startsWith('/llm/') || path.startsWith('/credentials/')) return 'admin';
+  // saarthi-accounts: managing other accounts is Admin-only, reads included. (/account, singular, is any signed-in user.)
+  if (path === '/accounts' || path.startsWith('/accounts/')) return 'admin';
   return null;
 }
 

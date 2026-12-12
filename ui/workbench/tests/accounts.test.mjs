@@ -1,10 +1,13 @@
-// node --test tests/accounts.test.mjs  (saarthi-accounts slice 1: My account profile + change password)
+// node --test tests/accounts.test.mjs  (saarthi-accounts: slice 1 My account profile + change password; slice 2 Admin accounts + UI helpers)
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtempSync, rmSync, statSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {addUser, loadUsers, login, sessionFrom, updateProfile, changePassword} from '../server/auth.mjs';
+import {addUser, loadUsers, login, sessionFrom, updateProfile, changePassword, listAccounts, createAccount, setRole, setDisabled,
+  resetPassword, unlockAccount, roleFor, gate} from '../server/auth.mjs';
+import {accountAvailable, passwordProblem, enabledAdminCount, setAccountRole} from '../src/settings/accounts.ts';
+import {registerSection, visibleSections, probeSections} from '../src/settings/registry.ts';
 
 const setup = () => {
   const dir = mkdtempSync(join(tmpdir(), 'sa-acc-')), file = join(dir, 'users.json');
@@ -62,4 +65,135 @@ test('bridge: /account routes sit behind the gate and act only on the signed-in 
   assert.ok(gateAt > 0 && route > gateAt);
   assert.match(src, /updateProfile\(me\.username/);
   assert.match(src, /changePassword\(me\.username, j\?\.current, j\?\.next, \{keepToken: me\.token\}\)/);
+});
+
+// ---- slice 2: Admin accounts ----
+
+test('admin: list shows status and never a hash or salt; add refuses a taken username; first account must be Admin', () => {
+  const {dir, file} = setup();
+  try {
+    const l = listAccounts(file);
+    assert.deepEqual(l.map(a => [a.username, a.role, a.disabled, a.locked]), [['asha', 'reviewer', false, false], ['ravi', 'admin', false, false]]);
+    assert.ok(!/salt|hash/.test(JSON.stringify(l)));
+    assert.throws(() => createAccount({username: 'ASHA', email: 'x@nhai.test', name: 'X Y', role: 'reviewer', password: 'long-enough-1'}, file), /taken/);
+    assert.throws(() => createAccount({username: 'meena', email: 'ravi@nhai.test', name: 'Meena', role: 'reviewer', password: 'long-enough-1'}, file), /already used/);
+    assert.throws(() => createAccount({username: 'meena', email: 'm@nhai.test', name: 'Meena', role: 'reviewer', password: 'short'}, file), /10 characters/);
+    createAccount({username: 'meena', email: 'm@nhai.test', name: 'Meena', role: 'reviewer', password: 'long-enough-1'}, file);
+    assert.equal(login('meena', 'long-enough-1', loadUsers(file)).ok, true);
+    const empty = join(dir, 'empty.json');
+    assert.throws(() => createAccount({username: 'first', email: 'f@nhai.test', name: 'First', role: 'reviewer', password: 'long-enough-1'}, empty), /first account must be an Admin/);
+    createAccount({username: 'first', email: 'f@nhai.test', name: 'First', role: 'admin', password: 'long-enough-1'}, empty);
+    assert.equal(loadUsers(empty).length, 1);
+  } finally { rmSync(dir, {recursive: true}); }
+});
+
+test('admin: the last enabled Admin can never be demoted or disabled (server-enforced)', () => {
+  const {dir, file} = setup();
+  try {
+    assert.throws(() => setRole('ravi', 'reviewer', file), /last enabled Admin cannot be demoted/);
+    assert.throws(() => setDisabled('ravi', true, {file}), /last enabled Admin cannot be disabled/);
+    setRole('asha', 'admin', file);
+    setDisabled('asha', true, {by: 'ravi', file});           // a disabled Admin does not count
+    assert.throws(() => setRole('ravi', 'reviewer', file), /last enabled Admin/);
+    assert.throws(() => setDisabled('ravi', true, {file}), /last enabled Admin/);
+    setDisabled('asha', false, {file});
+    setRole('ravi', 'reviewer', file);                       // two enabled Admins: one may step down
+    assert.throws(() => setRole('asha', 'reviewer', file), /last enabled Admin/);
+    assert.equal(loadUsers(file).filter(u => u.role === 'admin' && !u.disabled).length, 1);
+    assert.throws(() => setRole('nobody', 'admin', file), /not found/);
+    assert.throws(() => setRole('ravi', 'owner', file), /role must be/);
+  } finally { rmSync(dir, {recursive: true}); }
+});
+
+test('admin: disable signs out and refuses sign-in; nobody disables themselves; role change reaches live sessions', () => {
+  const {dir, file} = setup();
+  try {
+    addUser({username: 'kiran', email: 'kiran@nhai.test', name: 'Kiran', role: 'admin', password: 'correct-horse-3'}, file);
+    const s = login('asha', 'correct-horse-1', loadUsers(file));
+    setRole('asha', 'admin', file);
+    assert.equal(sessionFrom(hdr(s.cookie)).role, 'admin');
+    assert.throws(() => setDisabled('ravi', true, {by: 'RAVI', file}), /your own account/);
+    setDisabled('asha', true, {by: 'ravi', file});
+    assert.equal(sessionFrom(hdr(s.cookie)), null);
+    const r = login('asha', 'correct-horse-1', loadUsers(file));
+    assert.equal(r.ok, false); assert.match(r.error, /disabled/);
+    setDisabled('asha', false, {by: 'ravi', file});
+    assert.equal(login('asha', 'correct-horse-1', loadUsers(file)).ok, true);
+  } finally { rmSync(dir, {recursive: true}); }
+});
+
+test('admin: reset password (10+) signs the account out and clears a lock; unlock clears a lock', () => {
+  const {dir, file} = setup();
+  try {
+    addUser({username: 'lena', email: 'lena@nhai.test', name: 'Lena', role: 'reviewer', password: 'correct-horse-4'}, file);
+    const s = login('lena', 'correct-horse-4', loadUsers(file));
+    for (let i = 0; i < 5; i++) login('lena', 'wrong-guess', loadUsers(file));
+    assert.equal(listAccounts(file).find(a => a.username === 'lena').locked, true);
+    assert.match(login('lena', 'correct-horse-4', loadUsers(file)).error, /Too many/);
+    unlockAccount('lena', file);
+    assert.equal(listAccounts(file).find(a => a.username === 'lena').locked, false);
+    assert.equal(login('lena', 'correct-horse-4', loadUsers(file)).ok, true);
+    assert.throws(() => resetPassword('lena', 'short', file), /10 characters/);
+    for (let i = 0; i < 5; i++) login('lena', 'wrong-guess', loadUsers(file));
+    resetPassword('lena', 'brand-new-pass-1', file);
+    assert.equal(sessionFrom(hdr(s.cookie)), null);
+    assert.equal(login('lena', 'correct-horse-4', loadUsers(file)).ok, false);
+    assert.equal(login('lena', 'brand-new-pass-1', loadUsers(file)).ok, true);
+    assert.ok(!JSON.stringify(loadUsers(file)).includes('brand-new-pass-1'));
+    assert.throws(() => unlockAccount('nobody', file), /not found/);
+  } finally { rmSync(dir, {recursive: true}); }
+});
+
+test('admin: /accounts is Admin-only (reads included); /account stays open to any signed-in user', () => {
+  const {dir, file} = setup();
+  try {
+    for (const m of ['GET', 'POST']) for (const u of ['/accounts', '/accounts/asha/role', '/accounts?x=1']) assert.equal(roleFor(m, u), 'admin');
+    assert.equal(roleFor('GET', '/account'), null);
+    assert.equal(roleFor('POST', '/account/password'), null);
+    const users = loadUsers(file);
+    const rev = login('asha', 'correct-horse-1', users), adm = login('ravi', 'correct-horse-2', users);
+    assert.equal(gate('GET', '/accounts', hdr(rev.cookie), users)[0], 403);
+    assert.equal(gate('POST', '/accounts/ravi/disable', hdr(rev.cookie), users)[0], 403);
+    assert.equal(gate('GET', '/accounts', {}, users)[0], 401);
+    assert.equal(gate('GET', '/accounts', hdr(adm.cookie), users), null);
+    assert.equal(gate('GET', '/account', hdr(rev.cookie), users), null);
+  } finally { rmSync(dir, {recursive: true}); }
+});
+
+test('bridge: /accounts routes sit behind the gate and map every action', async () => {
+  const {readFileSync} = await import('node:fs');
+  const src = readFileSync(new URL('../server/dpr-bridge.mjs', import.meta.url), 'utf8');
+  const route = src.indexOf("req.url.startsWith('/accounts/')"), gateAt = src.indexOf('const denied = gate(');
+  assert.ok(gateAt > 0 && route > gateAt);
+  for (const fn of ['listAccounts()', 'createAccount(', 'setRole(who', 'setDisabled(who', 'resetPassword(who', 'unlockAccount(who']) assert.ok(src.includes(fn), fn);
+  assert.match(src, /role\|disable\|reset-password\|unlock/);
+});
+
+// ---- UI helpers (src/settings/accounts.ts, registry probes) ----
+
+const fakeFetch = (status, body) => async () => ({ok: status < 400, status, json: async () => body});
+
+test('ui: My account is hidden when GET /account answers 409 (sign-in off) and shown otherwise', async () => {
+  assert.equal(await accountAvailable(fakeFetch(409, {ok: false})), false);
+  assert.equal(await accountAvailable(fakeFetch(200, {ok: true, user: {}})), true);
+  assert.equal(await accountAvailable(async () => { throw new Error('down'); }), false);
+  registerSection({id: 'acct-probe-yes', order: 1, label: 'Yes', available: async () => true, render: () => null});
+  registerSection({id: 'acct-probe-no', order: 2, label: 'No', available: async () => false, render: () => null});
+  registerSection({id: 'acct-probe-err', order: 3, label: 'Err', available: async () => { throw new Error('x'); }, render: () => null});
+  const ok = await probeSections();
+  assert.ok(ok.has('acct-probe-yes') && !ok.has('acct-probe-no') && !ok.has('acct-probe-err'));
+  const ids = visibleSections(true, ok).map(s => s.id), none = visibleSections(true).map(s => s.id);
+  assert.ok(ids.includes('acct-probe-yes') && !ids.includes('acct-probe-no'));
+  assert.ok(!none.includes('acct-probe-yes'));   // hidden until its probe says yes
+});
+
+test('ui: password form checks and server errors come back as text', async () => {
+  assert.match(passwordProblem('', 'long-enough-1', 'long-enough-1'), /current/);
+  assert.match(passwordProblem('old-pass-123', 'short', 'short'), /10 characters/);
+  assert.match(passwordProblem('old-pass-123', 'long-enough-1', 'long-enough-2'), /do not match/);
+  assert.match(passwordProblem('long-enough-1', 'long-enough-1', 'long-enough-1'), /differ/);
+  assert.equal(passwordProblem('old-pass-123', 'long-enough-1', 'long-enough-1'), null);
+  const r = await setAccountRole('ravi', 'reviewer', fakeFetch(409, {ok: false, error: 'the last enabled Admin cannot be demoted'}));
+  assert.deepEqual(r, {ok: false, error: 'the last enabled Admin cannot be demoted'});
+  assert.equal(enabledAdminCount([{role: 'admin'}, {role: 'admin', disabled: true}, {role: 'reviewer'}]), 1);
 });

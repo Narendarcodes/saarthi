@@ -2,8 +2,11 @@ import {useEffect, useId, useRef, useState} from 'react';
 import {SegmentedControl, SegmentedControlItem} from '@astryxdesign/core/SegmentedControl';
 import {canAdmin, useAuth} from '../auth/auth';
 import {ASK_DEFAULTS, THEME_DEFAULTS, useSettingsScope} from './store';
-import {listGeneralItems, registerGeneralItem, registerSection, visibleSections} from './registry';
+import {listGeneralItems, probeSections, registerGeneralItem, registerSection, visibleSections} from './registry';
 import {ModelsSection} from './ModelsSection';
+import {AccountSection} from './AccountSection';
+import {AccountsSection} from './AccountsSection';
+import {accountAvailable} from './accounts';
 import './settings.css';
 import './models.css';
 
@@ -14,7 +17,9 @@ import './models.css';
  */
 export function SettingsRoot({onClose, initial}: {onClose: () => void; initial?: string}) {
   const auth = useAuth();
-  const rows = visibleSections(canAdmin(auth));
+  const [available, setAvailable] = useState<ReadonlySet<string>>(new Set());
+  useEffect(() => { let live = true; void probeSections().then(s => { if (live) setAvailable(s); }); return () => { live = false; }; }, [auth.enabled, auth.user?.username]);
+  const rows = visibleSections(canAdmin(auth), available);
   const [activeId, setActiveId] = useState(initial);
   useEffect(() => { if (initial) setActiveId(initial); }, [initial]);
   const active = rows.find(r => r.id === activeId) ?? rows[0];
@@ -108,6 +113,8 @@ function AnswerViewRow() {
 
 // Registrations (Hyperion order: general 0; appearance 10, font-size 11, transcript-view 12).
 registerSection({id: 'general', order: 0, label: 'General', render: () => <GeneralSection />});
+registerSection({id: 'account', order: 1, label: 'My account', available: () => accountAvailable(), render: () => <AccountSection />});
+registerSection({id: 'accounts', order: 5, label: 'Accounts', adminOnly: true, render: () => <AccountsSection />});
 registerSection({id: 'models', order: 10, label: 'Models', adminOnly: true, render: () => <ModelsSection />});
 registerGeneralItem({id: 'appearance', order: 10, render: () => <AppearanceRow />});
 registerGeneralItem({id: 'font-size', order: 11, render: () => <FontSizeRow />});
