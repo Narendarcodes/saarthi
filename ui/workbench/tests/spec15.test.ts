@@ -141,3 +141,23 @@ test('AC15.8 thumbs: the ask-log bridge keeps a valid vote and drops anything el
   assert.equal(askLogArgs({question: 'q', feedback: {vote: 'meh'}}, 'Officer A', 'P1').args.feedback, null);
   assert.equal(askLogArgs({question: 'q'}, 'Officer A', 'P1').args.feedback, null);
 });
+
+// Gemini parity pass (owner recording 10 Dec 2026): source pill, All sources sheet, and the panel's Gemini layout.
+import {numberSourcesForSheet, sourcePill} from '../src/ask/sourcesSheet.ts';
+import {readFileSync as readGem} from 'node:fs';
+test('Gemini parity: source pill reads "first doc + N" and the sheet numbers each page once', () => {
+  assert.equal(sourcePill([src('Reports__Traffic Survey Report.pdf (R0)', 1), src('Reports__Traffic Survey Report.pdf (R0)', 2), src('Pavement Design Report (R0)', 12)]), 'Traffic Survey Report + 1');
+  assert.equal(sourcePill([]), null);
+  const sheet = numberSourcesForSheet([lead, cards, draft]);
+  assert.deepEqual(sheet.map(c => c.n), [1, 2, 3]);
+  assert.equal(sheet[0].title, 'Traffic Survey Report');
+  assert.equal(sheet[0].where, 'p. 134');
+  assert.ok(sheet.every(c => c.resolved));
+});
+test('Gemini parity: panel has the Gemini header, menus, starters, composer and action row', () => {
+  const s = readGem(new URL('../src/ask/AskSidebar.tsx', import.meta.url), 'utf8');
+  for (const t of ['Ready when you are', 'Pop-out chat', 'More chats', 'Settings and help', 'Move here', 'Sharing &lsquo;', 'To explore this further:',
+    'Good response', 'Bad response', 'Redo', 'See response details', 'View sources', 'All sources', 'is AI and can make mistakes', 'Adapts to your question'])
+    assert.ok(s.includes(t), t);
+  assert.ok(!s.includes('HalftoneShader'), 'no halftone header');
+});

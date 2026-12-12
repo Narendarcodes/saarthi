@@ -1,20 +1,21 @@
 import {ASK_DEFAULTS, useSettingsScope} from '../settings/store';
 import {useCallback, useEffect, useRef, useState} from 'react';
-import {HalftoneShader} from '../brand/HalftoneShader';
 import {Button} from '@astryxdesign/core/Button';
 import {HStack} from '@astryxdesign/core/HStack';
 import {Icon} from '@astryxdesign/core/Icon';
 import {Text} from '@astryxdesign/core/Text';
-import {VStack} from '@astryxdesign/core/VStack';
-import {UnverifiedChip} from '../evidence/EvidenceChip';
+import {EvidenceChip, UnverifiedChip, type EvidenceSource} from '../evidence/EvidenceChip';
 import {AnswerView, countableParts} from './answerRegistry';
 import {planQuestion, toParts, type AskContext} from './toolAnswer';
 import type {AnswerPart} from './answerRegistry';
-import {Saarthi, ThinkingDots, type SaarthiState} from './Saarthi';
+import {ThinkingDots} from './Saarthi';
 import {followUpsFromParts} from './followUps.ts';
 import {askLogPayload} from './askLog.ts';
 import '../review/s02.css';
 import './ask15.css';
+import './askGemini.css';
+import {GIcon} from './gicons';
+import {numberSourcesForSheet} from './sourcesSheet';
 import {askStatus} from './status.ts';
 import {useAuth} from '../auth/auth';
 import * as G from './gemini.ts';
@@ -133,13 +134,19 @@ export function AskSidebar({contextLabel, projectId = 'p1', onClose, expanded = 
   const [turns, setTurns] = useState<Turn[]>(() => settled(G.readThreads<Turn>(store(), projectId).find(t => t.id === threadId)?.turns ?? []));
   const [history, setHistory] = useState(() => G.readThreads<Turn>(store(), projectId));
   const [showHistory, setShowHistory] = useState(false);
+  // Gemini parity (owner recording 10 Dec 2026): one open menu at a time, a Sources sheet, sharing the current screen.
+  const [menu, setMenu] = useState<null | 'more' | 'plus' | 'model' | {turn: number}>(null);
+  const [sheet, setSheet] = useState<number | null>(null);
+  const [details, setDetails] = useState<Record<number, boolean>>({});
+  const [sharing, setSharing] = useState(true);
+  const [route, setRoute] = useState<'auto' | 'tools' | 'model'>('auto');
   useEffect(() => { store()?.setItem(activeKey(projectId), threadId); }, [projectId, threadId]);
   useEffect(() => {
     const done = settled(turns);
     if (done.length) setHistory(G.saveThread(store(), projectId, {id: threadId, title: '', updated: 0, turns: done}));
   }, [turns, projectId, threadId]);
-  const openThread = (id: string) => { setThreadId(id); setTurns(settled(history.find(t => t.id === id)?.turns ?? [])); setShowHistory(false); };
-  const newChat = () => { stop(); const t = G.newThread<Turn>(); setThreadId(t.id); setTurns([]); setShowHistory(false); };
+  const openThread = (id: string) => { setThreadId(id); setTurns(settled(history.find(t => t.id === id)?.turns ?? [])); setShowHistory(false); setMenu(null); setSheet(null); };
+  const newChat = () => { stop(); const t = G.newThread<Turn>(); setThreadId(t.id); setTurns([]); setShowHistory(false); setMenu(null); setSheet(null); };
 
   const [draft, setDraft] = useState('');
   const voice = useVoice(useCallback((text: string) => setDraft(d => withTranscript(d, text)), []));
@@ -178,7 +185,8 @@ export function AskSidebar({contextLabel, projectId = 'p1', onClose, expanded = 
     const id = Date.now();
     const ac = new AbortController();
     abort.current = ac;
-    if (bridge && st.useModel) {
+    const useModel = route === 'tools' ? false : route === 'model' ? !!bridge?.llm : st.useModel;
+    if (bridge && useModel) {
       // Phase 2: the model picks dpr_* tools server-side; the bridge streams AG-UI-named events as NDJSON.
       setTurns(t => [...t, {id, question: q, tool: `${bridge.llm} (choosing tools)`, model: bridge.llm ?? undefined, pending: true, t0: performance.now(), steps: []}]);
       streamAsk(q, ev => setTurns(ts => ts.map(t => (t.id === id && t.pending ? applyEvent(t, ev) : t))), ac.signal)
@@ -211,7 +219,6 @@ export function AskSidebar({contextLabel, projectId = 'p1', onClose, expanded = 
     }
     wasPending.current = anyPending;
   }, [anyPending]);
-  const mood: SaarthiState = anyPending ? 'thinking' : replying ? 'replying' : 'idle';
   const lastId = turns.length ? turns[turns.length - 1].id : null;
   const [justLanded, setJustLanded] = useState<number | null>(null);
   useEffect(() => { if (replying && lastId) setJustLanded(lastId); }, [replying, lastId]);
@@ -220,79 +227,81 @@ export function AskSidebar({contextLabel, projectId = 'p1', onClose, expanded = 
   const status = st.label;
   const banner = G.offlineBanner(!!bridge);
   const btn = G.sendButton(anyPending);
+  const title = turns.length ? G.threadTitle(turns[0].question) : '';
+  const recent = history.filter(h => h.id !== threadId);
+  const sheetTurn = sheet != null ? turns.find(t => t.id === sheet) : undefined;
+  const close = () => setMenu(null);
+  const routeLabel = route === 'auto' ? 'Auto' : route === 'tools' ? 'Tools' : 'Model';
   return (
-    <div className="hy-ask" data-mode={expanded ? 'expanded' : 'panel'}>
+    <div className="hy-ask hy-gem" data-mode={expanded ? 'expanded' : 'panel'} data-empty={turns.length === 0 ? 'true' : 'false'}>
       <div className="hy-ask__card">
-        {/* Owner 5 Dec 2026: the Saarthi logo appears only here, in the assistant panel. */}
-        <div className="hy-ask__head hy-halftone-host">
-          <HalftoneShader motif="jaali" intensity={0.6} />
-          <span className="hy-ask__logo"><Saarthi state={mood} size={28} bubble={false} label={ASSISTANT_NAME} /></span>
-          <div className="hy-halftone-scrim">
-            <div className="hy-ask__name">{ASSISTANT_NAME}</div>
-            <div className="hy-ask__role">Review assistant</div>
+        <div className="hy-gem__head">
+          <div className="hy-gem__title" title={title}>{showHistory ? 'Chats' : sheetTurn ? '' : title}</div>
+          <div className="hy-gem__hbtns">
+            <button type="button" className="hy-gem__ib" aria-label="More options" title="More options" aria-expanded={menu === 'more'} onClick={() => setMenu(m => (m === 'more' ? null : 'more'))}><GIcon name="moreVert" /></button>
+            {turns.length ? <button type="button" className="hy-gem__ib" aria-label="New chat" title="New chat" onClick={newChat}><GIcon name="newChat" /></button> : null}
+            {onClose ? (
+              <Button className="hy-gem__close" label="Close assistant" tooltip="Close" variant="ghost" size="sm" isIconOnly icon={<GIcon name="close" />} onClick={onClose} />
+            ) : null}
           </div>
-          <span className="hy-ask__status" title={st.detail} data-state={st.useModel ? 'model' : st.on ? 'tools' : 'off'}>
-            <i className="hy-ask__dot" data-on={live ? 'true' : 'false'} />{status}
-          </span>
-          <Button className="hy-ask__hbtn" label="New chat" tooltip="New chat" variant="ghost" size="sm" isIconOnly icon={<span className="hy-glyph" aria-hidden="true">+</span>} onClick={newChat} />
-          <Button className="hy-ask__hbtn" label="Chat history" tooltip="Chat history" variant="ghost" size="sm" isIconOnly aria-expanded={showHistory}
-            icon={<Icon icon="clock" size="sm" />} onClick={() => setShowHistory(v => !v)} />
-          {onToggleExpand ? (
-            <Button className="hy-ask__hbtn" label={expanded ? 'Collapse to panel' : 'Expand'} tooltip={expanded ? 'Collapse to panel' : 'Expand'} variant="ghost" size="sm" isIconOnly
-              aria-pressed={expanded} icon={<Icon icon={expanded ? 'chevronsRight' : 'chevronsLeft'} size="sm" />} onClick={onToggleExpand} />
-          ) : null}
-          {onClose ? (
-            <Button className="hy-ask__close" label="Close assistant" tooltip="Close assistant" variant="ghost" size="sm" isIconOnly
-              icon={<Icon icon="close" size="sm" />} onClick={onClose} />
+          {menu === 'more' ? (
+            <div className="hy-gem__menu hy-gem__menu--more" role="menu" aria-label="More options">
+              {onToggleExpand ? <button type="button" role="menuitem" className="hy-gem__mi" onClick={() => { close(); onToggleExpand(); }}><GIcon name="popOut" />{expanded ? 'Dock chat to the side' : 'Pop-out chat'}</button> : null}
+              <div className="hy-gem__msep" />
+              {[...history].slice(0, 5).map(h => (
+                <button key={h.id} type="button" role="menuitem" className="hy-gem__mi" aria-current={h.id === threadId ? 'true' : undefined} onClick={() => { close(); openThread(h.id); }}><GIcon name="chat" /><span className="hy-gem__ell">{h.title}</span></button>
+              ))}
+              {history.length ? (
+                <button type="button" role="menuitem" className="hy-gem__mi" onClick={() => { close(); setShowHistory(true); }}><GIcon name="moreHoriz" />More chats<GIcon name="chevronRight" className="hy-gem__end" /></button>
+              ) : <div className="hy-gem__mi hy-gem__mi--muted">No earlier chats for this project</div>}
+              <div className="hy-gem__msep" />
+              <button type="button" role="menuitem" className="hy-gem__mi" disabled={!turns.length || !onToggleExpand || expanded} onClick={() => { close(); onToggleExpand?.(); }}><GIcon name="openNew" /><span className="hy-gem__ell">Continue chat in full view{title ? `: ${title}` : ''}</span></button>
+              <a role="menuitem" className="hy-gem__mi" href="#/settings" onClick={close}><GIcon name="settings" />Settings and help<GIcon name="chevronRight" className="hy-gem__end" /></a>
+            </div>
           ) : null}
         </div>
-        {showHistory ? (
-          <nav className="hy-ask__history" aria-label="Chat history">
-            <button type="button" className="hy-ask__hist-new" onClick={newChat}>+ New chat</button>
-            {history.length ? history.map(h => (
-              <button key={h.id} type="button" className="hy-ask__hist" aria-current={h.id === threadId ? 'true' : undefined} onClick={() => openThread(h.id)}>{h.title}</button>
-            )) : <p className="hy-ask__intro">No earlier chats for this project.</p>}
-          </nav>
-        ) : null}
         {banner ? <div className="hy-ask__banner" role="status">{banner}</div> : null}
-        <div className="hy-ask__body">
+        <div className="hy-ask__body hy-gem__body" onClick={() => menu && setMenu(null)}>
           <div className="hy-ask__col">
-          {turns.length === 0 ? (
-            <div className="hy-ask__hello hy-halftone-host">
-              <HalftoneShader motif="rangoli" intensity={0.5} />
-              <div className="hy-ask__mascot"><Saarthi state={mood} size={expanded ? 120 : 96} label={ASSISTANT_NAME} /></div>
-              <p className="hy-ask__greet">{G.greeting(auth.user?.name)}</p>
-              <p className="hy-ask__intro">{G.contextLine(contextLabel)}</p>
-              <div className="hy-ask__cards">
-                {G.suggestionCards(contextLabel).map(q => (
-                  <button key={q} type="button" className="hy-ask__sugg" onClick={() => onSubmit(q)}>{q}</button>
-                ))}
-              </div>
+          {showHistory ? (
+            <nav className="hy-gem__chats" aria-label="Chat history">
+              <button type="button" className="hy-gem__mi" onClick={newChat}><GIcon name="newChat" />New chat</button>
+              {history.map(h => (
+                <button key={h.id} type="button" className="hy-gem__mi" aria-current={h.id === threadId ? 'true' : undefined} onClick={() => openThread(h.id)}><GIcon name="chat" /><span className="hy-gem__ell">{h.title}</span></button>
+              ))}
+              <button type="button" className="hy-gem__back" onClick={() => setShowHistory(false)}>Back to chat</button>
+            </nav>
+          ) : sheetTurn?.parts ? (
+            <SourcesSheet parts={sheetTurn.parts} onClose={() => setSheet(null)} />
+          ) : turns.length === 0 ? (
+            <div className="hy-gem__hello">
+              <GIcon name="spark" className="hy-gem__spark" />
+              <p className="hy-gem__ready">{auth.user?.name ? `${G.greeting(auth.user.name)}` : 'Ready when you are'}</p>
             </div>
           ) : (
             <div className="hy-ask__turns">{turns.map(t => (
               <div key={t.id} className="hy-turn">
                 <div className="hy-turn__user"><div className="hy-ask__q">{t.question}</div></div>
                 <div className="hy-turn__ai">
-                <div className="hy-ask__who"><Saarthi state={t.pending ? 'thinking' : t.id === lastId ? (mood === 'replying' ? 'replying' : 'idle') : 'idle'} size={22} bubble={false} label={ASSISTANT_NAME} />{ASSISTANT_NAME}{t.pending ? <ThinkingDots label={`${ASSISTANT_NAME} is working`} /> : null}</div>
+                {t.pending ? <div className="hy-gem__thinking"><GIcon name="spark" className="hy-gem__spark--sm" data-spin="true" /><ThinkingDots label={`${ASSISTANT_NAME} is working`} /></div> : null}
                 {t.parts ? (
-                  <VStack gap={2}>
+                  <div className="hy-gem__answer">
                     <AnswerView parts={t.parts} projectId={projectId} lead={t.id === justLanded ? <StreamedLead parts={t.parts} /> : undefined} />
-                    {t.viaTools && bridge?.llm ? <p className="hy-ask__via">Answered straight from the review tools because the language model is offline.</p> : null}
-                    {t.actions?.length ? (
-                      <div className="hy-next">
-                        {t.actions.map(a => <a key={a.label} className="hy-next__act" href={`#/p/${projectId}/${a.screen}`}>{a.label}</a>)}
-                      </div>
-                    ) : null}
-                    <ActionRow turn={t} vote={votes[t.id]} onVote={v => vote(t, v)} onRegenerate={() => regenerate(t)} projectId={projectId} />
+                    {t.viaTools && bridge?.llm && route === 'auto' ? <p className="hy-ask__via">Answered straight from the review tools because the language model is offline.</p> : null}
                     {t.followUps?.length && t.id === lastId ? (
-                      <div className="hy-next" aria-label="Suggested follow-up questions">
-                        {t.followUps.map(f => <button key={f} type="button" className="hy-ask__pill" onClick={() => onSubmit(f)}>{f}</button>)}
+                      <div className="hy-gem__explore" aria-label="Suggested follow-up questions">
+                        <p className="hy-gem__explore-h">To explore this further:</p>
+                        <div className="hy-gem__fcards">
+                          {t.followUps.slice(0, 2).map(f => <button key={f} type="button" className="hy-gem__fcard" onClick={() => onSubmit(f)}><span>{f}</span><GIcon name="returnArrow" /></button>)}
+                        </div>
                       </div>
                     ) : null}
-                    <StepTrace turn={t} />
-                    <LogLine state={logged[t.id]} />
-                  </VStack>
+                    <ActionRow turn={t} vote={votes[t.id]} onVote={v => vote(t, v)} onRegenerate={() => regenerate(t)} projectId={projectId}
+                      menuOpen={typeof menu === 'object' && menu?.turn === t.id} onMenu={open => setMenu(open ? {turn: t.id} : null)}
+                      onSources={() => setSheet(t.id)} onDetails={() => setDetails(d => ({...d, [t.id]: !d[t.id]}))} />
+                    {details[t.id] ? <div className="hy-gem__details"><StepTrace turn={t} open /><LogLine state={logged[t.id]} /></div> : null}
+                    {t.id === lastId ? <p className="hy-gem__disclaimer">{ASSISTANT_NAME} is AI and can make mistakes. Statements without a source are marked Unverified.</p> : null}
+                  </div>
                 ) : t.pending ? (
                   <StepTrace turn={t} />
                 ) : t.error ? (
@@ -317,26 +326,77 @@ export function AskSidebar({contextLabel, projectId = 'p1', onClose, expanded = 
           )}
           </div>
         </div>
-        <div className="hy-ask__composer">
-          <div className="hy-comp">
-            <span className="hy-comp__chip" title="The screen you are on">◎ {contextLabel}</span>
-            <textarea className="hy-comp__input" aria-label={`Ask ${ASSISTANT_NAME}`} placeholder={`Ask ${ASSISTANT_NAME}`} value={draft} rows={G.composerRows(draft)}
-              onChange={e => setDraft(e.target.value)}
-              onKeyDown={e => { if (G.composerKey(e.nativeEvent as KeyboardEvent) === 'send') { e.preventDefault(); onSubmit(draft); } }} />
-            {voice.error ? <p className="hy-comp__warn" role="status">{voice.error}</p> : null}
-            <div className="hy-comp__row">
-              <Button className="hy-ask__mic" data-state={voice.state} label={micLabel(voice.state, voice.reason)} tooltip={micLabel(voice.state, voice.reason)}
-                variant="ghost" size="md" isIconOnly isDisabled={voice.state === 'unavailable' || voice.state === 'transcribing'}
-                isLoading={voice.state === 'transcribing'} aria-pressed={voice.state === 'recording'}
-                icon={<Icon icon="microphone" size="md" />} onClick={voice.toggle} />
-              <Button className="hy-comp__send" label={btn.label} tooltip={btn.label} variant="primary" size="md" isIconOnly
-                isDisabled={!anyPending && !draft.trim()} icon={<Icon icon={btn.icon === 'stop' ? 'stop' : 'arrowUp'} size="md" />}
-                onClick={() => (anyPending ? stop() : onSubmit(draft))} />
+        <div className="hy-ask__composer hy-gem__foot">
+          {turns.length === 0 && !showHistory ? (
+            <div className="hy-gem__starters">
+              <div className="hy-gem__chips">
+                {G.suggestionCards(contextLabel).slice(0, 3).map(q => (
+                  <button key={q} type="button" className="hy-gem__chip" onClick={() => onSubmit(q)}>{q}</button>
+                ))}
+              </div>
+              {recent[0] ? (
+                <div className="hy-gem__recent">
+                  <GIcon name="chatList" /><span className="hy-gem__ell">{recent[0].title}</span>
+                  <button type="button" className="hy-gem__move" onClick={() => openThread(recent[0].id)}>Move here</button>
+                </div>
+              ) : null}
             </div>
+          ) : null}
+          <div className="hy-comp hy-gem__comp">
+            {sharing ? (
+              <div className="hy-gem__share" title="Saarthi reads the screen you are on">
+                <GIcon name="screen" /><span className="hy-gem__ell">Sharing &lsquo;{contextLabel}&rsquo;</span>
+                <button type="button" className="hy-gem__ib hy-gem__ib--sm" aria-label="Stop sharing this screen" title="Stop sharing" onClick={() => setSharing(false)}><GIcon name="close" /></button>
+              </div>
+            ) : null}
+            {voice.error ? <p className="hy-comp__warn" role="status">{voice.error}</p> : null}
+            <div className="hy-gem__row">
+              <button type="button" className="hy-gem__ib" aria-label={menu === 'plus' ? 'Close menu' : 'Add context'} title="Add context" aria-expanded={menu === 'plus'}
+                onClick={() => setMenu(m => (m === 'plus' ? null : 'plus'))}><GIcon name={menu === 'plus' ? 'close' : 'plus'} /></button>
+              <textarea className="hy-comp__input" aria-label={`Ask ${ASSISTANT_NAME}`} placeholder={`Ask ${ASSISTANT_NAME}`} value={draft} rows={G.composerRows(draft)}
+                onChange={e => setDraft(e.target.value)}
+                onKeyDown={e => { if (G.composerKey(e.nativeEvent as KeyboardEvent) === 'send') { e.preventDefault(); onSubmit(draft); } }} />
+              <button type="button" className="hy-gem__model" aria-label={`Answer mode: ${routeLabel}`} aria-expanded={menu === 'model'} onClick={() => setMenu(m => (m === 'model' ? null : 'model'))}>
+                {routeLabel}<GIcon name={menu === 'model' ? 'chevronUp' : 'chevronDown'} />
+              </button>
+              {anyPending || draft.trim() ? (
+                <Button className="hy-comp__send" label={btn.label} tooltip={btn.label} variant="primary" size="md" isIconOnly
+                  icon={<Icon icon={btn.icon === 'stop' ? 'stop' : 'arrowUp'} size="md" />} onClick={() => (anyPending ? stop() : onSubmit(draft))} />
+              ) : (
+                <Button className="hy-ask__mic" data-state={voice.state} label={micLabel(voice.state, voice.reason)} tooltip={micLabel(voice.state, voice.reason)}
+                  variant="ghost" size="md" isIconOnly isDisabled={voice.state === 'unavailable' || voice.state === 'transcribing'}
+                  isLoading={voice.state === 'transcribing'} aria-pressed={voice.state === 'recording'}
+                  icon={<Icon icon="microphone" size="md" />} onClick={voice.toggle} />
+              )}
+            </div>
+            {menu === 'plus' ? (
+              <div className="hy-gem__menu hy-gem__menu--plus" role="menu" aria-label="Add context">
+                <button type="button" role="menuitemcheckbox" aria-checked={sharing} className="hy-gem__mi" onClick={() => setSharing(s => !s)}>
+                  <GIcon name="screen" /><span className="hy-gem__ell">{contextLabel} <span className="hy-gem__sub">· Current screen</span></span>{sharing ? <GIcon name="checkCircle" className="hy-gem__end" /> : null}
+                </button>
+                <button type="button" className="hy-gem__mi" disabled title="Not available yet"><GIcon name="moreHoriz" />Add more screens<GIcon name="chevronRight" className="hy-gem__end" /></button>
+                <div className="hy-gem__msep" />
+                <button type="button" className="hy-gem__mi" disabled title="Not available yet"><GIcon name="select" />Select from screen</button>
+                <button type="button" className="hy-gem__mi" disabled title="Not available yet"><GIcon name="attach" />Upload files</button>
+                <div className="hy-gem__msep" />
+                <button type="button" className="hy-gem__mi" disabled title="Not available yet"><GIcon name="skills" />Skills<GIcon name="chevronRight" className="hy-gem__end" /></button>
+              </div>
+            ) : null}
+            {menu === 'model' ? (
+              <div className="hy-gem__menu hy-gem__menu--model" role="menu" aria-label="Answer mode">
+                {([['auto', 'Auto', 'Adapts to your question'], ['tools', 'Review tools only', 'No language model, answers straight from the checks'],
+                  ['model', 'Language model', bridge?.llm ? `${bridge.llm} picks the review tools` : 'Not connected']] as const).map(([k, l, d]) => (
+                  <button key={k} type="button" role="menuitemradio" aria-checked={route === k} className="hy-gem__mi hy-gem__mi--two" disabled={k === 'model' && !bridge?.llm}
+                    onClick={() => { setRoute(k); close(); }}>
+                    <span><span className="hy-gem__ml">{l}</span><span className="hy-gem__sub">{d}</span></span>{route === k ? <GIcon name="check" className="hy-gem__end" /> : null}
+                  </button>
+                ))}
+                <div className="hy-gem__mi hy-gem__mi--muted" title={st.detail}><i className="hy-ask__dot" data-on={live ? 'true' : 'false'} />{status}</div>
+              </div>
+            ) : null}
           </div>
         </div>
       </div>
-      <div className="hy-ask__foot">Statements without a source are marked Unverified</div>
     </div>
   );
 }
@@ -354,10 +414,35 @@ function StreamedLead({parts}: {parts: AnswerPart[]}) {
   return <>{chunks.slice(0, n).join('')}</>;
 }
 
-/** AC15.8: copy (with sources), regenerate, thumbs up/down, Add to letter on sourced observation drafts. */
-function ActionRow({turn, vote, onVote, onRegenerate, projectId}: {turn: Turn; vote?: string; onVote: (v: 'up' | 'down') => void; onRegenerate: () => void; projectId: string}) {
+/** Gemini "All sources" sheet: every distinct source of one answer, numbered once (AC15.6). */
+function SourcesSheet({parts, onClose}: {parts: AnswerPart[]; onClose: () => void}) {
+  const cites = numberSourcesForSheet(parts);
+  return (
+    <section className="hy-gem__sheet" aria-label="All sources">
+      <div className="hy-gem__sheet-h">
+        <button type="button" className="hy-gem__sheet-t" onClick={onClose}>All sources <GIcon name="chevronDown" /></button>
+        <button type="button" className="hy-gem__ib" aria-label="Back to the answer" title="Back to the answer" onClick={onClose}><GIcon name="collapse" /></button>
+      </div>
+      <ol className="hy-gem__srcs">
+        {cites.map(c => (
+          <li key={c.n} className="hy-gem__src" data-resolved={c.resolved ? 'true' : 'false'}>
+            <div className="hy-gem__src-site"><GIcon name="doc" />{c.kind}</div>
+            <div className="hy-gem__src-t">{c.title}</div>
+            <div className="hy-gem__src-x">{c.resolved ? c.where : 'Source not in library'}</div>
+            <div className="hy-gem__src-open"><EvidenceChip source={c.src as EvidenceSource} /></div>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+/** AC15.8 in Gemini order: thumbs up, thumbs down, regenerate, copy, more (Add to letter, open checks, sources, details), Sources. */
+function ActionRow({turn, vote, onVote, onRegenerate, projectId, menuOpen, onMenu, onSources, onDetails}: {turn: Turn; vote?: string; onVote: (v: 'up' | 'down') => void; onRegenerate: () => void; projectId: string;
+  menuOpen: boolean; onMenu: (open: boolean) => void; onSources: () => void; onDetails: () => void}) {
   const [copied, setCopied] = useState(false);
   const parts = turn.parts ?? [];
+  const sheet = numberSourcesForSheet(parts);
   const copy = () => {
     const {cites} = G.numberSources(parts, s => s.docId ?? null);
     navigator.clipboard?.writeText(G.copyText(parts, cites)).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }).catch(() => null);
@@ -369,12 +454,25 @@ function ActionRow({turn, vote, onVote, onRegenerate, projectId}: {turn: Turn; v
     location.hash = `#/p/${projectId}/letter`;
   };
   return (
-    <div className="hy-actions" role="toolbar" aria-label="Answer actions">
-      <Button label={copied ? 'Copied' : 'Copy with sources'} tooltip={copied ? 'Copied' : 'Copy with sources'} variant="ghost" size="sm" isIconOnly icon={<Icon icon={copied ? 'check' : 'copy'} size="sm" />} onClick={copy} />
-      <Button label="Regenerate" tooltip="Regenerate" variant="ghost" size="sm" isIconOnly icon={<span className="hy-glyph" aria-hidden="true">↻</span>} onClick={onRegenerate} />
-      <Button label="Good answer" tooltip="Good answer" variant="ghost" size="sm" isIconOnly aria-pressed={vote === 'up'} icon={<span className="hy-glyph" aria-hidden="true">👍</span>} onClick={() => onVote('up')} />
-      <Button label="Bad answer" tooltip="Bad answer" variant="ghost" size="sm" isIconOnly aria-pressed={vote === 'down'} icon={<span className="hy-glyph" aria-hidden="true">👎</span>} onClick={() => onVote('down')} />
-      {G.canAddToLetter(parts) ? <Button label="Add to letter" variant="secondary" size="sm" onClick={toLetter} /> : null}
+    <div className="hy-actions hy-gem__actions" role="toolbar" aria-label="Answer actions">
+      <button type="button" className="hy-gem__ib" aria-label="Good response" title="Good response" aria-pressed={vote === 'up'} onClick={() => onVote('up')}><GIcon name={vote === 'up' ? 'thumbUpFill' : 'thumbUp'} /></button>
+      <button type="button" className="hy-gem__ib" aria-label="Bad response" title="Bad response" aria-pressed={vote === 'down'} onClick={() => onVote('down')}><GIcon name={vote === 'down' ? 'thumbDownFill' : 'thumbDown'} /></button>
+      <button type="button" className="hy-gem__ib" aria-label="Redo" title="Redo" onClick={onRegenerate}><GIcon name="redo" /></button>
+      <button type="button" className="hy-gem__ib" aria-label={copied ? 'Copied' : 'Copy response with sources'} title={copied ? 'Copied' : 'Copy'} onClick={copy}><GIcon name={copied ? 'check' : 'copy'} /></button>
+      <span className="hy-gem__rel">
+        <button type="button" className="hy-gem__ib" aria-label="More" title="More" aria-expanded={menuOpen} onClick={() => onMenu(!menuOpen)}><GIcon name="moreHoriz" /></button>
+        {menuOpen ? (
+          <div className="hy-gem__menu hy-gem__menu--act" role="menu" aria-label="More">
+            <button type="button" role="menuitem" className="hy-gem__mi" disabled={!G.canAddToLetter(parts)} title={G.canAddToLetter(parts) ? undefined : 'Only a sourced observation draft can go to the letter'} onClick={() => { onMenu(false); toLetter(); }}><GIcon name="letter" />Add to letter</button>
+            {turn.actions?.map(a => <a key={a.label} role="menuitem" className="hy-gem__mi" href={`#/p/${projectId}/${a.screen}`} onClick={() => onMenu(false)}><GIcon name="openNew" />{a.label}</a>)}
+            <button type="button" role="menuitem" className="hy-gem__mi" disabled={!sheet.length} onClick={() => { onMenu(false); onSources(); }}><GIcon name="doc" />View sources</button>
+            <button type="button" role="menuitem" className="hy-gem__mi" onClick={() => { onMenu(false); onDetails(); }}><GIcon name="info" />See response details</button>
+          </div>
+        ) : null}
+      </span>
+      {sheet.length ? (
+        <button type="button" className="hy-gem__srcbtn" onClick={onSources} aria-label={`Sources: ${sheet.length}`}><span className="hy-gem__fav"><GIcon name="doc" /></span>Sources</button>
+      ) : null}
     </div>
   );
 }
@@ -386,7 +484,7 @@ function LogLine({state}: {state?: string}) {
 }
 
 /** Honest transparency: the real tool calls behind an answer (no invented "thinking"). */
-function StepTrace({turn}: {turn: Turn}) {
+function StepTrace({turn, open = false}: {turn: Turn; open?: boolean}) {
   useSettingsScope('ask', ASK_DEFAULTS); // AC15.7: collapsed by default whatever the transcript view
   const calls = turn.calls ?? [];
   const secs = turn.ms != null ? ` for ${(turn.ms / 1000).toFixed(1)} s` : '';
@@ -408,7 +506,7 @@ function StepTrace({turn}: {turn: Turn}) {
   }
   const n = Math.max(calls.length, turn.tool ? 1 : 0);
   return (
-    <details className="hy-steps">
+    <details className="hy-steps" open={open}>
       <summary>How I got this · {G.howIGotThis(turn).lines[0]} · worked{secs} · {n} step{n === 1 ? '' : 's'} · {turn.parts ? countableParts(turn.parts).length : 0} of {turn.parts?.length ?? 0} parts sourced{turn.model ? ` · ${turn.model}` : ''}</summary>
       <ol>
         {calls.length
