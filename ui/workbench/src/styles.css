@@ -114,6 +114,9 @@ body { font-family: var(--font-family-body); background: var(--color-background-
 .hy-viewer__title { margin: 0; font-size: 15px; font-weight: 600; }
 .hy-viewer__cell { font-size: 13px; color: #555; }
 .hy-viewer__note { font-size: 12px; padding: 1px 6px; border-radius: 4px; background: #fff4d6; color: #6b4e00; }
+.hy-viewer__open { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: #1a56db; text-decoration: none; padding: 4px 8px; border: 1px solid #d5dbe5; border-radius: 6px; white-space: nowrap; }
+.hy-viewer__open:hover { background: #f3f6fb; }
+.hy-viewer__open + .hy-viewer__close { margin-left: 4px; }
 .hy-viewer__close { margin-left: auto; border: 0; background: none; font-size: 18px; cursor: pointer; padding: 2px 8px; }
 .hy-viewer__body { display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 16px; background: #eef0f2; overflow: auto; max-height: calc(100vh - 110px); }
 .hy-viewer__page { position: relative; background: #fff; box-shadow: 0 1px 4px rgb(0 0 0 / 0.2); flex: none; }
@@ -260,6 +263,22 @@ h1, h2, h3 { letter-spacing: -0.02em; }
 .hy-saarthi__dot:nth-of-type(3) { animation-delay: .3s; }
 .hy-saarthi[data-state='replying'] .hy-saarthi__arm-r { animation: hy-sa-wave 1.3s ease-in-out 1; }
 .hy-saarthi[data-state='replying'] .hy-saarthi__hop { animation: hy-sa-hop .55s ease-out 1; }
+/* generating actions (owner 13 Dec 2026): reading / searching / writing; thinking keeps its bubble and adds a head tilt */
+.hy-saarthi__glass, .hy-saarthi__pencil { opacity: 0; transition: opacity .2s ease; }
+.hy-saarthi[data-state='searching'] .hy-saarthi__glass, .hy-saarthi[data-state='writing'] .hy-saarthi__pencil { opacity: 1; }
+.hy-saarthi[data-state='reading'] .hy-saarthi__scan { animation: hy-sa-scan 1.5s ease-in-out infinite; }
+.hy-saarthi[data-state='reading'] .hy-saarthi__bob { animation-duration: 2.4s; }
+.hy-saarthi[data-state='searching'] .hy-saarthi__arm-r { animation: hy-sa-search 1.6s ease-in-out infinite; }
+.hy-saarthi[data-state='searching'] .hy-saarthi__breathe { animation: hy-sa-lean 1.6s ease-in-out infinite; }
+.hy-saarthi[data-state='searching'] .hy-saarthi__mouth { d: path('M63 90.5 a3 2.6 0 1 0 6 0 a3 2.6 0 1 0 -6 0'); }
+.hy-saarthi[data-state='thinking'] .hy-saarthi__breathe { animation: hy-sa-tilt 2.2s ease-in-out infinite; }
+.hy-saarthi[data-state='writing'] .hy-saarthi__arm-r { animation: hy-sa-scribble .42s ease-in-out infinite alternate; }
+.hy-saarthi[data-state='writing'] .hy-saarthi__bob { animation-duration: 1.2s; }
+@keyframes hy-sa-scan { 0%, 100% { transform: translateX(-2.6px); } 45% { transform: translateX(2.6px); } 55% { transform: translateX(2.6px) translateY(.6px); } }
+@keyframes hy-sa-search { 0%, 100% { transform: rotate(-58deg) translate(0, 0); } 30% { transform: rotate(-44deg) translate(1px, -2px); } 65% { transform: rotate(-66deg) translate(-1px, 1px); } }
+@keyframes hy-sa-lean { 0%, 100% { transform: rotate(2deg); } 50% { transform: rotate(4deg); } }
+@keyframes hy-sa-tilt { 0%, 100% { transform: rotate(0deg); } 35% { transform: rotate(-4deg); } 70% { transform: rotate(2deg); } }
+@keyframes hy-sa-scribble { 0% { transform: rotate(-6deg); } 50% { transform: rotate(4deg) translateY(1px); } 100% { transform: rotate(-2deg) translateX(1.5px); } }
 @keyframes hy-sa-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
 @keyframes hy-sa-breathe { 0%, 100% { transform: scale(1, 1); } 50% { transform: scale(1.012, 1.03); } }
 @keyframes hy-sa-shadow { 0%, 100% { transform: scaleX(1); opacity: .12; } 50% { transform: scaleX(.88); opacity: .08; } }

@@ -256,6 +256,9 @@ export function AskSidebar({contextLabel, projectId = 'p1', onClose, expanded = 
   const [justLanded, setJustLanded] = useState<number | null>(null);
   useEffect(() => { if (replying && lastId) setJustLanded(lastId); }, [replying, lastId]);
   const [streamDone, setStreamDone] = useState<number | null>(null);
+  // Mascot wave once the lead has finished streaming (cleared after one wave).
+  const [waving, setWaving] = useState<number | null>(null);
+  const landed = (id: number) => { setStreamDone(id); setWaving(id); setTimeout(() => setWaving(w => (w === id ? null : w)), 1600); };
 
   const live = st.on;
   const status = st.label;
@@ -319,10 +322,18 @@ export function AskSidebar({contextLabel, projectId = 'p1', onClose, expanded = 
               <div key={t.id} className="hy-turn">
                 <div className="hy-turn__user"><div className="hy-ask__q">{t.question}</div></div>
                 <div className="hy-turn__ai">
-                {t.pending ? <div className="hy-gem__thinking"><Saarthi state="thinking" size={22} bubble={false} label={ASSISTANT_NAME} /><ThinkingDots label={`${ASSISTANT_NAME} is working`} /></div> : null}
+                {t.id === lastId && (t.pending || t.parts) ? (() => {
+                  const act = G.mascotAction(t, t.id === justLanded && streamDone !== t.id, waving === t.id);
+                  return (
+                    <div className="hy-gem__thinking" data-action={act}>
+                      <Saarthi state={act} size={32} bubble={false} label={ASSISTANT_NAME} />
+                      {t.pending ? <ThinkingDots label={`${ASSISTANT_NAME} is working`} /> : null}
+                    </div>
+                  );
+                })() : null}
                 {t.parts ? (
                   <div className="hy-gem__answer" data-streaming={t.id === justLanded && streamDone !== t.id ? 'true' : undefined}>
-                    <AnswerView parts={t.parts} projectId={projectId} lead={t.id === justLanded ? <StreamedLead parts={t.parts} onDone={() => setStreamDone(t.id)} /> : undefined} />
+                    <AnswerView parts={t.parts} projectId={projectId} lead={t.id === justLanded ? <StreamedLead parts={t.parts} onDone={() => landed(t.id)} /> : undefined} />
                     {t.viaTools && bridge?.llm && route === 'auto' ? <p className="hy-ask__via">Answered straight from the review tools because the language model is offline.</p> : null}
                     {t.followUps?.length && t.id === lastId ? (
                       <div className="hy-gem__explore" aria-label="Suggested follow-up questions">

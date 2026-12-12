@@ -9,6 +9,16 @@ import {bboxToViewport, type Rect} from './geometry';
 import {formatSource, type EvidenceSource} from './source';
 
 export const docUrl = (docId: string) => `/api/dpr/doc/${encodeURIComponent(docId)}`;
+/** The same PDF at the cited page, for the browser's own viewer (#page is 1-based). */
+export const pageUrl = (docId: string, page: number) => `${docUrl(docId)}#page=${Math.max(1, Math.round(page) || 1)}`;
+/** Open the cited page in a separate browser window (falls back to a tab if popups are blocked). */
+export function openPdfWindow(docId: string, page: number) {
+  const url = pageUrl(docId, page);
+  // No 'noopener' feature here: with it window.open returns null and a blocked popup could not be detected.
+  const w = window.open(url, `saarthi-pdf-${docId}`, 'popup=yes,width=980,height=1100');
+  if (w) w.opener = null;
+  else window.open(url, '_blank', 'noopener');
+}
 
 type PageView = {n: number; width: number; height: number; canvas: HTMLCanvasElement};
 
@@ -113,6 +123,13 @@ export function EvidenceViewer({source, onClose}: {source: EvidenceSource; onClo
         <h2 id="hy-viewer-title" className="hy-viewer__title">{title}</h2>
         {source.cell ? <span className="hy-viewer__cell">{source.cell}</span> : null}
         {target && !box ? <span className="hy-viewer__note" role="note">whole page cited</span> : null}
+        {source.docId ? (
+          <a className="hy-viewer__open" href={pageUrl(source.docId, source.page)} target="_blank" rel="noopener noreferrer"
+            title="Open this PDF in a new window at the cited page"
+            onClick={e => { e.preventDefault(); openPdfWindow(source.docId!, source.page); }}>
+            <span aria-hidden="true">↗</span> Open in new window
+          </a>
+        ) : null}
         <button type="button" className="hy-viewer__close" aria-label="Close source viewer" onClick={() => dlg.current?.close()} autoFocus>
           ✕
         </button>
