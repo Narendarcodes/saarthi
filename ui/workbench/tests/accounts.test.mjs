@@ -197,3 +197,13 @@ test('ui: password form checks and server errors come back as text', async () =>
   assert.deepEqual(r, {ok: false, error: 'the last enabled Admin cannot be demoted'});
   assert.equal(enabledAdminCount([{role: 'admin'}, {role: 'admin', disabled: true}, {role: 'reviewer'}]), 1);
 });
+
+// saarthi-accounts review fixes (C1 defence, M3, M4, M5)
+test('review M5: passwords must be strings of 10-256 chars', async () => {
+  const {checkPassword} = await import('../server/auth.mjs');
+  assert.throws(() => checkPassword({a: 1}), /must be text/);
+  assert.throws(() => checkPassword(12345678901), /must be text/);
+  assert.throws(() => checkPassword('short'), /at least 10/);
+  assert.throws(() => checkPassword('x'.repeat(257)), /at most 256/);
+  checkPassword('x'.repeat(10)); checkPassword('x'.repeat(256));
+});

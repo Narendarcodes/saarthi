@@ -149,13 +149,17 @@ export function dprBridge() {
           const m = /^\/accounts(?:\/([^/]+)\/(role|disable|reset-password|unlock))?$/.exec(req.url);
           if (req.method !== 'POST' || !m) return send(res, 404, {ok: false, error: 'unknown accounts route'});
           const me = sessionFrom(req.headers);
+          // review C1/M3: enforce here too, not only via gate()/roleFor. Sign-in on: an Admin session is required.
+          // Sign-in off (no accounts): the only write is adding the first account.
+          if (authEnabled()) { if (me?.role !== 'admin') return send(res, 403, {ok: false, error: 'Admin only'}); }
+          else if (m[1]) return send(res, 409, {ok: false, error: 'sign-in is off: add the first Admin first'});
           return readBody(b => {
             let j; try { j = b ? JSON.parse(b) : {}; } catch { return send(res, 400, {ok: false, error: 'bad json'}); }
             try {
               if (!m[1]) return send(res, 200, {ok: true, user: createAccount({username: j?.username, email: j?.email, name: j?.name, role: j?.role, password: j?.password})});
               const who = decodeURIComponent(m[1]);
               if (m[2] === 'role') return send(res, 200, {ok: true, user: setRole(who, j?.role)});
-              if (m[2] === 'disable') return send(res, 200, {ok: true, user: setDisabled(who, j?.disabled !== false, {by: me?.username})});
+              if (m[2] === 'disable') return send(res, 200, {ok: true, user: setDisabled(who, j?.disabled, {by: me?.username})});
               if (m[2] === 'reset-password') return send(res, 200, resetPassword(who, j?.password));
               send(res, 200, unlockAccount(who));
             } catch (e) { send(res, e.status ?? 400, {ok: false, error: e.message}); }
