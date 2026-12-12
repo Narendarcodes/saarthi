@@ -85,7 +85,9 @@ export function App({mode, onModeChange}: {mode: ColorMode; onModeChange: (m: Co
   const narrow = useNarrow(1024);
   const phone = useNarrow(640);
   // AC1.8: Model Hub is configuration, not review, so it has no assistant.
-  const askAllowed = !(route.kind === 'workspace' && route.screen === 'model-hub');
+  // Spec 13 A2.4: also hidden while Settings (incl. Settings › Models, the old Model Hub) is open, read from the hash route,
+  // because `route` is swapped for the screen underneath and never shows model-hub (known bug).
+  const askAllowed = !settingsOpen && !(route.kind === 'workspace' && route.screen === 'model-hub');
   const showAsk = askOpen && askAllowed;
   useEffect(() => {
     if (!(showAsk && narrow)) return;
@@ -93,7 +95,8 @@ export function App({mode, onModeChange}: {mode: ColorMode; onModeChange: (m: Co
     document.body.style.overflow = 'hidden';
     return () => { document.body.style.overflow = prev; };
   }, [showAsk, narrow]);
-  const ask = <AskSidebar contextLabel={contextLabel} projectId={route.kind === 'project' ? route.projectId : undefined} onClose={() => setAskOpen(false)} />;
+  // Spec 13 AC13.5: remount per project so no turn or thread id can carry into another project's list.
+  const ask = <AskSidebar key={route.kind === 'project' ? route.projectId : '_workspace'} contextLabel={contextLabel} screen={route.screen} projectId={route.kind === 'project' ? route.projectId : undefined} onClose={() => setAskOpen(false)} />;
   const atHome = route.kind === 'workspace' && route.screen === 'projects';
 
   return (
