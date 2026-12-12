@@ -50,7 +50,7 @@ export function LetterW6({projectId}: {projectId: string}) {
   const [llmError, setLlmError] = useState<string | null>(null);
   useEffect(() => {
     void getJson('/data/dynreq-results.json').then(d => setIrc(d && Array.isArray(d.results) ? d : null));
-    void getJson('/api/dpr/requirements').then(j => setIrcDec(j?.result?.decisions ?? {}));
+    void getJson(dprUrl('/requirements')).then(j => setIrcDec(j?.result?.decisions ?? {}));
     void loadHealth().then(setHealth);
   }, []);
 

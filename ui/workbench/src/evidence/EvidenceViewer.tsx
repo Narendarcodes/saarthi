@@ -7,8 +7,9 @@
 import {useEffect, useRef, useState} from 'react';
 import {bboxToViewport, type Rect} from './geometry';
 import {formatSource, type EvidenceSource} from './source';
+import {dprUrl} from '../data/api';
 
-export const docUrl = (docId: string) => `/api/dpr/doc/${encodeURIComponent(docId)}`;
+export const docUrl = (docId: string) => dprUrl(`/doc/${encodeURIComponent(docId)}`);
 
 type PageView = {n: number; width: number; height: number; canvas: HTMLCanvasElement};
 
@@ -22,14 +23,15 @@ export async function loadPdfjs() {
 /** One fetch per document: StrictMode re-runs and reopened chips reuse the bytes (last 4 docs kept). */
 const docCache = new Map<string, Promise<Uint8Array>>();
 function docBytes(docId: string): Promise<Uint8Array> {
-  let p = docCache.get(docId);
+  const key = docUrl(docId);  // per project: the same revision id under two projects is two urls
+  let p = docCache.get(key);
   if (!p) {
-    p = fetch(docUrl(docId)).then(r => {
+    p = fetch(key).then(r => {
       if (!r.ok) throw new Error(`Source page unavailable (HTTP ${r.status})`);
       return r.arrayBuffer();
     }).then(b => new Uint8Array(b));
-    p.catch(() => docCache.delete(docId));
-    docCache.set(docId, p);
+    p.catch(() => docCache.delete(key));
+    docCache.set(key, p);
     while (docCache.size > 4) docCache.delete(docCache.keys().next().value!);
   }
   return p;

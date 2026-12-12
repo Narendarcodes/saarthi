@@ -4,6 +4,7 @@ import {Spinner} from '@astryxdesign/core/Spinner';
 import '../review/engine.css';
 import {ACTIVE, jobKey, jobLine, jobsUrl, POLL_MS, type Job} from '../setup/jobModel';
 import {completenessLine, docRow, DOC_TYPES, formErrors, type Completeness, type SetupDoc} from '../setup/setupModel';
+import {dprUrl} from '../data/api';
 
 /**
  * Spec 03: New project. Create the project, import its DPR PDFs from a folder on this machine, check what Saarthi
@@ -150,7 +151,7 @@ export function NewProject() {
               <tbody>
                 {docs.map(docRow).map(r => (
                   <tr key={r.id} data-check={r.needsCheck || undefined}>
-                    <td><a href={`/api/dpr/doc/${r.id}`} target="_blank" rel="noreferrer">{r.file}</a><br /><span className="hy-eng__muted">{r.who}</span></td>
+                    <td><a href={dprUrl(`/doc/${encodeURIComponent(r.id)}`)} target="_blank" rel="noreferrer">{r.file}</a><br /><span className="hy-eng__muted">{r.who}</span></td>
                     <td>{r.pages === '—' ? '—' : `${r.pages} page${r.pages === '1' ? '' : 's'}`}</td>
                     <td>
                       <select aria-label={`Type of ${r.file}`} value={r.type} onChange={e => setType(r.id, e.target.value)} disabled={!!busy}>

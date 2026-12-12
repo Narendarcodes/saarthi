@@ -1,5 +1,6 @@
 import {useCallback, useEffect, useMemo, useState} from 'react';
 import '../review/w1.css';
+import {dprUrl} from '../data/api';
 
 /**
  * IRC checks (owner decision 10 Dec 03:03 IST): dynamic requirements drafted from IRC clause text, one card per
@@ -25,13 +26,13 @@ export function IrcChecks() {
   const [showNA, setShowNA] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => { fetch('/data/dynreq-results.json').then(r => (r.ok ? r.json() : null)).then(setData).catch(() => setData(null)); }, []);
-  const loadDec = useCallback(() => fetch('/api/dpr/requirements').then(r => r.json()).then(j => setDec(j?.result?.decisions ?? {})).catch(() => {}), []);
+  const loadDec = useCallback(() => fetch(dprUrl('/requirements')).then(r => r.json()).then(j => setDec(j?.result?.decisions ?? {})).catch(() => {}), []);
   useEffect(() => { loadDec(); }, [loadDec]);
   const decide = async (req_id: string, action: 'accept' | 'reject') => {
     const reason = action === 'reject' ? window.prompt('Why reject this requirement?') : undefined;
     if (action === 'reject' && !reason) return;
     setErr(null);
-    const r = await fetch('/api/dpr/requirements', {method: 'POST', headers: {'content-type': 'application/json', 'x-saarthi-client': 'workbench'}, body: JSON.stringify({req_id, action, reason})});
+    const r = await fetch(dprUrl('/requirements'), {method: 'POST', headers: {'content-type': 'application/json', 'x-saarthi-client': 'workbench'}, body: JSON.stringify({req_id, action, reason})});
     const j = await r.json().catch(() => null);
     if (!j?.ok) setErr(j?.error ?? 'Could not save the decision'); else loadDec();
   };
