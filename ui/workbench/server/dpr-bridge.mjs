@@ -154,6 +154,7 @@ export function createApi({cwd = process.env.HYPERION_SIDECAR_DIR} = {}) {
       return handle(req, res, {project: process.env.HYPERION_PROJECT || '', scoped: false});
     }
     if (!LOOPBACK.has(req.socket.remoteAddress || '')) return send(res, 403, {ok: false, error: 'loopback only'});
+    if (!hostAllowed(req.headers.host)) return send(res, 403, {ok: false, error: 'host not allowed'});
     if (!cwd) return send(res, 404, {ok: false, error: 'bridge disabled: HYPERION_SIDECAR_DIR not set'});
     const denied = gate(req.method, sp.rest, req.headers);  // signed-out callers learn nothing about which projects exist
     if (denied) return send(res, denied[0], denied[1]);
@@ -309,7 +310,7 @@ export function createApi({cwd = process.env.HYPERION_SIDECAR_DIR} = {}) {
       let body = '';
       req.on('data', c => { body += c; if (body.length > 16384) req.destroy(); });
       req.on('end', async () => {
-        const [code, out] = await handleKb(req.method, req.url, body, who(), project, (n, a) => runTool(cwd, n, a));
+        const [code, out] = await handleKb(req.method, req.url, body, who(), project, (n, a) => runTool(cwd, n, a), whoId());
         send(res, code, out);
       });
       return;
@@ -343,7 +344,7 @@ export function createApi({cwd = process.env.HYPERION_SIDECAR_DIR} = {}) {
       let body = '';
       req.on('data', c => { body += c; if (body.length > 65536) req.destroy(); });
       req.on('end', async () => {
-        const [code, out] = await handleReview(req.method, req.url, body, who(), (n, a) => runTool(cwd, n, a), whoId());
+        const [code, out] = await handleReview(req.method, req.url, body, who(), (n, a) => runTool(cwd, n, a), whoId(), scope.scoped ? scope.project : null);
         send(res, code, out);
       });
       return;

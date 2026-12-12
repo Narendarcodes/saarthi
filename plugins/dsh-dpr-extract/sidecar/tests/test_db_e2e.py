@@ -244,6 +244,16 @@ def test_t87_review_records_reviewer_id(conn, world):
     assert "asha" in json.dumps(dec, default=str)
 
 
+def test_w1f_review_is_project_checked(conn, world):
+    # T8.5 follow-up: a finding id from another project neither reads nor writes under that project.
+    fid = str(T.run_tool(conn, "dpr_findings", {"project": PID})["findings"][0]["id"])
+    assert T.run_tool(conn, "dpr_review_history", {"finding_id": fid, "project": "NOT-" + PID})["count"] == 0
+    assert T.run_tool(conn, "dpr_review_history", {"finding_id": fid, "project": PID})["count"] >= 1
+    with pytest.raises(T.ToolError, match="is not in project"):
+        T.run_tool(conn, "dpr_review", {"finding_id": fid, "action": "comment", "reviewer": "x", "project": "NOT-" + PID})
+    T.run_tool(conn, "dpr_review", {"finding_id": fid, "action": "comment", "reviewer": "x", "project": PID})
+
+
 def test_tools_inputs_status_and_unknown(conn, world):
     with pytest.raises(T.ToolError, match="missing required"):
         T.run_tool(conn, "dpr_facts", {})

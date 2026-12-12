@@ -42,6 +42,14 @@ test('no injected key: remote without a key is not configured; local runs keyles
     assert.doesNotMatch(readFileSync(new URL(`../server/${f}`, import.meta.url), 'utf8'), /['"]injected['"]/, f);
 });
 
+test('directory reports both halves of the opt-in', async () => {
+  const {directory} = await import('../server/llm-providers.mjs');
+  const d = await directory({file: settings(mistral(true)), env: {SAARTHI_ALLOW_REMOTE_LLM: '1'}, credFile: join(dir, 'none.json'), detectImpl: async () => []});
+  assert.equal(d.allowRemote, true); assert.equal(d.remoteEnv, true);
+  const e = await directory({file: settings(mistral(false)), env: {}, credFile: join(dir, 'none.json'), detectImpl: async () => []});
+  assert.equal(e.allowRemote, false); assert.equal(e.remoteEnv, false);
+});
+
 test('local means loopback or LAN-private', () => {
   for (const u of ['http://localhost:11434', 'http://127.0.0.1:8080', 'http://[::1]:1', 'http://10.0.0.5', 'http://192.168.1.9', 'http://172.20.0.2', 'http://[fd12::1]'])
     assert.equal(isLocal(u), true, u);

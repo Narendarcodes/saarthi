@@ -43,6 +43,7 @@ test('scoped tools and review cannot be pointed at another project', () => {
   assert.deepEqual(scopeReviewUrl('/review?project=A', s), ['/review?project=A', null]);
   assert.equal(scopeReviewUrl('/review?project=B', s)[1], 'project in the query does not match the path');
   assert.deepEqual(scopeReviewUrl('/review?project=B', legacy), ['/review?project=B', null]);
+  assert.deepEqual(scopeReviewUrl('/review?finding_id=f1', s), ['/review?finding_id=f1&project=A', null]);  // follow-up: id lookups are project-checked
 });
 
 const DSN = process.env.HYPERION_TEST_DSN, SIDE = process.env.T85_SIDECAR_DIR;

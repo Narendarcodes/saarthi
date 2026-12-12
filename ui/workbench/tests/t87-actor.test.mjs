@@ -35,4 +35,7 @@ test('the decision write carries reviewer_id only when there is one; the page ca
   assert.equal(seen[0][0], 'dpr_review');
   assert.equal(seen[0][1].reviewer, 'Asha Rao');
   assert.equal(seen[0][1].reviewer_id, 'asha');
+  assert.equal('project' in seen[0][1], false);
+  await handleReview('POST', '/review', JSON.stringify(body), 'Asha Rao', async (n, a) => (seen.push([n, a]), {ok: true, result: {}}), 'asha', 'NH753B');
+  assert.equal(seen[1][1].project, 'NH753B');
 });
