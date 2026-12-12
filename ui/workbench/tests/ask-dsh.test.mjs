@@ -19,10 +19,14 @@ const FINDINGS = {findings: [
     evidence: [{label: 'traffic', document: 'Traffic Survey Report.pdf', raw_value: '1.111', pdf_page_index: 133, doc_id: 'a'}]},
 ]};
 
-test('the preset overlay declares one saarthi preset with only the four read-only dpr tools and the dpr-checks skill', () => {
+test('the preset overlay declares one saarthi preset with only the read-only dpr tools (4 + 2 BOQ) and the dpr-checks / boq-checks skills', () => {
   const yml = readFileSync(join(PRESET_DIR, 'saarthi.patch.yml'), 'utf8');
   assert.match(yml, /name: '@deepseek-ai\/dsh-agent-preset'\n\s+config:\n\s+id: saarthi/);
-  assert.match(yml, /tools: \[dpr_findings, dpr_facts, dpr_evidence_search, dpr_standards_search\]/);
+  assert.match(yml, /tools: \[dpr_findings, dpr_facts, dpr_evidence_search, dpr_standards_search, dpr_boq_findings, dpr_boq_items\]/);
+  for (const sk of ['dpr-checks', 'boq-checks']) {
+    const body = readFileSync(join(PRESET_DIR, `skills/${sk}/SKILL.md`), 'utf8').split('---').slice(2).join('---').trim().split('\n');
+    assert.ok(body.length <= 6, `${sk} skill body is ${body.length} lines`);
+  }
   for (const off of ['tool-bash', 'tool-fs', 'tool-web', 'tool-subagent']) assert.match(yml, new RegExp(`- id: ${off}\\n  disabled: true`));
   assert.ok(existsSync(join(PRESET_DIR, 'skills/dpr-checks/SKILL.md')));
   const skill = readFileSync(join(PRESET_DIR, 'skills/dpr-checks/SKILL.md'), 'utf8').split('---').slice(2).join('---').trim().split('\n');

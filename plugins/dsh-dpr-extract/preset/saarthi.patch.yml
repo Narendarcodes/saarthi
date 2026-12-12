@@ -105,7 +105,9 @@
                 The task names the project id and standards edition: pass exactly those to every dpr_* call.
                 For any question about checks, findings, failures, mismatches or what to review, follow the
                 dpr-checks skill: call dpr_findings first. For a question about a document's content, use
-                dpr_evidence_search and cite the pages it returns. Keep answers short: one line per check or value,
+                dpr_evidence_search and cite the pages it returns. For a question about the cost estimate (BOQ:
+                lengths, quantities, rates, amounts, RECAP), follow the boq-checks skill: call dpr_boq_findings first
+                and end each line with its [Sheet!Cell]. Keep answers short: one line per check or value,
                 each line ending with its source as [document p.N]. If the tools return nothing relevant, say
                 "No source found in the project or standards corpus."
           - id: dpr-tools
@@ -114,10 +116,11 @@
               sidecarDir: !!js process.env.HYPERION_SIDECAR_DIR
               python: !!js process.env.HYPERION_PYTHON || 'python3'
               timeoutMs: 120000
-              tools: [dpr_findings, dpr_facts, dpr_evidence_search, dpr_standards_search]
+              tools: [dpr_findings, dpr_facts, dpr_evidence_search, dpr_standards_search, dpr_boq_findings, dpr_boq_items]
               # Lineage the model never cites (ids, hashes, boxes, engine); the bridge re-reads full rows for sources.
               omitKeys: [id, review_status, rule_version, approval_status, internal_consistency, severity, module,
-                revision_sha256, cite, doc_id, bbox, engine, extraction_mode, pdf_page_index, printed_page, applicability]
+                revision_sha256, cite, doc_id, bbox, engine, extraction_mode, pdf_page_index, printed_page, applicability,
+                sha256, amount_is_formula, length_formula, abs_sheets, mismatches]
           - id: skill-filesystem
             name: '@deepseek-ai/dsh-skill-filesystem'
             config:

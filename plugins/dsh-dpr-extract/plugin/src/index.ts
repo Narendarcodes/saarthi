@@ -68,6 +68,11 @@ const SPECS: ReadonlyArray<{ name: DprToolName; description: string; parameters:
   { name: 'dpr_review', readOnly: false, description: 'Record an officer decision (accept / modify / reject / comment) on a finding. Only on explicit officer instruction.',
     parameters: { finding_id: s('Finding id'), action: s('accept | modify | reject | comment'), reviewer: s('Officer name'), reason: s('Required for modify/reject', false) } },
   { name: 'dpr_extract_status', readOnly: true, description: 'Extraction runs by engine and mode (mock/replay make no hardware claim).', parameters: { project: s('Project id') } },
+  // Spec 14: BOQ cost check results. Numbers are deterministic tool output (Python Decimal, confirmed by a LibreOffice recalc).
+  { name: 'dpr_boq_findings', readOnly: true, description: 'BOQ cost-workbook check results (BOQ-L* lengths, BOQ-A* arithmetic and RECAP): state, message, formula, cited Sheet!Cell inputs and computed values. Quote numbers exactly; never recompute.' + CITE,
+    parameters: { project: s('Project id') } },
+  { name: 'dpr_boq_items', readOnly: true, description: 'BOQ items (Quantity, Rate, Amount, recomputed Quantity x Rate, state, Sheet!Cell refs), TCS rows and RECAP lines. Quote numbers exactly; never recompute.' + CITE,
+    parameters: { project: s('Project id'), sheet: s('Abs-* sheet name, e.g. Abs-Toll', false), state: s('Passed | Failed | Not evaluated', false) } },
 ]
 
 /** Register all `dpr_*` tools on `ctx.tools`. */

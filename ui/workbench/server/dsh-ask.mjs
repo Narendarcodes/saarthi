@@ -14,7 +14,7 @@ export const DSH_PRESET = 'saarthi';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(HERE, '../../..');
 export const PRESET_DIR = join(REPO, 'plugins/dsh-dpr-extract/preset');
-const READ_TOOLS = new Set(['dpr_findings', 'dpr_facts', 'dpr_evidence_search', 'dpr_standards_search']);
+const READ_TOOLS = new Set(['dpr_findings', 'dpr_facts', 'dpr_evidence_search', 'dpr_standards_search', 'dpr_boq_findings', 'dpr_boq_items']);
 
 /**
  * Where the DSH CLI runs from: SAARTHI_DSH_ROOT (an installed DSH checkout; default this repo) and SAARTHI_DSH_NODE
