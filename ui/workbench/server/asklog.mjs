@@ -25,5 +25,7 @@ export function askLogArgs(body, reviewer, project) {
     tools: (Array.isArray(body.tools) ? body.tools : []).map(t => str(t, 60)).filter(Boolean).slice(0, 8),
     ms: num(body.ms), tokens: num(body.tokens),
     error: str(body.error, 300) || null,
+    // Spec 15 AC15.8: thumbs up/down on an answer, kept with the entry.
+    feedback: body.feedback && (body.feedback.vote === 'up' || body.feedback.vote === 'down') ? {vote: body.feedback.vote} : null,
   }};
 }

@@ -5,7 +5,9 @@ import {Blockquote} from '@astryxdesign/core/Blockquote';
 import {HStack} from '@astryxdesign/core/HStack';
 import {Text} from '@astryxdesign/core/Text';
 import {VStack} from '@astryxdesign/core/VStack';
-import {EvidenceChip, EvidenceChips, UnverifiedChip, isSourced, type EvidenceSource} from '../evidence/EvidenceChip';
+import {EvidenceChip, EvidenceChips, UnverifiedChip, isSourced, useDocRefs, type EvidenceSource} from '../evidence/EvidenceChip';
+import {resolveDocId} from '../evidence/resolve.ts';
+import {inlineMarkers, numberSources, severityTone, tagHref, type Cite} from './gemini.ts';
 import {SEVERITY_VARIANT} from '../evidence/severity';
 import {shapeAnswer, type Tag} from './sections.ts';
 import type {FindingSeverity} from '../evidence/severity';
@@ -143,28 +145,48 @@ export function AnswerPartView({part, bare = false}: {part: AnswerPart; bare?: b
 
 const TAG_TITLE: Record<Tag['kind'], string> = {check: 'Check', severity: 'Severity', clause: 'Clause', doc: 'Document', state: 'Result'};
 
-/** Spec 01 AC1.12: direct answer first, then titled sections with tags; sources sit with their section. */
-export function AnswerView({parts}: {parts: AnswerPart[]}) {
+/**
+ * Spec 01 AC1.12 + Spec 15 AC15.5/AC15.6: bold lead line, H3 sections with clickable tag pills,
+ * inline [n] markers per section, numbered Sources footer; an unresolvable source says "Source not in library".
+ */
+export function AnswerView({parts, projectId, lead: leadNode}: {parts: AnswerPart[]; projectId?: string; lead?: ReactNode}) {
   const {lead, sections} = shapeAnswer(parts);
+  const refs = useDocRefs();
+  const {cites, bySection} = numberSources(parts, s => (refs ? resolveDocId(s as EvidenceSource, refs) : null));
   const leadSourced = parts.some(p => p.kind === 'EvidenceCard' && p.text === lead && isSourced(p.sources));
   return (
     <div className="hy-answer">
-      {lead ? <p className={leadSourced ? 'hy-answer__lead' : 'hy-answer__lead hy-claim'}>{lead}{leadSourced ? null : <> <UnverifiedChip reason="This sentence has no source" /></>}</p> : null}
+      {lead ? <p className={leadSourced ? 'hy-answer__lead' : 'hy-answer__lead hy-claim'}><strong>{leadNode ?? lead}</strong>{leadSourced ? null : <> <UnverifiedChip reason="This sentence has no source" /></>}</p> : null}
       {sections.map((sec, i) => (
         <section key={i} className="hy-answer__sec">
-          <h4 className="hy-answer__h">{sec.heading}</h4>
+          <h3 className="hy-answer__h">{sec.heading}{bySection[i]?.length ? <sup className="hy-cite-mark">{inlineMarkers(bySection[i])}</sup> : null}</h3>
           {sec.tags.length ? (
             <div className="hy-answer__tags">
-              {sec.tags.map(t => <span key={`${t.kind}:${t.label}`} className="hy-tag" data-k={t.kind} title={`${TAG_TITLE[t.kind]}: ${t.label}`}>{t.label}</span>)}
+              {sec.tags.map(t => {
+                const href = projectId ? tagHref(t, projectId) : null;
+                const props = {className: 'hy-tag', 'data-k': t.kind, 'data-tone': t.kind === 'severity' ? severityTone(t.label) : undefined, title: `${TAG_TITLE[t.kind]}: ${t.label}`};
+                return href ? <a key={`${t.kind}:${t.label}`} href={href} {...props}>{t.label}</a> : <span key={`${t.kind}:${t.label}`} {...props}>{t.label}</span>;
+              })}
             </div>
           ) : null}
           {sec.parts.map((p, k) => (p.kind === 'EvidenceCard' && !p.text
             ? <div key={k} className="hy-answer__src"><EvidenceChips sources={p.sources} /></div>
             : <AnswerPartView key={k} part={p} bare />))}
+          {bySection[i]?.length ? <div className="hy-cite-chips">{bySection[i].map(n => <CiteChip key={n} c={cites[n - 1]} />)}</div> : null}
         </section>
       ))}
+      {cites.length ? (
+        <footer className="hy-answer__sources" aria-label="Sources">
+          <h3 className="hy-answer__h">Sources</h3>
+          <ol>{cites.map(c => <li key={c.n} data-resolved={c.resolved ? 'true' : 'false'}>{c.resolved ? c.label : <><span>{c.doc}</span> · <em>Source not in library</em></>}</li>)}</ol>
+        </footer>
+      ) : null}
     </div>
   );
+}
+
+function CiteChip({c}: {c: Cite}) {
+  return <span className="hy-cite" data-resolved={c.resolved ? 'true' : 'false'} title={c.resolved ? c.label : `${c.doc}: Source not in library`}>{c.n}</span>;
 }
 
 /** Parts that may be counted or exported: registered and sourced only. */
