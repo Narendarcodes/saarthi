@@ -2,7 +2,6 @@ import {ASK_DEFAULTS, useSettingsScope} from '../settings/store';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {HalftoneShader} from '../brand/HalftoneShader';
 import {Button} from '@astryxdesign/core/Button';
-import {ChatComposer} from '@astryxdesign/core/Chat';
 import {HStack} from '@astryxdesign/core/HStack';
 import {Icon} from '@astryxdesign/core/Icon';
 import {Text} from '@astryxdesign/core/Text';
@@ -15,7 +14,10 @@ import {Saarthi, ThinkingDots, type SaarthiState} from './Saarthi';
 import {followUpsFromParts} from './followUps.ts';
 import {askLogPayload} from './askLog.ts';
 import '../review/s02.css';
+import './ask15.css';
 import {askStatus} from './status.ts';
+import {useAuth} from '../auth/auth';
+import * as G from './gemini.ts';
 import {micLabel, probeLocalAsr, recordingSupport, transcribeClip, withTranscript, type MicState} from './voice';
 
 /**
@@ -39,7 +41,6 @@ type AskEvent = {type: string; [k: string]: unknown};
 
 /** Assistant persona: name confirmed by the owner 5 Dec 2026 20:45 IST; animated mascot in Saarthi.tsx. */
 export const ASSISTANT_NAME = 'Saarthi';
-const SUGGESTIONS = ['Why did the checks fail?', 'Which numbers differ between traffic and pavement?', 'What should I review first?'];
 const STEP_LABEL: Record<string, string> = {
   dpr_findings: 'Read the check results (findings)',
   dpr_facts: 'Read extracted values',
@@ -121,16 +122,36 @@ function useVoice(onText: (text: string) => void): {state: MicState; reason?: st
   return {state, reason, error, toggle};
 }
 
-export function AskSidebar({contextLabel, projectId = 'p1', onClose}: {contextLabel: string; projectId?: string; onClose?: () => void}) {
-  const [turns, setTurns] = useState<Turn[]>([]);
+const store = () => globalThis.localStorage;
+const activeKey = (pid: string) => `saarthi.ask.active.${pid}`;
+const settled = (ts: Turn[]) => ts.filter(t => !t.pending);
+
+export function AskSidebar({contextLabel, projectId = 'p1', onClose, expanded = false, onToggleExpand}: {contextLabel: string; projectId?: string; onClose?: () => void;
+  expanded?: boolean; onToggleExpand?: () => void}) {
+  // Spec 15 AC15.10: chat history per project; the active chat survives panel <-> expanded (AC15.1 "conversation kept").
+  const [threadId, setThreadId] = useState<string>(() => store()?.getItem(activeKey(projectId)) ?? G.newThread().id);
+  const [turns, setTurns] = useState<Turn[]>(() => settled(G.readThreads<Turn>(store(), projectId).find(t => t.id === threadId)?.turns ?? []));
+  const [history, setHistory] = useState(() => G.readThreads<Turn>(store(), projectId));
+  const [showHistory, setShowHistory] = useState(false);
+  useEffect(() => { store()?.setItem(activeKey(projectId), threadId); }, [projectId, threadId]);
+  useEffect(() => {
+    const done = settled(turns);
+    if (done.length) setHistory(G.saveThread(store(), projectId, {id: threadId, title: '', updated: 0, turns: done}));
+  }, [turns, projectId, threadId]);
+  const openThread = (id: string) => { setThreadId(id); setTurns(settled(history.find(t => t.id === id)?.turns ?? [])); setShowHistory(false); };
+  const newChat = () => { stop(); const t = G.newThread<Turn>(); setThreadId(t.id); setTurns([]); setShowHistory(false); };
+
   const [draft, setDraft] = useState('');
   const voice = useVoice(useCallback((text: string) => setDraft(d => withTranscript(d, text)), []));
   const bridge = useBridge();
+  const auth = useAuth();
   const st = askStatus(bridge);
   const update = (id: number, patch: Partial<Turn>) => setTurns(ts => ts.map(t => (t.id === id ? {...t, ...patch} : t)));
+  const abort = useRef<AbortController | null>(null);
+  const stop = () => { abort.current?.abort(); abort.current = null; setTurns(ts => ts.map(t => (t.pending ? {...t, pending: false, error: 'Stopped'} : t))); };
   // Spec 02 AC2.11: each finished turn (answer or error) is saved once to the review log via the bridge.
   const [logged, setLogged] = useState<Record<number, string>>({});
-  const sent = useRef(new Set<number>());
+  const sent = useRef(new Set<number>(turns.map(t => t.id)));
   useEffect(() => {
     if (!bridge) return;
     for (const t of turns) {
@@ -141,16 +162,27 @@ export function AskSidebar({contextLabel, projectId = 'p1', onClose}: {contextLa
         .then(j => setLogged(s => ({...s, [t.id]: j?.ok ? 'saved' : String(j?.error ?? 'review engine not reachable')})));
     }
   }, [turns, bridge]);
+  // AC15.8 thumbs: logged to Run history through the same review log, as a feedback entry.
+  const [votes, setVotes] = useState<Record<number, string>>({});
+  const vote = (t: Turn, v: 'up' | 'down') => {
+    setVotes(s => ({...s, [t.id]: v}));
+    if (!bridge) return;
+    fetch('/api/dpr/ask-log', {method: 'POST', headers: {'content-type': 'application/json', 'x-saarthi-client': 'workbench'},
+      body: JSON.stringify({...askLogPayload(t, true), feedback: G.feedbackPayload(t.question, v, t.model ?? null)})}).catch(() => null);
+  };
 
   const onSubmit = (value: string) => {
     const q = value.trim();
-    if (!q) return;
+    if (!q || turns.some(t => t.pending)) return;
+    setDraft('');
     const id = Date.now();
+    const ac = new AbortController();
+    abort.current = ac;
     if (bridge && st.useModel) {
       // Phase 2: the model picks dpr_* tools server-side; the bridge streams AG-UI-named events as NDJSON.
       setTurns(t => [...t, {id, question: q, tool: `${bridge.llm} (choosing tools)`, model: bridge.llm ?? undefined, pending: true, t0: performance.now(), steps: []}]);
-      streamAsk(q, ev => setTurns(ts => ts.map(t => (t.id === id ? applyEvent(t, ev) : t))))
-        .catch(e => update(id, {pending: false, error: String(e)}));
+      streamAsk(q, ev => setTurns(ts => ts.map(t => (t.id === id && t.pending ? applyEvent(t, ev) : t))), ac.signal)
+        .catch(e => ac.signal.aborted ? undefined : update(id, {pending: false, error: String(e)}));
       return;
     }
     const call = bridge ? planQuestion(q, bridge) : null;
@@ -158,12 +190,13 @@ export function AskSidebar({contextLabel, projectId = 'p1', onClose}: {contextLa
     setTurns(t => [...t, {id, question: q, ...(call ? {tool: call.name, pending: true} : {})}]);
     if (!bridge) return;
     if (!call) return update(id, {error: 'No project selected.'});
-    fetch('/api/dpr/tool', {method: 'POST', headers: {'content-type': 'application/json', 'x-saarthi-client': 'workbench'}, body: JSON.stringify(call)})
+    fetch('/api/dpr/tool', {method: 'POST', signal: ac.signal, headers: {'content-type': 'application/json', 'x-saarthi-client': 'workbench'}, body: JSON.stringify(call)})
       .then(r => r.json())
       .then(env => (env?.ok ? update(id, {pending: false, ms: performance.now() - t0, parts: toParts(call, env.result), viaTools: true, followUps: followUpsFromParts(toParts(call, env.result)),
               actions: call.name === 'dpr_findings' ? [{label: 'Open all checks in Evaluation Centre', screen: 'evaluation-centre'}] : []}) : update(id, {pending: false, ms: performance.now() - t0, error: String(env?.error ?? 'tool failed')})))
-      .catch(e => update(id, {pending: false, error: String(e)}));
+      .catch(e => ac.signal.aborted ? undefined : update(id, {pending: false, error: String(e)}));
   };
+  const regenerate = (t: Turn) => { setTurns(ts => ts.filter(x => x.id !== t.id)); setTimeout(() => onSubmit(t.question), 0); };
 
   // Mascot state: thinking while any turn runs; a short 'replying' gesture when an answer lands.
   const anyPending = turns.some(t => t.pending);
@@ -180,11 +213,15 @@ export function AskSidebar({contextLabel, projectId = 'p1', onClose}: {contextLa
   }, [anyPending]);
   const mood: SaarthiState = anyPending ? 'thinking' : replying ? 'replying' : 'idle';
   const lastId = turns.length ? turns[turns.length - 1].id : null;
+  const [justLanded, setJustLanded] = useState<number | null>(null);
+  useEffect(() => { if (replying && lastId) setJustLanded(lastId); }, [replying, lastId]);
 
   const live = st.on;
   const status = st.label;
+  const banner = G.offlineBanner(!!bridge);
+  const btn = G.sendButton(anyPending);
   return (
-    <div className="hy-ask">
+    <div className="hy-ask" data-mode={expanded ? 'expanded' : 'panel'}>
       <div className="hy-ask__card">
         {/* Owner 5 Dec 2026: the Saarthi logo appears only here, in the assistant panel. */}
         <div className="hy-ask__head hy-halftone-host">
@@ -197,38 +234,57 @@ export function AskSidebar({contextLabel, projectId = 'p1', onClose}: {contextLa
           <span className="hy-ask__status" title={st.detail} data-state={st.useModel ? 'model' : st.on ? 'tools' : 'off'}>
             <i className="hy-ask__dot" data-on={live ? 'true' : 'false'} />{status}
           </span>
+          <Button className="hy-ask__hbtn" label="New chat" tooltip="New chat" variant="ghost" size="sm" isIconOnly icon={<span className="hy-glyph" aria-hidden="true">+</span>} onClick={newChat} />
+          <Button className="hy-ask__hbtn" label="Chat history" tooltip="Chat history" variant="ghost" size="sm" isIconOnly aria-expanded={showHistory}
+            icon={<Icon icon="clock" size="sm" />} onClick={() => setShowHistory(v => !v)} />
+          {onToggleExpand ? (
+            <Button className="hy-ask__hbtn" label={expanded ? 'Collapse to panel' : 'Expand'} tooltip={expanded ? 'Collapse to panel' : 'Expand'} variant="ghost" size="sm" isIconOnly
+              aria-pressed={expanded} icon={<Icon icon={expanded ? 'chevronsRight' : 'chevronsLeft'} size="sm" />} onClick={onToggleExpand} />
+          ) : null}
           {onClose ? (
             <Button className="hy-ask__close" label="Close assistant" tooltip="Close assistant" variant="ghost" size="sm" isIconOnly
               icon={<Icon icon="close" size="sm" />} onClick={onClose} />
           ) : null}
         </div>
+        {showHistory ? (
+          <nav className="hy-ask__history" aria-label="Chat history">
+            <button type="button" className="hy-ask__hist-new" onClick={newChat}>+ New chat</button>
+            {history.length ? history.map(h => (
+              <button key={h.id} type="button" className="hy-ask__hist" aria-current={h.id === threadId ? 'true' : undefined} onClick={() => openThread(h.id)}>{h.title}</button>
+            )) : <p className="hy-ask__intro">No earlier chats for this project.</p>}
+          </nav>
+        ) : null}
+        {banner ? <div className="hy-ask__banner" role="status">{banner}</div> : null}
         <div className="hy-ask__body">
+          <div className="hy-ask__col">
           {turns.length === 0 ? (
             <div className="hy-ask__hello hy-halftone-host">
               <HalftoneShader motif="rangoli" intensity={0.5} />
-              <div className="hy-ask__mascot"><Saarthi state={mood} size={150} label={ASSISTANT_NAME} /></div>
-              <p className="hy-ask__greet">How can I help you?</p>
-              <p className="hy-ask__intro">Every answer cites the report page or IRC clause it comes from.</p>
-              <div className="hy-ask__pills">
-                {SUGGESTIONS.map(q => (
-                  <button key={q} type="button" className="hy-ask__pill" onClick={() => onSubmit(q)}>{q}</button>
+              <div className="hy-ask__mascot"><Saarthi state={mood} size={expanded ? 120 : 96} label={ASSISTANT_NAME} /></div>
+              <p className="hy-ask__greet">{G.greeting(auth.user?.name)}</p>
+              <p className="hy-ask__intro">{G.contextLine(contextLabel)}</p>
+              <div className="hy-ask__cards">
+                {G.suggestionCards(contextLabel).map(q => (
+                  <button key={q} type="button" className="hy-ask__sugg" onClick={() => onSubmit(q)}>{q}</button>
                 ))}
               </div>
             </div>
           ) : (
             <div className="hy-ask__turns">{turns.map(t => (
-              <VStack key={t.id} gap={2}>
-                <div className="hy-ask__q">{t.question}</div>
-                <div className="hy-ask__who"><Saarthi state={t.pending ? 'thinking' : t.id === lastId ? (mood === 'replying' ? 'replying' : 'idle') : 'idle'} size={30} bubble={false} label={ASSISTANT_NAME} />{ASSISTANT_NAME}{t.pending ? <ThinkingDots label={`${ASSISTANT_NAME} is working`} /> : null}</div>
+              <div key={t.id} className="hy-turn">
+                <div className="hy-turn__user"><div className="hy-ask__q">{t.question}</div></div>
+                <div className="hy-turn__ai">
+                <div className="hy-ask__who"><Saarthi state={t.pending ? 'thinking' : t.id === lastId ? (mood === 'replying' ? 'replying' : 'idle') : 'idle'} size={22} bubble={false} label={ASSISTANT_NAME} />{ASSISTANT_NAME}{t.pending ? <ThinkingDots label={`${ASSISTANT_NAME} is working`} /> : null}</div>
                 {t.parts ? (
                   <VStack gap={2}>
-                    <AnswerView parts={t.parts} />
+                    <AnswerView parts={t.parts} projectId={projectId} lead={t.id === justLanded ? <StreamedLead parts={t.parts} /> : undefined} />
                     {t.viaTools && bridge?.llm ? <p className="hy-ask__via">Answered straight from the review tools because the language model is offline.</p> : null}
                     {t.actions?.length ? (
                       <div className="hy-next">
                         {t.actions.map(a => <a key={a.label} className="hy-next__act" href={`#/p/${projectId}/${a.screen}`}>{a.label}</a>)}
                       </div>
                     ) : null}
+                    <ActionRow turn={t} vote={votes[t.id]} onVote={v => vote(t, v)} onRegenerate={() => regenerate(t)} projectId={projectId} />
                     {t.followUps?.length && t.id === lastId ? (
                       <div className="hy-next" aria-label="Suggested follow-up questions">
                         {t.followUps.map(f => <button key={f} type="button" className="hy-ask__pill" onClick={() => onSubmit(f)}>{f}</button>)}
@@ -255,23 +311,70 @@ export function AskSidebar({contextLabel, projectId = 'p1', onClose}: {contextLa
                     </HStack>
                   </div>
                 )}
-              </VStack>
+                </div>
+              </div>
             ))}</div>
           )}
+          </div>
         </div>
         <div className="hy-ask__composer">
-          <span className="hy-ask__ctx" title="The screen you are on">◎ {contextLabel}</span>
-          <ChatComposer onSubmit={onSubmit} value={draft} onChange={setDraft} placeholder="Ask something…" density="compact"
-            status={voice.error ? {type: 'warning', message: voice.error} : undefined}
-            sendActions={
+          <div className="hy-comp">
+            <span className="hy-comp__chip" title="The screen you are on">◎ {contextLabel}</span>
+            <textarea className="hy-comp__input" aria-label={`Ask ${ASSISTANT_NAME}`} placeholder={`Ask ${ASSISTANT_NAME}`} value={draft} rows={G.composerRows(draft)}
+              onChange={e => setDraft(e.target.value)}
+              onKeyDown={e => { if (G.composerKey(e.nativeEvent as KeyboardEvent) === 'send') { e.preventDefault(); onSubmit(draft); } }} />
+            {voice.error ? <p className="hy-comp__warn" role="status">{voice.error}</p> : null}
+            <div className="hy-comp__row">
               <Button className="hy-ask__mic" data-state={voice.state} label={micLabel(voice.state, voice.reason)} tooltip={micLabel(voice.state, voice.reason)}
                 variant="ghost" size="md" isIconOnly isDisabled={voice.state === 'unavailable' || voice.state === 'transcribing'}
                 isLoading={voice.state === 'transcribing'} aria-pressed={voice.state === 'recording'}
                 icon={<Icon icon="microphone" size="md" />} onClick={voice.toggle} />
-            } />
+              <Button className="hy-comp__send" label={btn.label} tooltip={btn.label} variant="primary" size="md" isIconOnly
+                isDisabled={!anyPending && !draft.trim()} icon={<Icon icon={btn.icon === 'stop' ? 'stop' : 'arrowUp'} size="md" />}
+                onClick={() => (anyPending ? stop() : onSubmit(draft))} />
+            </div>
+          </div>
         </div>
       </div>
       <div className="hy-ask__foot">Statements without a source are marked Unverified</div>
+    </div>
+  );
+}
+
+/** AC15.5: the lead line of a just-landed answer appears word by word (text comes from the parts only). */
+function StreamedLead({parts}: {parts: AnswerPart[]}) {
+  const lead = (parts.find(p => p.kind === 'EvidenceCard') as {text?: string} | undefined)?.text ?? '';
+  const chunks = G.streamChunks(lead);
+  const [n, setN] = useState(1);
+  useEffect(() => {
+    if (n >= chunks.length) return;
+    const id = setTimeout(() => setN(n + 1), 40);
+    return () => clearTimeout(id);
+  }, [n, chunks.length]);
+  return <>{chunks.slice(0, n).join('')}</>;
+}
+
+/** AC15.8: copy (with sources), regenerate, thumbs up/down, Add to letter on sourced observation drafts. */
+function ActionRow({turn, vote, onVote, onRegenerate, projectId}: {turn: Turn; vote?: string; onVote: (v: 'up' | 'down') => void; onRegenerate: () => void; projectId: string}) {
+  const [copied, setCopied] = useState(false);
+  const parts = turn.parts ?? [];
+  const copy = () => {
+    const {cites} = G.numberSources(parts, s => s.docId ?? null);
+    navigator.clipboard?.writeText(G.copyText(parts, cites)).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }).catch(() => null);
+  };
+  const toLetter = () => {
+    const d = parts.find(p => p.kind === 'ObservationDraft');
+    if (!d) return;
+    store()?.setItem('saarthi.letter.pending', JSON.stringify(d));
+    location.hash = `#/p/${projectId}/letter`;
+  };
+  return (
+    <div className="hy-actions" role="toolbar" aria-label="Answer actions">
+      <Button label={copied ? 'Copied' : 'Copy with sources'} tooltip={copied ? 'Copied' : 'Copy with sources'} variant="ghost" size="sm" isIconOnly icon={<Icon icon={copied ? 'check' : 'copy'} size="sm" />} onClick={copy} />
+      <Button label="Regenerate" tooltip="Regenerate" variant="ghost" size="sm" isIconOnly icon={<span className="hy-glyph" aria-hidden="true">↻</span>} onClick={onRegenerate} />
+      <Button label="Good answer" tooltip="Good answer" variant="ghost" size="sm" isIconOnly aria-pressed={vote === 'up'} icon={<span className="hy-glyph" aria-hidden="true">👍</span>} onClick={() => onVote('up')} />
+      <Button label="Bad answer" tooltip="Bad answer" variant="ghost" size="sm" isIconOnly aria-pressed={vote === 'down'} icon={<span className="hy-glyph" aria-hidden="true">👎</span>} onClick={() => onVote('down')} />
+      {G.canAddToLetter(parts) ? <Button label="Add to letter" variant="secondary" size="sm" onClick={toLetter} /> : null}
     </div>
   );
 }
@@ -284,7 +387,7 @@ function LogLine({state}: {state?: string}) {
 
 /** Honest transparency: the real tool calls behind an answer (no invented "thinking"). */
 function StepTrace({turn}: {turn: Turn}) {
-  const view = useSettingsScope('ask', ASK_DEFAULTS).value.transcriptView;
+  useSettingsScope('ask', ASK_DEFAULTS); // AC15.7: collapsed by default whatever the transcript view
   const calls = turn.calls ?? [];
   const secs = turn.ms != null ? ` for ${(turn.ms / 1000).toFixed(1)} s` : '';
   if (turn.pending && turn.steps?.length) {
@@ -305,8 +408,8 @@ function StepTrace({turn}: {turn: Turn}) {
   }
   const n = Math.max(calls.length, turn.tool ? 1 : 0);
   return (
-    <details className="hy-steps" open={view === 'normal' || undefined}>
-      <summary>Worked{secs} · {n} step{n === 1 ? '' : 's'} · {turn.parts ? countableParts(turn.parts).length : 0} of {turn.parts?.length ?? 0} parts sourced{turn.model ? ` · ${turn.model}` : ''}</summary>
+    <details className="hy-steps">
+      <summary>How I got this · {G.howIGotThis(turn).lines[0]} · worked{secs} · {n} step{n === 1 ? '' : 's'} · {turn.parts ? countableParts(turn.parts).length : 0} of {turn.parts?.length ?? 0} parts sourced{turn.model ? ` · ${turn.model}` : ''}</summary>
       <ol>
         {calls.length
           ? calls.map((c, i) => <li key={i}>{STEP_LABEL[c.name] ?? c.name} · {c.sourced} source{c.sourced === 1 ? '' : 's'}</li>)
@@ -317,8 +420,8 @@ function StepTrace({turn}: {turn: Turn}) {
 }
 
 /** POST /api/dpr/ask and feed each NDJSON event to onEvent; a plain-JSON reply (older bridge) is mapped to RUN_FINISHED. */
-async function streamAsk(question: string, onEvent: (ev: AskEvent) => void): Promise<void> {
-  const r = await fetch('/api/dpr/ask', {method: 'POST', headers: {'content-type': 'application/json', accept: 'application/x-ndjson', 'x-saarthi-client': 'workbench'}, body: JSON.stringify({question})});
+async function streamAsk(question: string, onEvent: (ev: AskEvent) => void, signal?: AbortSignal): Promise<void> {
+  const r = await fetch('/api/dpr/ask', {method: 'POST', signal, headers: {'content-type': 'application/json', accept: 'application/x-ndjson', 'x-saarthi-client': 'workbench'}, body: JSON.stringify({question})});
   if (!(r.headers.get('content-type') ?? '').includes('ndjson') || !r.body) {
     const env = await r.json();
     return onEvent(env?.ok ? {type: 'RUN_FINISHED', ...env} : {type: 'RUN_ERROR', error: env?.error ?? 'model failed'});

@@ -17,7 +17,7 @@ export function isSourced(sources: readonly EvidenceSource[] | undefined): boole
 
 /** Registered documents, loaded once, so a chip without a document id can still open its page (Spec 01 AC1.11). */
 let docRefs: DocRef[] | null = null;
-function useDocRefs(): DocRef[] | null {
+export function useDocRefs(): DocRef[] | null {
   const [refs, setRefs] = useState(docRefs);
   useEffect(() => {
     if (docRefs) return;

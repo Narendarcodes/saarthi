@@ -1,0 +1,40 @@
+/* Spec 15: Ask Saarthi, Gemini-style. Uses theme variables so light and dark both follow the app. */
+.hy-ask-overlay--full .hy-ask-overlay__panel { inset: 0; width: 100%; max-width: none; left: 0; right: 0; }
+.hy-ask[data-mode='expanded'] .hy-ask__col { max-width: 760px; margin: 0 auto; width: 100%; }
+.hy-ask[data-mode='expanded'] .hy-comp { max-width: 760px; margin: 0 auto; }
+.hy-ask__col { display: flex; flex-direction: column; gap: 16px; }
+.hy-ask__hbtn { flex: none; }
+.hy-ask__history { display: flex; flex-direction: column; gap: 2px; padding: 6px 12px 10px; border-bottom: 1px solid var(--color-border); max-height: 40%; overflow: auto; }
+.hy-ask__hist, .hy-ask__hist-new { text-align: left; background: none; border: 0; padding: 8px 10px; border-radius: 10px; color: inherit; font: inherit; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hy-ask__hist:hover, .hy-ask__hist-new:hover, .hy-ask__hist[aria-current='true'] { background: var(--color-background-muted, rgba(127,127,127,.12)); }
+.hy-ask__hist-new { font-weight: 600; }
+.hy-ask__banner { margin: 8px 12px 0; padding: 8px 12px; border-radius: 10px; background: var(--color-background-warning, #fff4d6); color: var(--color-text-warning, #6b4e00); font-size: 13px; }
+.hy-ask__cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; width: 100%; position: relative; }
+.hy-ask__sugg { text-align: left; padding: 12px; min-height: 64px; border-radius: 14px; border: 1px solid var(--color-border); background: var(--color-background-surface, transparent); color: inherit; font: inherit; font-size: 13px; cursor: pointer; }
+.hy-ask__sugg:hover, .hy-ask__sugg:focus-visible { background: var(--color-background-muted, rgba(127,127,127,.1)); outline: 2px solid var(--color-border-focus, #4c7cf3); outline-offset: 1px; }
+.hy-turn { display: flex; flex-direction: column; gap: 10px; }
+.hy-turn__user { display: flex; justify-content: flex-end; }
+.hy-turn__user .hy-ask__q { max-width: 85%; padding: 10px 14px; border-radius: 18px 18px 4px 18px; background: var(--color-background-muted, rgba(127,127,127,.14)); }
+.hy-turn__ai { width: 100%; }
+.hy-answer__h { font-size: 15px; font-weight: 600; margin: 14px 0 6px; }
+.hy-cite-mark { font-size: 11px; color: var(--color-text-secondary); margin-left: 4px; }
+.hy-cite-chips { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 6px; }
+.hy-cite { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; font-size: 11px; border: 1px solid var(--color-border); }
+.hy-cite[data-resolved='false'] { border-style: dashed; color: var(--color-text-secondary); }
+.hy-answer__sources { margin-top: 14px; border-top: 1px solid var(--color-border); font-size: 13px; }
+.hy-answer__sources ol { margin: 4px 0 0; padding-left: 20px; }
+.hy-answer__sources li[data-resolved='false'] em { color: var(--color-text-secondary); }
+a.hy-tag { text-decoration: none; color: inherit; cursor: pointer; }
+a.hy-tag:hover, a.hy-tag:focus-visible { text-decoration: underline; }
+.hy-tag[data-tone='danger'] { background: var(--color-background-danger, #fde2e2); color: var(--color-text-danger, #9b1c1c); }
+.hy-tag[data-tone='warning'] { background: var(--color-background-warning, #fff4d6); color: var(--color-text-warning, #6b4e00); }
+.hy-tag[data-tone='info'] { background: var(--color-background-info, #e3efff); color: var(--color-text-info, #1d4ed8); }
+.hy-actions { display: flex; gap: 2px; align-items: center; flex-wrap: wrap; }
+.hy-comp { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--color-border); border-radius: 24px; background: var(--color-background-surface, transparent); }
+.hy-comp:focus-within { border-color: var(--color-border-focus, #4c7cf3); }
+.hy-comp__chip { align-self: flex-start; font-size: 12px; padding: 2px 8px; border-radius: 10px; background: var(--color-background-muted, rgba(127,127,127,.12)); }
+.hy-comp__input { resize: none; border: 0; outline: 0; background: transparent; color: inherit; font: inherit; font-size: 15px; line-height: 1.45; max-height: calc(1.45em * 8); overflow-y: auto; width: 100%; }
+.hy-comp__row { display: flex; justify-content: flex-end; gap: 4px; }
+.hy-comp__warn { margin: 0; font-size: 12px; color: var(--color-text-warning, #6b4e00); }
+@media (max-width: 480px) { .hy-ask__cards { grid-template-columns: 1fr; } }
+.hy-glyph { font-size: 15px; line-height: 1; }
