@@ -5,6 +5,8 @@ import {mkdtempSync, mkdirSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {makeServer, bindHost, bindPort} from '../server/main.mjs';
+import {request} from 'node:http';
+import {hostAllowed} from '../server/dpr-bridge.mjs';
 
 const dist = mkdtempSync(join(tmpdir(), 't82-'));
 writeFileSync(join(dist, 'index.html'), '<!doctype html><title>Saarthi</title>');
@@ -51,4 +53,25 @@ test('AC8.8 binds loopback by default; LAN only with SAARTHI_HOST', () => {
   assert.equal(bindHost({SAARTHI_HOST: '0.0.0.0'}), '0.0.0.0');
   assert.equal(bindPort({}), 5180);
   assert.equal(bindPort({SAARTHI_PORT: '6000'}), 6000);
+});
+
+const getWithHost = (base, path, host) => new Promise((res, rej) => {
+  const u = new URL(base);
+  request({hostname: u.hostname, port: u.port, path, headers: {host}}, r => { r.resume(); r.on('end', () => res(r.statusCode)); }).on('error', rej).end();
+});
+
+test('DNS rebinding: a foreign Host header is refused for the app and the API', () => withServer({api: (req, res) => res.end('{}')}, async b => {
+  const port = new URL(b).port;
+  assert.equal(await getWithHost(b, '/api/dpr/settings', `evil.example:${port}`), 403);
+  assert.equal(await getWithHost(b, '/', `evil.example:${port}`), 403);
+  assert.equal(await getWithHost(b, '/api/dpr/settings', `127.0.0.1:${port}`), 200);
+  assert.equal(await getWithHost(b, '/', `localhost:${port}`), 200);
+}));
+
+test('hostAllowed: loopback names, the bind address and SAARTHI_ALLOWED_HOSTS only', () => {
+  for (const h of ['localhost:5180', '127.0.0.1:5180', '[::1]:5180', 'LOCALHOST']) assert.equal(hostAllowed(h, {}), true, h);
+  for (const h of ['evil.example:5180', '', '127.0.0.1.evil.example', 'localhost.evil.example:5180']) assert.equal(hostAllowed(h, {}), false, h);
+  assert.equal(hostAllowed('192.168.1.20:5180', {SAARTHI_HOST: '192.168.1.20'}), true);
+  assert.equal(hostAllowed('evil.example', {SAARTHI_HOST: '0.0.0.0'}), false);
+  assert.equal(hostAllowed('saarthi.lan:5180', {SAARTHI_ALLOWED_HOSTS: 'saarthi.lan, other'}), true);
 });
