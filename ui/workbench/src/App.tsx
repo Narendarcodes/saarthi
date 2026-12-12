@@ -95,7 +95,8 @@ export function App({mode, onModeChange}: {mode: ColorMode; onModeChange: (m: Co
     document.body.style.overflow = 'hidden';
     return () => { document.body.style.overflow = prev; };
   }, [showAsk, narrow]);
-  const ask = <AskSidebar contextLabel={contextLabel} screen={route.screen} projectId={route.kind === 'project' ? route.projectId : undefined} onClose={() => setAskOpen(false)} />;
+  // Spec 13 AC13.5: remount per project so no turn or thread id can carry into another project's list.
+  const ask = <AskSidebar key={route.kind === 'project' ? route.projectId : '_workspace'} contextLabel={contextLabel} screen={route.screen} projectId={route.kind === 'project' ? route.projectId : undefined} onClose={() => setAskOpen(false)} />;
   const atHome = route.kind === 'workspace' && route.screen === 'projects';
 
   return (

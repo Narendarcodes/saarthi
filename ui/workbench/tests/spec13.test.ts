@@ -158,3 +158,9 @@ test('AC13.9 new CSS uses --sa-* tokens only', () => {
   assert.doesNotMatch(css, /#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/i);
   for (const m of css.matchAll(/var\(--([a-z0-9-]+)\)/g)) assert.match(m[1], /^sa-/, `--${m[1]} is not a spec 07 token`);
 });
+
+test("AC13.5 the Ask panel remounts per project, so a switch cannot save project A's chat under project B", () => {
+  const app = src("App.tsx");
+  assert.match(app, /<AskSidebar key=\{route\.kind === .project. \? route\.projectId : ._workspace.\}/);
+  assert.match(src("ask/AskSidebar.tsx"), /return \(\) => m\.forEach\(a => a\.abort\(\)\)/);
+});

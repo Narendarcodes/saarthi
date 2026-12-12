@@ -163,6 +163,8 @@ export function AskSidebar({contextLabel, projectId: projectIdProp, screen, onCl
     setTurns([]); setThreadId(null); setMenuOpen(false);
     setRecent(listThreads<Turn>(session(), scope));
   }, [scope]);
+  // Abort any running tool call when the panel unmounts (project switch remounts it).
+  useEffect(() => { const m = aborts.current; return () => m.forEach(a => a.abort()); }, []);
   // A2: save the thread once no turn is running (finished turns only).
   useEffect(() => {
     if (!threadId || !turns.length || turns.some(t => t.pending)) return;
