@@ -471,3 +471,63 @@ def read_engine2(snap: dict, recalculated: str) -> dict:
         if lo is None or abs(lo - D(a4["computed"]["sum"])) > Decimal("0.01"):
             mism.append({"ref": "Σ sub-estimates", "python": a4["computed"]["sum"], "libreoffice": str(lo)})
     return {"engine": "dsh-office-kit (LibreOffice)", "numbers_compared": n, "mismatch_count": len(mism), "mismatches": mism[:50], "agree": not mism}
+
+
+# ---------- G2: cell evidence (office-kit render of a Sheet!range) ----------
+
+CELL_REF_RE = re.compile(r"^(?:'((?:[^']|'')+)'|([A-Za-z0-9_.\- ()]+))!\$?([A-Z]{1,3})\$?(\d+)(?::\$?([A-Z]{1,3})\$?(\d+))?$")
+
+
+def col_index(letters: str) -> int:
+    n = 0
+    for ch in letters:
+        n = n * 26 + ord(ch) - 64
+    return n
+
+
+def cell_window(ref: str, *, rows: int = 4, min_cols: int = 8, max_rows: int = 60) -> dict:
+    """``'Sheet'!G12`` -> the cited cell plus the range rendered around it (rows above/below, columns A..H at least)."""
+    m = CELL_REF_RE.match(ref.strip())
+    if not m:
+        raise ValueError(f"not a Sheet!Cell reference: {ref}")
+    sheet = (m.group(1) or m.group(2)).replace("''", "'")
+    c1, r1 = m.group(3), int(m.group(4))
+    c2, r2 = (m.group(5), int(m.group(6))) if m.group(5) else (c1, r1)
+    if col_index(c2) < col_index(c1) or r2 < r1 or r2 - r1 >= max_rows:
+        raise ValueError(f"range not allowed: {ref}")
+    last = col_letter(max(col_index(c2), min_cols))
+    cited = f"{c1}{r1}" if (c1, r1) == (c2, r2) else f"{c1}{r1}:{c2}{r2}"
+    return {"sheet": sheet, "cited": cited, "range": f"A{max(1, r1 - rows)}:{last}{r2 + rows}"}
+
+
+def render_copy(src: str, out: str) -> str:
+    """Copy of the workbook for display only: hidden sheets made visible, page-break preview off, formulas dropped.
+
+    libreoffice-kit 0.2.3 renders the active sheet when ``--sheet`` names a hidden one (R4: TCS Schedule, Abs-Toll),
+    page-break preview paints a "Page N" watermark, and LibreOffice recomputes formulas on load (R4 Abs-Toll shows
+    #NAME? where the saved file holds numbers). Removing the ``<f>`` elements leaves each cell's saved ``<v>`` value, so
+    the picture shows exactly what the consultant's file holds; every other part of the file is byte-identical.
+    """
+    import zipfile
+    hidden = re.compile(rb'\sstate="(?:hidden|veryHidden)"')
+    view = re.compile(rb'\sview="pageBreakPreview"')
+    formula = re.compile(rb'<f(?:\s[^>]*)?/>|<f(?:\s[^>]*)?>.*?</f>', re.S)
+    tmp = out + ".part"
+    with zipfile.ZipFile(src) as zin, zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as zout:
+        for info in zin.infolist():
+            data = zin.read(info.filename)
+            if info.filename == "xl/workbook.xml":
+                data = hidden.sub(b"", data)
+            elif info.filename.startswith("xl/worksheets/sheet") and info.filename.endswith(".xml"):
+                # A saved error (t="e") without its formula reads as #NAME? in LibreOffice: keep its text (#REF!) instead.
+                data = formula.sub(b"", view.sub(b"", data)).replace(b' t="e"', b' t="str"')
+            zout.writestr(info, data)
+    os.replace(tmp, out)
+    return out
+
+
+def outline_px(range_rect: dict, cell_rect: dict, width_px: int) -> dict:
+    """Cited cell's box inside the range image, in image pixels (manifest rectangles share sheet coordinates)."""
+    k = width_px / range_rect["width"]
+    return {k2: round(v * k, 1) for k2, v in (("x", cell_rect["x"] - range_rect["x"]), ("y", cell_rect["y"] - range_rect["y"]),
+                                               ("width", cell_rect["width"]), ("height", cell_rect["height"]))}

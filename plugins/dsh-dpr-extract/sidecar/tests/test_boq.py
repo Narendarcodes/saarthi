@@ -90,3 +90,53 @@ def test_rejects_non_xlsx(tmp_path):
     p.write_bytes(b"x")
     with pytest.raises(ValueError):
         boq.open_book(str(p))
+
+
+def test_cell_window_and_outline():
+    w = boq.cell_window("'Abs-Toll'!G12")
+    assert w == {"sheet": "Abs-Toll", "cited": "G12", "range": "A8:H16"}
+    assert boq.cell_window("'TCS Schedule'!B7")["range"] == "A3:H11"
+    assert boq.cell_window("'O''Brien'!J2:K3") == {"sheet": "O'Brien", "cited": "J2:K3", "range": "A1:K7"}
+    for bad in ("project.design_length", "'S'!B9:A1", "'S'!A1:A99", "=1+1"):
+        with pytest.raises(ValueError):
+            boq.cell_window(bad)
+    o = boq.outline_px({"x": 0, "y": 290, "width": 1664, "height": 252}, {"x": 1100, "y": 400, "width": 120, "height": 28}, 2496)
+    assert o == {"x": 1650.0, "y": 165.0, "width": 180.0, "height": 42.0}
+
+
+def test_render_copy_unhides_sheets_and_keeps_cells(tmp_path):
+    import zipfile
+    src, _ = _book(tmp_path)
+    wb = openpyxl.load_workbook(src)
+    wb["TCS Schedule"].sheet_state = "hidden"
+    wb["Abs-Drain"].sheet_view.view = "pageBreakPreview"
+    hid = tmp_path / "hidden.xlsx"
+    wb.save(hid)
+    out = boq.render_copy(str(hid), str(tmp_path / "copy.xlsx"))
+    c = openpyxl.load_workbook(out)
+    assert c["TCS Schedule"].sheet_state == "visible"
+    assert c["Abs-Drain"].sheet_view.view in (None, "normal")  # attribute removed = Excel default (normal)
+    with zipfile.ZipFile(hid) as a, zipfile.ZipFile(out) as b:
+        names = [n for n in a.namelist() if n not in ("xl/workbook.xml",) and not n.startswith("xl/worksheets/sheet")]
+        assert all(a.read(n) == b.read(n) for n in names)
+    cached = [r for r in openpyxl.load_workbook(hid, data_only=True)["Abs-Drain"].iter_rows(values_only=True)]
+    assert [r for r in c["Abs-Drain"].iter_rows(values_only=True)] == cached  # saved values kept
+    assert not any(str(v).startswith("=") for r in c["Abs-Drain"].iter_rows(values_only=True) for v in r)  # formulas dropped
+
+
+def test_render_copy_keeps_saved_error_text(tmp_path):
+    import re
+    import zipfile
+    src = tmp_path / "e.xlsx"
+    openpyxl.Workbook().save(src)
+    with zipfile.ZipFile(src) as z:
+        parts = {n: z.read(n) for n in z.namelist()}
+    sheet = next(n for n in parts if n.startswith("xl/worksheets/sheet"))
+    parts[sheet] = re.sub(rb"<sheetData\s*/>|<sheetData>\s*</sheetData>", b'<sheetData><row r="1"><c r="A1" t="e"><f>E1*B1</f><v>#REF!</v></c></row></sheetData>', parts[sheet])
+    with zipfile.ZipFile(src, "w") as z:
+        for n, d in parts.items():
+            z.writestr(n, d)
+    out = boq.render_copy(str(src), str(tmp_path / "c.xlsx"))
+    with zipfile.ZipFile(out) as z:
+        xml = z.read(sheet)
+    assert b'<c r="A1" t="str"><v>#REF!</v></c>' in xml

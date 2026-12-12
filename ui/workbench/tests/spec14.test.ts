@@ -108,3 +108,13 @@ test('loadBoq / rerunBoq call the bridge with the workbench header', async () =>
   assert.equal(calls[1][1]?.method, 'POST');
   assert.equal((calls[1][1]?.headers as Record<string, string>)['x-saarthi-client'], 'workbench');
 });
+
+test('AC14.17 a cell chip opens the office-kit picture with the cited cell outlined', () => {
+  assert.equal(b.cellImageUrl("'Abs-Toll'!G12"), `/api/dpr/boq-cell.png?ref=${encodeURIComponent("'Abs-Toll'!G12")}`);
+  assert.deepEqual(b.outlineBox({width: 2000, height: 500, outline: {x: 1000, y: 100, width: 200, height: 50}}),
+    {left: '50.000%', top: '20.000%', width: '10.000%', height: '10.000%'});
+  const viewer = readFileSync(new URL('../src/evidence/EvidenceViewer.tsx', import.meta.url), 'utf8');
+  assert.match(viewer, /export function CellViewer/);
+  assert.match(viewer, /openCellWindow\(cellRef\)/);
+  assert.match(viewer, /Open in new window/);
+});

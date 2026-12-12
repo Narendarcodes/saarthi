@@ -74,3 +74,20 @@ button.hy-boq__cell:hover { border-color: var(--sa-link, var(--color-border-focu
   .hy-boq__tvalue { font-size: 15px; }
   .hy-boq__table td.hy-boq__desc { min-width: 180px; }
 }
+/* G2: cell evidence picture (office-kit render) in the evidence viewer */
+.hy-cellview__fig { position: relative; margin: 0; width: 100%; max-width: 1100px; background: var(--sa-surface, var(--color-background-surface)); }
+.hy-cellview__fig img { display: block; width: 100%; height: auto; }
+.hy-cellview__box { position: absolute; box-sizing: border-box; border: 3px solid var(--sa-highlight, var(--color-warning)); border-radius: 2px; pointer-events: none; }
+.hy-cellview__note { margin: 0; font-size: 12px; color: var(--sa-muted, var(--color-text-secondary)); align-self: stretch; }
+.hy-cellview { background: var(--sa-surface, var(--color-background-surface)); color: var(--sa-ink, var(--color-text-primary)); white-space: normal; }
+.hy-cellview .hy-viewer__head { flex-wrap: wrap; row-gap: 6px; min-width: 0; background: var(--sa-surface, var(--color-background-surface)); border-color: var(--sa-line, var(--color-border)); }
+.hy-cellview .hy-viewer__close { color: inherit; }
+.hy-cellview .hy-viewer__cell { color: var(--sa-muted, var(--color-text-secondary)); }
+.hy-cellview .hy-viewer__open { color: var(--sa-link, var(--color-text-accent)); border-color: var(--sa-line, var(--color-border)); }
+.hy-cellview .hy-viewer__open:hover { background: var(--sa-link-tint, var(--color-background-muted)); }
+.hy-cellview .hy-viewer__body { background: var(--sa-sunk, var(--color-background-muted)); }
+.hy-cellview .hy-viewer__title { overflow-wrap: anywhere; }
+@media (max-width: 600px) {
+  .hy-cellview .hy-viewer__cell { flex-basis: 100%; order: 3; }
+  .hy-cellview__box { border-width: 2px; }
+}

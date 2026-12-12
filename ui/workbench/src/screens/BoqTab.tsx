@@ -1,10 +1,11 @@
 import {useCallback, useEffect, useMemo, useState} from 'react';
 import {Spinner} from '@astryxdesign/core/Spinner';
 import {StatusMark} from '../review/StatusMark';
+import {CellViewer} from '../evidence/EvidenceViewer';
 import {evalHref, type EvalQuery} from '../routes';
 import {
   BOQ_SECTIONS, SECTION_LABEL, boqTiles, chainage, engineProof, filterItems, groupDigits, isSection, itemSheets, lengthBands, loadBoq,
-  pct, recapFlags, recapRows, refLabel, rerunBoq, sectionChecks, stripExtent, type BoqCheck, type BoqData, type BoqSection,
+  parseRef, pct, recapFlags, recapRows, refLabel, rerunBoq, sectionChecks, stripExtent, type BoqCheck, type BoqData, type BoqSection,
 } from '../review/boq';
 import '../review/boq.css';
 
@@ -104,9 +105,18 @@ function RunButton({running, onRun, label}: {running: boolean; onRun: () => void
   );
 }
 
-/** A cited `Sheet!Cell`. */
+/** A cited `Sheet!Cell`: opens the office-kit picture of its range with the cell outlined (AC14.17, AC14.20). */
 export function CellChip({cellRef}: {cellRef: string}) {
-  return <span className="hy-chip hy-boq__cell hy-mono" title={cellRef}>{refLabel(cellRef)}</span>;
+  const [open, setOpen] = useState(false);
+  if (!parseRef(cellRef)) return <span className="hy-chip hy-boq__cell hy-mono" title={cellRef}>{refLabel(cellRef)}</span>;
+  return (
+    <>
+      <button type="button" className="hy-chip hy-boq__cell hy-mono" title={`${cellRef}: open the cell in the workbook`} aria-haspopup="dialog" onClick={() => setOpen(true)}>
+        {refLabel(cellRef)}
+      </button>
+      {open ? <CellViewer cellRef={cellRef} onClose={() => setOpen(false)} /> : null}
+    </>
+  );
 }
 
 function CheckList({checks}: {checks: BoqCheck[]}) {

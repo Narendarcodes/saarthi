@@ -87,6 +87,18 @@ export async function serveDoc(url, res, resolvePath) {
   createReadStream(path).pipe(res);
 }
 
+/** Stream a picture a sidecar tool wrote (Spec 14 G2 cell render). 404 unless it is an existing .png file. */
+export function servePicture(res, file, type) {
+  let size;
+  try { const st = typeof file === 'string' && file.endsWith('.png') ? statSync(file) : null; size = st?.isFile() ? st.size : undefined; } catch { size = undefined; }
+  if (size === undefined) return send(res, 404, {ok: false, error: 'picture not found'});
+  res.statusCode = 200;
+  res.setHeader('content-type', type);
+  res.setHeader('content-length', String(size));
+  res.setHeader('cache-control', 'no-store');
+  createReadStream(file).pipe(res);
+}
+
 function send(res, code, body) {
   res.statusCode = code;
   res.setHeader('content-type', 'application/json');
@@ -119,7 +131,7 @@ export function postAllowed(h) {
 }
 export const reviewerName = () => (process.env.HYPERION_REVIEWER || '').trim() || 'Unidentified';
 
-/** Vite plugin. Health: GET /api/dpr/health. Live data: GET /api/dpr/snapshot (findings), GET /api/dpr/catalog (standards, rules, documents, runs, models). Decisions (W4): GET|POST /api/dpr/review. Spec 02: GET /api/dpr/project-facts, GET /api/dpr/activity, POST /api/dpr/ask-log. Spec 06: POST /api/dpr/letter-draft. Spec 14: GET /api/dpr/boq, POST /api/dpr/boq-run. Call: POST /api/dpr/tool {name, args}. Source PDF: GET /api/dpr/doc/<revision id>. */
+/** Vite plugin. Health: GET /api/dpr/health. Live data: GET /api/dpr/snapshot (findings), GET /api/dpr/catalog (standards, rules, documents, runs, models). Decisions (W4): GET|POST /api/dpr/review. Spec 02: GET /api/dpr/project-facts, GET /api/dpr/activity, POST /api/dpr/ask-log. Spec 06: POST /api/dpr/letter-draft. Spec 14: GET /api/dpr/boq, POST /api/dpr/boq-run, GET /api/dpr/boq-cell[.png]?ref=. Call: POST /api/dpr/tool {name, args}. Source PDF: GET /api/dpr/doc/<revision id>. */
 export function dprBridge() {
   return {
     name: 'saarthi-dpr-bridge',
@@ -230,7 +242,7 @@ export function dprBridge() {
         }
         // Spec 14: BOQ cost check results (GET /boq) and re-run (POST /boq-run) for the Evaluation Centre BOQ tab.
         const boq = handleBoq(req.method, req.url, project, (n, a, t) => runTool(cwd, n, a, t));
-        if (boq) return void boq.then(([code, out]) => send(res, code, out));
+        if (boq) return void boq.then(([code, out, type]) => (type ? servePicture(res, out.file, type) : send(res, code, out)));
         // Spec 02 AC2.11: an Ask question + answer summary + sources goes to the review log. Reviewer and project from the bridge.
         if (req.method === 'POST' && req.url === '/ask-log') {
           let body = '';

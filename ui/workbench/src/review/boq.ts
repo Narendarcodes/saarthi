@@ -158,3 +158,25 @@ export async function rerunBoq(fetcher: Fetcher = fetch): Promise<{ok: boolean; 
     return r.ok && j?.ok ? {ok: true} : {ok: false, error: String(j?.error ?? `HTTP ${r.status}`)};
   } catch (e) { return {ok: false, error: String((e as Error)?.message ?? e)}; }
 }
+
+/** G2: office-kit picture of a cited cell's range, with the cell's box in image pixels (GET /api/dpr/boq-cell). */
+export type BoqCell = {ref: string; sheet: string; range: string; cited: string; width: number; height: number;
+  outline: {x: number; y: number; width: number; height: number}; engine: string; image: string};
+
+/** Picture URL for a cited cell (the bridge renders it with DSH office-kit). */
+export const cellImageUrl = (ref: string) => `/api/dpr/boq-cell.png?ref=${encodeURIComponent(ref)}`;
+
+/** GET /api/dpr/boq-cell?ref=... */
+export async function loadCell(ref: string, fetcher: Fetcher = fetch): Promise<BoqCell | {error: string}> {
+  try {
+    const r = await fetcher(`/api/dpr/boq-cell?ref=${encodeURIComponent(ref)}`);
+    const j = await r.json();
+    return r.ok && j?.ok ? j : {error: String(j?.error ?? `HTTP ${r.status}`)};
+  } catch (e) { return {error: String((e as Error)?.message ?? e)}; }
+}
+
+/** The cited cell's box as percentages of the picture, so it stays on the cell at any display width. */
+export function outlineBox(c: Pick<BoqCell, 'outline' | 'width' | 'height'>): {left: string; top: string; width: string; height: string} {
+  const p = (v: number, of: number) => `${Math.max(0, Math.min(100, (v / of) * 100)).toFixed(3)}%`;
+  return {left: p(c.outline.x, c.width), top: p(c.outline.y, c.height), width: p(c.outline.width, c.width), height: p(c.outline.height, c.height)};
+}

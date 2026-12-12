@@ -373,6 +373,19 @@ def _boq_refs(conn, project):
     return rows or None, design, cov
 
 
+def _dsoffice(argv: list[str], timeout: int = 300):
+    """Run the DSH office-kit CLI (`dsoffice ...`) from HYPERION_DSOFFICE_DIR; None when the kit is not configured."""
+    import subprocess
+    kit = os.environ.get("HYPERION_DSOFFICE_DIR")
+    if not kit:
+        return None
+    node_bin = os.environ.get("SAARTHI_DSH_NODE")
+    env = dict(os.environ)
+    if node_bin:
+        env["PATH"] = str(Path(node_bin).parent) + os.pathsep + env.get("PATH", "")
+    return subprocess.run(["npx", "--no-install", "dsoffice", *argv], cwd=kit, capture_output=True, text=True, timeout=timeout, env=env)
+
+
 def _dsoffice_recalc(src: str, out: str) -> dict:
     """Engine 2: DSH office-kit / libreoffice-kit `dsoffice recalculate` (HYPERION_DSOFFICE_DIR holds the kit)."""
     import subprocess
@@ -437,12 +450,51 @@ def dpr_boq_items(conn, args, emb):
     return {"project": project, "count": len(items), "items": items[:lim], "sheet_totals": snap.get("sheet_totals", []),
             "recap": snap.get("recap"), "tcs": snap.get("tcs", [])}
 
+
+def _render_range(src: str, sheet: str, rng: str, out_dir: Path) -> dict:
+    import json as _json, shutil
+    man = out_dir / "manifest.json"
+    if not man.exists():
+        shutil.rmtree(out_dir, ignore_errors=True)
+        r = _dsoffice(["render", "--input", src, "--output-dir", str(out_dir), "--sheet", sheet, "--range", rng], timeout=240)
+        if r is None:
+            raise ToolError("HYPERION_DSOFFICE_DIR not set; cell render unavailable")
+        if r.returncode or not man.exists():
+            shutil.rmtree(out_dir, ignore_errors=True)
+            raise ToolError(f"office-kit render failed: {(r.stdout + r.stderr)[-200:]}")
+    return _json.loads(man.read_text())["images"][0]
+
+
+def dpr_boq_cell(conn, args, emb):
+    """Picture of a cited BOQ cell: DSH office-kit (LibreOffice) renders the range around `ref` from the consultant
+    workbook, with the cited cell's box. Display only; the numbers come from dpr_boq_findings / dpr_boq_items."""
+    import hashlib as _h
+    project, path, ref = _req(args, "project", "path", "ref")
+    src = _existing_file(path)
+    try:
+        w = boq.cell_window(str(ref))
+    except ValueError as e:
+        raise ToolError(str(e))
+    sha = _h.sha256(src.read_bytes()).hexdigest()[:16]
+    d = boq.store_dir() / "render"
+    d.mkdir(parents=True, exist_ok=True)
+    copy = d / f"{sha}-saved-values.xlsx"
+    if not copy.exists():
+        boq.render_copy(str(src), str(copy))
+    key = _h.sha256(f"{w['sheet']}!{w['range']}|{w['cited']}".encode()).hexdigest()[:16]
+    area = _render_range(str(copy), w["sheet"], w["range"], d / f"{sha}-sv-{key}-range")
+    cell = _render_range(str(copy), w["sheet"], w["cited"], d / f"{sha}-sv-{key}-cell")
+    return {"project": project, "ref": ref, "sheet": w["sheet"], "range": w["range"], "cited": w["cited"], "png": area["path"],
+            "width": area["width"], "height": area["height"], "outline": boq.outline_px(area["rectangle"], cell["rectangle"], area["width"]),
+            "engine": "dsh-office-kit (LibreOffice) render", "note": "picture of the consultant workbook; quote numbers from dpr_boq_findings"}
+
+
 TOOLS = {f.__name__: f for f in (dpr_register, dpr_ingest, std_ingest, dpr_facts, dpr_evidence_search, dpr_standards_search,
                                  dpr_applicability, dpr_validate, dpr_findings, dpr_review, dpr_review_history,
                                  dpr_extract_status, dpr_catalog, dpr_requirement_review, dpr_requirement_decisions,
                                  dpr_ask_log, dpr_activity, dpr_project_facts, dpr_setup_projects, dpr_setup_create,
                                  dpr_setup_import, dpr_setup_doc_type, dpr_setup_documents, dpr_kb_import,
-                                 dpr_kb_rule_review, dpr_kb_overview, dpr_boq_check, dpr_boq_findings, dpr_boq_items)}
+                                 dpr_kb_rule_review, dpr_kb_overview, dpr_boq_check, dpr_boq_findings, dpr_boq_items, dpr_boq_cell)}
 WRITES = {"dpr_boq_check", "dpr_kb_import", "dpr_kb_rule_review", "dpr_setup_create", "dpr_setup_import", "dpr_setup_doc_type", "dpr_ask_log", "dpr_project_facts", "dpr_register", "dpr_ingest", "std_ingest", "dpr_applicability", "dpr_validate", "dpr_review", "dpr_requirement_review",
           "dpr_evidence_search", "dpr_standards_search"}  # searches log a retrieval_run row
 
