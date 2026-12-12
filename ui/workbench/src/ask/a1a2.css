@@ -1,0 +1,47 @@
+/* Spec 13 A1 + A2: Ask citations and panel shell. Spec 07 --sa-* tokens only (AC13.9). */
+
+/* A1.2 inline marker: muted text, no background, no border, no pill radius. */
+.sa-cite-wrap { position: relative; }
+.sa-cite { background: none; border: 0; border-radius: 0; padding: 0; margin: 0; font-family: var(--sa-font); font-size: 12px; line-height: inherit; color: var(--sa-muted); cursor: pointer; text-decoration: none; white-space: normal; text-align: start; }
+.sa-cite:hover { text-decoration: underline; }
+.sa-cite:focus-visible { outline: 2px solid var(--sa-accent); outline-offset: 2px; }
+
+.sa-cite-pop { z-index: 60; background: var(--sa-surface); color: var(--sa-ink); border: 1px solid var(--sa-line-strong); border-radius: 8px; padding: 8px 10px; box-shadow: 0 6px 24px var(--sa-line-strong); max-height: 60vh; overflow: auto; }
+.sa-src-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.sa-src { display: flex; flex-direction: column; gap: 2px; font-size: 12px; min-width: 0; }
+.sa-src + .sa-src { border-top: 1px solid var(--sa-line); padding-top: 8px; }
+.sa-src__kind { color: var(--sa-muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; }
+.sa-src__title { font-weight: 600; color: var(--sa-ink); overflow-wrap: anywhere; }
+.sa-src__loc { color: var(--sa-ink-2); font-family: var(--sa-font-mono); font-size: 11px; overflow-wrap: anywhere; }
+.sa-src__quote { color: var(--sa-ink-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.sa-src__acts { display: flex; gap: 8px; margin-top: 2px; }
+.sa-src__act { font: inherit; font-size: 12px; background: none; border: 1px solid var(--sa-line-strong); border-radius: 6px; padding: 2px 8px; color: var(--sa-link); cursor: pointer; }
+.sa-src__act:disabled { color: var(--sa-faint); cursor: not-allowed; }
+.sa-src__act:focus-visible, .sa-sources__btn:focus-visible, .sa-shell__btn:focus-visible, .sa-menu button:focus-visible { outline: 2px solid var(--sa-accent); outline-offset: 2px; }
+
+.sa-unverified-note { margin: 4px 0 0; font-size: 12px; color: var(--sa-muted); font-style: italic; }
+.sa-sources { margin-top: 6px; }
+.sa-sources__btn { font: inherit; font-size: 12px; background: none; border: 0; padding: 0; color: var(--sa-link); cursor: pointer; }
+.sa-sources__panel { margin-top: 6px; padding: 8px 10px; border: 1px solid var(--sa-line); border-radius: 8px; background: var(--sa-sunk); display: flex; flex-direction: column; gap: 10px; }
+.sa-sources__h { margin: 0 0 4px; font-size: 12px; font-weight: 600; color: var(--sa-ink); }
+
+/* A2 panel shell */
+.sa-shell__title { font-size: 12px; color: var(--sa-ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.sa-shell__bar { display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-bottom: 1px solid var(--sa-line); background: var(--sa-surface); min-width: 0; position: relative; }
+.sa-shell__bar .sa-shell__title { flex: 1 1 auto; min-width: 0; }
+.sa-shell__btn { font: inherit; font-size: 12px; background: none; border: 1px solid var(--sa-line-strong); border-radius: 6px; padding: 3px 8px; color: var(--sa-ink); cursor: pointer; white-space: nowrap; }
+.sa-shell__btn[data-icon='true'] { border-color: transparent; padding: 3px 6px; font-size: 14px; line-height: 1; }
+.sa-menu { position: absolute; right: 8px; top: 100%; z-index: 50; min-width: 220px; max-width: calc(100% - 16px); background: var(--sa-surface); border: 1px solid var(--sa-line-strong); border-radius: 8px; padding: 6px; display: flex; flex-direction: column; gap: 2px; box-shadow: 0 6px 24px var(--sa-line-strong); }
+.sa-menu__h { font-size: 11px; color: var(--sa-muted); padding: 4px 6px; text-transform: uppercase; letter-spacing: 0.04em; }
+.sa-menu button { font: inherit; font-size: 12px; text-align: start; background: none; border: 0; border-radius: 4px; padding: 6px; color: var(--sa-ink); cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sa-menu button:hover { background: var(--sa-sunk); }
+.sa-menu__empty { font-size: 12px; color: var(--sa-muted); padding: 6px; }
+.sa-menu hr { border: 0; border-top: 1px solid var(--sa-line); margin: 4px 0; width: 100%; }
+
+.sa-continue { font: inherit; font-size: 12px; background: none; border: 0; color: var(--sa-link); cursor: pointer; padding: 4px 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sa-skel { display: flex; flex-direction: column; gap: 6px; }
+.sa-skel i { display: block; height: 10px; border-radius: 4px; background: var(--sa-sunk-2); }
+.sa-skel i:nth-child(2) { width: 85%; }
+.sa-skel i:nth-child(3) { width: 60%; }
+.sa-turn-state { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--sa-muted); }
+.sa-turn-state[data-state='stopped'] b { color: var(--sa-ink-2); font-weight: 600; }
