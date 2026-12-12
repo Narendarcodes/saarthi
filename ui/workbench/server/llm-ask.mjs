@@ -33,7 +33,7 @@ export async function probeLlm({cfg = llmConfig(), fetchImpl = fetch, now = Date
   if (probeCache && probeCache.model === cfg.model && now - probeCache.at < ttlMs) return probeCache.result;
   let result;
   try {
-    const r = await fetchImpl(`${cfg.baseUrl}/models`, {headers: authHeader(cfg), signal: AbortSignal.timeout(8000)});
+    const r = await fetchImpl(`${cfg.baseUrl}/models`, {redirect: 'error', headers: authHeader(cfg), signal: AbortSignal.timeout(8000)});
     result = r.ok ? {ok: true, reason: null}
       : {ok: false, reason: r.status === 401 || r.status === 403 ? `key rejected (${r.status})` : `model service answered ${r.status}`};
   } catch (e) {
@@ -177,7 +177,7 @@ export async function askLlm(question, ctx, runTool, {cfg = llmConfig(), fetchIm
   for (let round = 0; round <= maxRounds; round++) {
     emit({type: 'STEP_STARTED', step: round === 0 ? 'Reading your question and choosing tools' : 'Reading tool results', round});
     const body = {model: cfg.model, messages, temperature: 0, ...(round < maxRounds ? {tools: LLM_TOOLS, tool_choice: 'auto'} : {})};
-    const r = await fetchImpl(`${cfg.baseUrl}/chat/completions`, {method: 'POST',
+    const r = await fetchImpl(`${cfg.baseUrl}/chat/completions`, {method: 'POST', redirect: 'error',
       headers: {'content-type': 'application/json', ...authHeader(cfg)}, body: JSON.stringify(body)});
     if (!r.ok) throw new Error(`LLM HTTP ${r.status}: ${(await r.text()).slice(0, 200)}`);
     const reply = await r.json();

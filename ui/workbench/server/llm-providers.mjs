@@ -99,7 +99,7 @@ export async function discoverModels({baseUrl, apiKeyEnv} = {}, opts = {}) {
   if (!/^https?:\/\/[^\s]+$/.test(baseUrl ?? '')) return [400, {ok: false, error: 'enter a valid base URL'}];
   const key = apiKeyEnv ? resolveSecret(apiKeyEnv, opts.credFile, opts.env ?? process.env) : null;
   try {
-    const r = await (opts.fetchImpl ?? fetch)(`${baseUrl.replace(/\/+$/, '')}/models`, {headers: key ? {authorization: `Bearer ${key}`} : {}, signal: AbortSignal.timeout(8000)});
+    const r = await (opts.fetchImpl ?? fetch)(`${baseUrl.replace(/\/+$/, '')}/models`, {redirect: 'error', headers: key ? {authorization: `Bearer ${key}`} : {}, signal: AbortSignal.timeout(8000)});
     if (!r.ok) return [200, {ok: false, error: r.status === 401 ? 'The provider refused the key (401)' : `The provider answered HTTP ${r.status}`}];
     const j = await r.json();
     const models = (j.data ?? j.models ?? []).map(m => (typeof m === 'string' ? m : m.id ?? m.name)).filter(x => typeof x === 'string').slice(0, 200);

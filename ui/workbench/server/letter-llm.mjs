@@ -78,7 +78,7 @@ export async function draftLetter(input, {cfg, fetchImpl = fetch, now = () => Da
   const t0 = now();
   const body = {model: cfg.model, temperature: 0, response_format: {type: 'json_object'},
     messages: [{role: 'system', content: LETTER_SYSTEM}, {role: 'user', content: JSON.stringify(prompt)}]};
-  const r = await fetchImpl(`${cfg.baseUrl}/chat/completions`, {method: 'POST', signal: AbortSignal.timeout(timeoutMs),
+  const r = await fetchImpl(`${cfg.baseUrl}/chat/completions`, {method: 'POST', redirect: 'error', signal: AbortSignal.timeout(timeoutMs),
     headers: {'content-type': 'application/json', ...authHeader(cfg)}, body: JSON.stringify(body)});
   if (!r.ok) throw new Error(`LLM HTTP ${r.status}`);
   const reply = await r.json();

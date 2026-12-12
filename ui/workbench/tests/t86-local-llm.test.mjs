@@ -48,3 +48,24 @@ test('local means loopback or LAN-private', () => {
   for (const u of ['https://api.mistral.ai', 'http://172.32.0.1', 'http://8.8.8.8', 'http://127.0.0.1.nip.io', 'http://localhost.evil.com', 'not a url'])
     assert.equal(isLocal(u), false, u);
 });
+
+test('review #27: LLM calls never follow a redirect (a 307 cannot forward DPR text to another host)', async () => {
+  const {createServer} = await import('node:http');
+  const {probeLlm, askLlm} = await import('../server/llm-ask.mjs');
+  let hits = 0;
+  const target = createServer((req, res) => { hits++; res.end('{"data":[],"choices":[{"message":{"content":"x"}}]}'); });
+  await new Promise(r => target.listen(0, '127.0.0.1', r));
+  const relay = createServer((req, res) => { res.writeHead(307, {location: `http://127.0.0.1:${target.address().port}${req.url}`}); res.end(); });
+  await new Promise(r => relay.listen(0, '127.0.0.1', r));
+  const cfg = {baseUrl: `http://127.0.0.1:${relay.address().port}/v1`, model: 'm', apiKey: ''};
+  try {
+    await probeLlm({cfg, now: Date.now() + 1e9, ttlMs: 0}).catch(() => {});
+    await askLlm('q', {}, async () => ({}), {cfg, log: () => {}}).catch(() => {});
+    assert.equal(hits, 0);
+  } finally { relay.close(); target.close(); }
+  for (const f of ['llm-ask.mjs', 'letter-llm.mjs', 'llm-providers.mjs']) {
+    const s = readFileSync(new URL(`../server/${f}`, import.meta.url), 'utf8');
+    const calls = (s.match(/fetchImpl[^(]*\)?\(`/g) || []).length, guarded = (s.match(/redirect: 'error'/g) || []).length;
+    assert.ok(guarded >= calls && guarded > 0, `${f}: ${guarded} guarded of ${calls}`);
+  }
+});
