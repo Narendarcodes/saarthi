@@ -4,6 +4,7 @@ import {Button} from '@astryxdesign/core/Button';
 import {HStack} from '@astryxdesign/core/HStack';
 import {Layout, LayoutContent, LayoutHeader, LayoutPanel} from '@astryxdesign/core/Layout';
 import {AskSidebar, ASSISTANT_NAME} from './ask/AskSidebar';
+import {readAskMode, writeAskMode} from './ask/gemini.ts';
 import {ASK_WIDTH, clampAskWidth, readAskOpen, readAskWidth, writeAskOpen, writeAskWidth} from './ask/askPanel';
 import {Saarthi} from './ask/Saarthi';
 import {ColorModeContext} from './shell/colorMode';
@@ -93,7 +94,11 @@ export function App({mode, onModeChange}: {mode: ColorMode; onModeChange: (m: Co
     document.body.style.overflow = 'hidden';
     return () => { document.body.style.overflow = prev; };
   }, [showAsk, narrow]);
-  const ask = <AskSidebar contextLabel={contextLabel} projectId={route.kind === 'project' ? route.projectId : undefined} onClose={() => setAskOpen(false)} />;
+  // Spec 15 AC15.1: the assistant can expand to a full-width Ask view (centred column) and collapse back; the chat is kept.
+  const [askExpanded, setAskExpanded] = useState(() => readAskMode(globalThis.localStorage) === 'expanded');
+  useEffect(() => writeAskMode(globalThis.localStorage, askExpanded ? 'expanded' : 'panel'), [askExpanded]);
+  const ask = <AskSidebar contextLabel={contextLabel} projectId={route.kind === 'project' ? route.projectId : undefined} onClose={() => setAskOpen(false)}
+    expanded={askExpanded} onToggleExpand={() => setAskExpanded(v => !v)} />;
   const atHome = route.kind === 'workspace' && route.screen === 'projects';
 
   return (
@@ -134,15 +139,15 @@ export function App({mode, onModeChange}: {mode: ColorMode; onModeChange: (m: Co
               <Screen route={route} />
             </Suspense>
             {settingsOpen ? <Suspense fallback={null}><SettingsRoot onClose={closeSettings} initial={settingsSection} /></Suspense> : null}
-            {showAsk && narrow ? (
-              <div className="hy-ask-overlay" role="dialog" aria-modal="true" aria-label="Assistant">
+            {showAsk && (narrow || askExpanded) ? (
+              <div className={askExpanded ? 'hy-ask-overlay hy-ask-overlay--full' : 'hy-ask-overlay'} role="dialog" aria-modal="true" aria-label="Assistant">
                 <div className="hy-ask-overlay__scrim" onClick={() => setAskOpen(false)} aria-hidden="true" />
                 <div className="hy-ask-overlay__panel">{ask}</div>
               </div>
             ) : null}
           </LayoutContent>
         }
-        end={showAsk && !narrow ? (
+        end={showAsk && !narrow && !askExpanded ? (
           <LayoutPanel width={askWidth} hasDivider isScrollable={false} label="Assistant" role="complementary">
             <div className="hy-ask-dock">
               <AskResizeHandle width={askWidth} onWidth={setAskWidth} />
