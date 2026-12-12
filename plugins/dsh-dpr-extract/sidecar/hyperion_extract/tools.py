@@ -16,7 +16,7 @@ from urllib.parse import urlparse
 
 from psycopg.conninfo import conninfo_to_dict
 
-from . import activity, applicability, kb_import, project_setup, facts, findings, project_facts, rag, registry, standards, t2p, tcs
+from . import activity, applicability, boq, kb_import, project_setup, facts, findings, project_facts, rag, registry, standards, t2p, tcs
 from .embed import get_embedder
 
 LOCAL_HOSTS = {"", "localhost", "127.0.0.1", "::1"}
@@ -351,13 +351,98 @@ def dpr_kb_overview(conn, args, emb):
     return kb_import.overview(conn, args.get("project"))
 
 
+
+# ---------- Spec 14: BOQ cost check (deterministic; the LLM never calculates) ----------
+
+def _boq_refs(conn, project):
+    """PDF-side references for the length checks: TCS rows (tcs.row facts) and the project extent."""
+    import json as _json
+    from .normalize import chainage_to_m
+    rows = []
+    for r in conn.execute("SELECT raw_value FROM core.fact_current WHERE project_id=%s AND parameter_code='tcs.row'", (project,)).fetchall():
+        d = _json.loads(r["raw_value"])
+        a, b = chainage_to_m(str(d.get("from"))), chainage_to_m(str(d.get("to")))
+        if a is not None and b is not None:
+            rows.append({"from_m": str(a), "to_m": str(b)})
+    pf = {r["parameter_code"]: r["raw_value"] for r in conn.execute(
+        "SELECT parameter_code, raw_value FROM core.fact_current WHERE project_id=%s AND parameter_code IN "
+        "('project.chainage_start','project.chainage_end')", (project,)).fetchall()}
+    lo, hi = chainage_to_m(str(pf.get("project.chainage_start", ""))), chainage_to_m(str(pf.get("project.chainage_end", "")))
+    cov = (lo, hi) if lo is not None and hi is not None else None
+    design = (hi - lo) if cov else None
+    return rows or None, design, cov
+
+
+def _dsoffice_recalc(src: str, out: str) -> dict:
+    """Engine 2: DSH office-kit / libreoffice-kit `dsoffice recalculate` (HYPERION_DSOFFICE_DIR holds the kit)."""
+    import subprocess
+    kit = os.environ.get("HYPERION_DSOFFICE_DIR")
+    if not kit:
+        return {"ok": False, "error": "HYPERION_DSOFFICE_DIR not set; engine 2 not run"}
+    node_bin = os.environ.get("SAARTHI_DSH_NODE")
+    env = dict(os.environ)
+    if node_bin:
+        env["PATH"] = str(Path(node_bin).parent) + os.pathsep + env.get("PATH", "")
+    r = subprocess.run(["npx", "--no-install", "dsoffice", "recalculate", "--input", src, "--output", out],
+                       cwd=kit, capture_output=True, text=True, timeout=300, env=env)
+    return {"ok": r.returncode == 0 and Path(out).exists(), "error": (r.stdout + r.stderr)[-300:] if r.returncode else None}
+
+
+def dpr_boq_check(conn, args, emb):
+    """Run every BOQ check on a cost workbook (.xlsx) and keep the snapshot. Engine 1 = Python Decimal,
+    engine 2 = DSH office-kit LibreOffice recalculation of the checks workbook; results only count when both agree."""
+    (project, path) = _req(args, "project", "path")
+    src = _existing_file(path)
+    pdf_rows, design, cov = _boq_refs(conn, project)
+    snap = boq.run(str(src), design_m=design, pdf_rows=pdf_rows, coverage=cov)
+    d = boq.store_dir()
+    chk = boq.build_checks_xlsx(snap, str(d / f"{project}-checks.xlsx"))
+    rc = _dsoffice_recalc(chk, str(d / f"{project}-checks-recalc.xlsx"))
+    if rc["ok"]:
+        snap["engine2"] = boq.read_engine2(snap, str(d / f"{project}-checks-recalc.xlsx"))
+    else:
+        snap["engine2"] = {"agree": None, "error": rc["error"], "engine": "dsh-office-kit (LibreOffice)"}
+    if snap["engine2"].get("agree") is False:
+        for c in snap["checks"]:
+            if c["state"] in ("Passed", "Failed") and c["check"].startswith("BOQ-A"):
+                c["computed"] = {**(c["computed"] or {}), "deterministic_outcome": c["state"]}
+                c["state"], c["message"] = "Review required", c["message"] + " [ENGINE_MISMATCH]"
+    from datetime import datetime, timezone
+    snap["project"], snap["run_at"] = project, datetime.now(timezone.utc).isoformat(timespec="seconds")
+    boq.save(project, snap)
+    return dpr_boq_findings(conn, {"project": project}, emb)
+
+
+def dpr_boq_findings(conn, args, emb):
+    """BOQ check results for a project (formula, cited inputs, computed values). Quote numbers exactly; never recompute."""
+    (project,) = _req(args, "project")
+    snap = boq.load(project)
+    if not snap:
+        return {"project": project, "workbook": None, "checks": [], "note": "no cost workbook checked yet"}
+    return {"project": project, "workbook": snap["workbook"], "run_at": snap.get("run_at"), "engine2": snap.get("engine2"),
+            "checks": snap["checks"], "note": "numbers are tool output: quote them exactly, never recompute"}
+
+
+def dpr_boq_items(conn, args, emb):
+    """BOQ items with Quantity, Rate, Amount, recomputed Qty×Rate and status; filter by sheet and/or state."""
+    (project,) = _req(args, "project")
+    snap = boq.load(project) or {}
+    items = snap.get("items", [])
+    if args.get("sheet"):
+        items = [i for i in items if i["sheet"] == args["sheet"]]
+    if args.get("state"):
+        items = [i for i in items if i["state"] == args["state"]]
+    lim = max(1, min(int(args.get("limit", 200)), 500))
+    return {"project": project, "count": len(items), "items": items[:lim], "sheet_totals": snap.get("sheet_totals", []),
+            "recap": snap.get("recap"), "tcs": snap.get("tcs", [])}
+
 TOOLS = {f.__name__: f for f in (dpr_register, dpr_ingest, std_ingest, dpr_facts, dpr_evidence_search, dpr_standards_search,
                                  dpr_applicability, dpr_validate, dpr_findings, dpr_review, dpr_review_history,
                                  dpr_extract_status, dpr_catalog, dpr_requirement_review, dpr_requirement_decisions,
                                  dpr_ask_log, dpr_activity, dpr_project_facts, dpr_setup_projects, dpr_setup_create,
                                  dpr_setup_import, dpr_setup_doc_type, dpr_setup_documents, dpr_kb_import,
-                                 dpr_kb_rule_review, dpr_kb_overview)}
-WRITES = {"dpr_kb_import", "dpr_kb_rule_review", "dpr_setup_create", "dpr_setup_import", "dpr_setup_doc_type", "dpr_ask_log", "dpr_project_facts", "dpr_register", "dpr_ingest", "std_ingest", "dpr_applicability", "dpr_validate", "dpr_review", "dpr_requirement_review",
+                                 dpr_kb_rule_review, dpr_kb_overview, dpr_boq_check, dpr_boq_findings, dpr_boq_items)}
+WRITES = {"dpr_boq_check", "dpr_kb_import", "dpr_kb_rule_review", "dpr_setup_create", "dpr_setup_import", "dpr_setup_doc_type", "dpr_ask_log", "dpr_project_facts", "dpr_register", "dpr_ingest", "std_ingest", "dpr_applicability", "dpr_validate", "dpr_review", "dpr_requirement_review",
           "dpr_evidence_search", "dpr_standards_search"}  # searches log a retrieval_run row
 
 
