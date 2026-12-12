@@ -154,6 +154,7 @@ export function createApi({cwd = process.env.HYPERION_SIDECAR_DIR} = {}) {
       return handle(req, res, {project: process.env.HYPERION_PROJECT || '', scoped: false});
     }
     if (!LOOPBACK.has(req.socket.remoteAddress || '')) return send(res, 403, {ok: false, error: 'loopback only'});
+    if (!hostAllowed(req.headers.host)) return send(res, 403, {ok: false, error: 'host not allowed'});
     if (!cwd) return send(res, 404, {ok: false, error: 'bridge disabled: HYPERION_SIDECAR_DIR not set'});
     const denied = gate(req.method, sp.rest, req.headers);  // signed-out callers learn nothing about which projects exist
     if (denied) return send(res, denied[0], denied[1]);
