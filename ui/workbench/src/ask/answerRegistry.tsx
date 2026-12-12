@@ -1,11 +1,13 @@
 import {PART_KINDS, PART_LABEL} from './partLabels';
-import type {ReactNode} from 'react';
+import {createContext, useContext, type ReactNode} from 'react';
 import {Badge} from '@astryxdesign/core/Badge';
 import {Blockquote} from '@astryxdesign/core/Blockquote';
 import {HStack} from '@astryxdesign/core/HStack';
 import {Text} from '@astryxdesign/core/Text';
 import {VStack} from '@astryxdesign/core/VStack';
-import {EvidenceChip, EvidenceChips, UnverifiedChip, isSourced, type EvidenceSource} from '../evidence/EvidenceChip';
+import {UnverifiedChip, isSourced, type EvidenceSource} from '../evidence/EvidenceChip';
+import {CiteMarker, SourcesButton} from './CiteMarker';
+import {NOT_VERIFIED, citationKey, citationKind, toCitedAnswer, type Citation} from './citations.ts';
 import {SEVERITY_VARIANT} from '../evidence/severity';
 import {shapeAnswer, type Tag} from './sections.ts';
 import type {FindingSeverity} from '../evidence/severity';
@@ -38,7 +40,12 @@ export const stateWord = (s: string) => STATE_WORD[s.toUpperCase()] ?? s;
 
 export const REGISTERED_KINDS = PART_KINDS;
 
+/** Spec 13 A1: citations of the answer being rendered, looked up by source (no chips in Ask). */
+type Cite = (sources: readonly EvidenceSource[] | undefined, kind: AnswerPart['kind']) => Citation[];
+const CiteContext = createContext<Cite>(() => []);
+
 function Body({part}: {part: AnswerPart}): ReactNode {
+  const cite = useContext(CiteContext);
   switch (part.kind) {
     case 'FindingList':
       return (
@@ -106,7 +113,7 @@ function Body({part}: {part: AnswerPart}): ReactNode {
               <div className="hy-fcard__vals">
                 {i.values.map((v, k) => (
                   <div key={k} className="hy-fcard__val">
-                    <span>{v.label}</span><b className="hy-mono">{v.value || '—'}</b><EvidenceChip source={v.source} />
+                    <span>{v.label}</span><b className="hy-mono">{v.value || '—'}</b><CiteMarker cites={cite([v.source], 'FindingCards')} />
                   </div>
                 ))}
               </div>
@@ -132,11 +139,12 @@ export function AnswerPartView({part, bare = false}: {part: AnswerPart; bare?: b
     );
   }
   const sourced = isSourced(part.sources);
+  const cite = useContext(CiteContext);
   return (
     <div className={sourced ? 'hy-answer-part' : 'hy-answer-part hy-unverified-block'} data-kind={part.kind}>
       {bare ? null : <Text type="supporting" color="secondary">{PART_LABEL[part.kind]}</Text>}
       <div className={sourced ? undefined : 'hy-claim'}><Body part={part} /></div>
-      {part.kind === 'FindingCards' ? null : <EvidenceChips sources={part.sources} />}
+      {part.kind === 'FindingCards' || !sourced ? null : <div className="sa-cite-line"><CiteMarker cites={cite(part.sources, part.kind)} /></div>}
     </div>
   );
 }
@@ -146,10 +154,16 @@ const TAG_TITLE: Record<Tag['kind'], string> = {check: 'Check', severity: 'Sever
 /** Spec 01 AC1.12: direct answer first, then titled sections with tags; sources sit with their section. */
 export function AnswerView({parts}: {parts: AnswerPart[]}) {
   const {lead, sections} = shapeAnswer(parts);
-  const leadSourced = parts.some(p => p.kind === 'EvidenceCard' && p.text === lead && isSourced(p.sources));
+  const leadPart = parts.find(p => p.kind === 'EvidenceCard' && p.text === lead && isSourced(p.sources));
+  const leadSourced = !!leadPart;
+  // Spec 13 A1: one contract per answer; markers and the Sources list read the same citations.
+  const cited = toCitedAnswer(parts);
+  const byKey = new Map(cited.citations.map(c => [citationKey(c.source, c.kind), c] as const));
+  const cite: Cite = (ss, kind) => [...new Set((ss ?? []).map(s => byKey.get(citationKey(s, citationKind(s, kind)))).filter((c): c is Citation => !!c))];
   return (
+    <CiteContext.Provider value={cite}>
     <div className="hy-answer">
-      {lead ? <p className={leadSourced ? 'hy-answer__lead' : 'hy-answer__lead hy-claim'}>{lead}{leadSourced ? null : <> <UnverifiedChip reason="This sentence has no source" /></>}</p> : null}
+      {lead ? <p className={leadSourced ? 'hy-answer__lead' : 'hy-answer__lead hy-claim'}>{lead}{leadPart ? <CiteMarker cites={cite(leadPart.sources, 'EvidenceCard')} /> : null}</p> : null}
       {sections.map((sec, i) => (
         <section key={i} className="hy-answer__sec">
           <h4 className="hy-answer__h">{sec.heading}</h4>
@@ -159,11 +173,14 @@ export function AnswerView({parts}: {parts: AnswerPart[]}) {
             </div>
           ) : null}
           {sec.parts.map((p, k) => (p.kind === 'EvidenceCard' && !p.text
-            ? <div key={k} className="hy-answer__src"><EvidenceChips sources={p.sources} /></div>
+            ? null /* the lead's sources: cited inline after the lead sentence */
             : <AnswerPartView key={k} part={p} bare />))}
         </section>
       ))}
+      {cited.unverified ? <p className="sa-unverified-note">{NOT_VERIFIED}</p> : null}
+      <SourcesButton citations={cited.citations} />
     </div>
+    </CiteContext.Provider>
   );
 }
 

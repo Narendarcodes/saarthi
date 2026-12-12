@@ -16,6 +16,9 @@ import {followUpsFromParts} from './followUps.ts';
 import {askLogPayload} from './askLog.ts';
 import '../review/s02.css';
 import {askStatus} from './status.ts';
+import {clearThreads, listThreads, saveThread, threadTitle, type Thread} from './threads.ts';
+import {runTool, suggestionsFor} from './runTool.ts';
+import './a1a2.css';
 import {micLabel, probeLocalAsr, recordingSupport, transcribeClip, withTranscript, type MicState} from './voice';
 
 /**
@@ -30,7 +33,7 @@ import {micLabel, probeLocalAsr, recordingSupport, transcribeClip, withTranscrip
 export const LOCAL_MODEL_ENDPOINT = 'http://127.0.0.1:11434';
 export const ASK_CONNECTED = false as const;
 
-type Turn = {id: number; question: string; tool?: string; model?: string; parts?: AnswerPart[]; error?: string; pending?: boolean;
+type Turn = {id: number; question: string; tool?: string; model?: string; parts?: AnswerPart[]; error?: string; pending?: boolean; stopped?: boolean;
   calls?: {name: string; sourced: number}[]; ms?: number; t0?: number; tokens?: number | null;
   /** Phase 2: live steps from streamed AG-UI-named events (real tool calls only). */
   steps?: {key: string; label: string; done: boolean}[]; followUps?: string[]; viaTools?: boolean; actions?: {label: string; screen: string}[]};
@@ -39,7 +42,6 @@ type AskEvent = {type: string; [k: string]: unknown};
 
 /** Assistant persona: name confirmed by the owner 5 Dec 2026 20:45 IST; animated mascot in Saarthi.tsx. */
 export const ASSISTANT_NAME = 'Saarthi';
-const SUGGESTIONS = ['Why did the checks fail?', 'Which numbers differ between traffic and pavement?', 'What should I review first?'];
 const STEP_LABEL: Record<string, string> = {
   dpr_findings: 'Read the check results (findings)',
   dpr_facts: 'Read extracted values',
@@ -121,8 +123,18 @@ function useVoice(onText: (text: string) => void): {state: MicState; reason?: st
   return {state, reason, error, toggle};
 }
 
-export function AskSidebar({contextLabel, projectId = 'p1', onClose}: {contextLabel: string; projectId?: string; onClose?: () => void}) {
+const session = () => { try { return globalThis.sessionStorage; } catch { return undefined; } };
+
+export function AskSidebar({contextLabel, projectId: projectIdProp, screen, onClose}: {contextLabel: string; projectId?: string; screen?: string; onClose?: () => void}) {
+  const projectId = projectIdProp ?? 'p1';
+  // Spec 13 A2: threads are kept per project (session storage); workspace screens have their own list.
+  const scope = projectIdProp ?? '_workspace';
   const [turns, setTurns] = useState<Turn[]>([]);
+  const [threadId, setThreadId] = useState<string | null>(null);
+  const [recent, setRecent] = useState<Thread<Turn>[]>(() => listThreads<Turn>(session(), scope));
+  const [menuOpen, setMenuOpen] = useState(false);
+  const aborts = useRef(new Map<number, AbortController>());
+  const stoppedIds = useRef(new Set<number>());
   const [draft, setDraft] = useState('');
   const voice = useVoice(useCallback((text: string) => setDraft(d => withTranscript(d, text)), []));
   const bridge = useBridge();
@@ -142,15 +154,37 @@ export function AskSidebar({contextLabel, projectId = 'p1', onClose}: {contextLa
     }
   }, [turns, bridge]);
 
+  // A2: switching project shows that project's chats only.
+  const shownScope = useRef(scope);
+  useEffect(() => {
+    if (shownScope.current === scope) return;
+    shownScope.current = scope;
+    aborts.current.forEach(a => a.abort());
+    setTurns([]); setThreadId(null); setMenuOpen(false);
+    setRecent(listThreads<Turn>(session(), scope));
+  }, [scope]);
+  // A2: save the thread once no turn is running (finished turns only).
+  useEffect(() => {
+    if (!threadId || !turns.length || turns.some(t => t.pending)) return;
+    setRecent(saveThread<Turn>(session(), scope, {id: threadId, title: threadTitle(turns[0].question), updated: Date.now(), turns}));
+  }, [turns, threadId, scope]);
+  const newChat = () => { aborts.current.forEach(a => a.abort()); setTurns([]); setThreadId(null); setMenuOpen(false); };
+  const openThread = (t: Thread<Turn>) => { t.turns.forEach(x => sent.current.add(x.id)); setTurns(t.turns); setThreadId(t.id); setMenuOpen(false); };
+  const clearAll = () => { clearThreads(session(), scope); setRecent([]); newChat(); };
+  /** AC13.6: Stop aborts the request and marks the turn Stopped; anything that arrives later is ignored. */
+  const stop = (id: number) => { stoppedIds.current.add(id); aborts.current.get(id)?.abort(); aborts.current.delete(id); update(id, {pending: false, stopped: true}); };
+  const retry = (t: Turn) => { setTurns(ts => ts.filter(x => x.id !== t.id)); onSubmit(t.question); };
+
   const onSubmit = (value: string) => {
     const q = value.trim();
     if (!q) return;
     const id = Date.now();
+    if (!threadId) setThreadId(String(id));
     if (bridge && st.useModel) {
       // Phase 2: the model picks dpr_* tools server-side; the bridge streams AG-UI-named events as NDJSON.
       setTurns(t => [...t, {id, question: q, tool: `${bridge.llm} (choosing tools)`, model: bridge.llm ?? undefined, pending: true, t0: performance.now(), steps: []}]);
-      streamAsk(q, ev => setTurns(ts => ts.map(t => (t.id === id ? applyEvent(t, ev) : t))))
-        .catch(e => update(id, {pending: false, error: String(e)}));
+      streamAsk(q, ev => { if (!stoppedIds.current.has(id)) setTurns(ts => ts.map(t => (t.id === id ? applyEvent(t, ev) : t))); })
+        .catch(e => { if (!stoppedIds.current.has(id)) update(id, {pending: false, error: String(e)}); });
       return;
     }
     const call = bridge ? planQuestion(q, bridge) : null;
@@ -158,11 +192,15 @@ export function AskSidebar({contextLabel, projectId = 'p1', onClose}: {contextLa
     setTurns(t => [...t, {id, question: q, ...(call ? {tool: call.name, pending: true} : {})}]);
     if (!bridge) return;
     if (!call) return update(id, {error: 'No project selected.'});
-    fetch('/api/dpr/tool', {method: 'POST', headers: {'content-type': 'application/json', 'x-saarthi-client': 'workbench'}, body: JSON.stringify(call)})
-      .then(r => r.json())
-      .then(env => (env?.ok ? update(id, {pending: false, ms: performance.now() - t0, parts: toParts(call, env.result), viaTools: true, followUps: followUpsFromParts(toParts(call, env.result)),
-              actions: call.name === 'dpr_findings' ? [{label: 'Open all checks in Evaluation Centre', screen: 'evaluation-centre'}] : []}) : update(id, {pending: false, ms: performance.now() - t0, error: String(env?.error ?? 'tool failed')})))
-      .catch(e => update(id, {pending: false, error: String(e)}));
+    const ac = new AbortController();
+    aborts.current.set(id, ac);
+    runTool(call, (u, i) => fetch(u, i), ac.signal).then(out => {
+      aborts.current.delete(id);
+      if ('stopped' in out) return;
+      if (out.ok) update(id, {pending: false, ms: performance.now() - t0, parts: toParts(call, out.result), viaTools: true, followUps: followUpsFromParts(toParts(call, out.result)),
+        actions: call.name === 'dpr_findings' ? [{label: 'Open all checks in Evaluation Centre', screen: 'evaluation-centre'}] : []});
+      else update(id, {pending: false, ms: performance.now() - t0, error: out.error});
+    });
   };
 
   // Mascot state: thinking while any turn runs; a short 'replying' gesture when an answer lands.
@@ -202,6 +240,21 @@ export function AskSidebar({contextLabel, projectId = 'p1', onClose}: {contextLa
               icon={<Icon icon="close" size="sm" />} onClick={onClose} />
           ) : null}
         </div>
+        <div className="sa-shell__bar" onKeyDown={e => { if (e.key === 'Escape' && menuOpen) { e.stopPropagation(); setMenuOpen(false); } }}>
+          <span className="sa-shell__title" title={turns[0]?.question}>{turns.length ? threadTitle(turns[0].question) : 'New chat'}</span>
+          <button type="button" className="sa-shell__btn" onClick={newChat} disabled={!turns.length}>New chat</button>
+          <button type="button" className="sa-shell__btn" data-icon="true" aria-label="Chat menu" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(o => !o)}>⋮</button>
+          {menuOpen ? (
+            <div className="sa-menu" role="menu" aria-label="Chat menu">
+              <div className="sa-menu__h">Recent chats</div>
+              {recent.length ? recent.map(t => (
+                <button key={t.id} type="button" role="menuitem" title={t.title} onClick={() => openThread(t)}>{t.title}</button>
+              )) : <div className="sa-menu__empty">No chats yet for this project</div>}
+              <hr />
+              <button type="button" role="menuitem" onClick={clearAll} disabled={!recent.length && !turns.length}>Clear chats</button>
+            </div>
+          ) : null}
+        </div>
         <div className="hy-ask__body">
           {turns.length === 0 ? (
             <div className="hy-ask__hello hy-halftone-host">
@@ -210,10 +263,11 @@ export function AskSidebar({contextLabel, projectId = 'p1', onClose}: {contextLa
               <p className="hy-ask__greet">How can I help you?</p>
               <p className="hy-ask__intro">Every answer cites the report page or IRC clause it comes from.</p>
               <div className="hy-ask__pills">
-                {SUGGESTIONS.map(q => (
+                {suggestionsFor(screen).map(q => (
                   <button key={q} type="button" className="hy-ask__pill" onClick={() => onSubmit(q)}>{q}</button>
                 ))}
               </div>
+              {recent[0] ? <button type="button" className="sa-continue" title={recent[0].title} onClick={() => openThread(recent[0])}>Continue here: {recent[0].title}</button> : null}
             </div>
           ) : (
             <div className="hy-ask__turns">{turns.map(t => (
@@ -238,12 +292,19 @@ export function AskSidebar({contextLabel, projectId = 'p1', onClose}: {contextLa
                     <LogLine state={logged[t.id]} />
                   </VStack>
                 ) : t.pending ? (
-                  <StepTrace turn={t} />
+                  <>
+                    <StepTrace turn={t} />
+                    <div className="sa-skel" aria-hidden="true"><i /><i /><i /></div>
+                    <div className="sa-turn-state" data-state="answering"><button type="button" className="sa-shell__btn" onClick={() => stop(t.id)}>Stop</button></div>
+                  </>
+                ) : t.stopped ? (
+                  <div className="sa-turn-state" data-state="stopped"><b>Stopped</b><button type="button" className="sa-shell__btn" onClick={() => retry(t)}>Retry</button></div>
                 ) : t.error ? (
                   <div className="hy-unverified-block">
                     <HStack gap={1} vAlign="center" wrap="wrap">
                       <UnverifiedChip reason={t.error} />
                       <Text type="supporting" color="secondary">Not answered: {t.error}</Text>
+                      <button type="button" className="sa-shell__btn" onClick={() => retry(t)}>Retry</button>
                     </HStack>
                     <LogLine state={logged[t.id]} />
                   </div>
