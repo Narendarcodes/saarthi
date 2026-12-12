@@ -14,6 +14,7 @@ import {askLogArgs} from './asklog.mjs';
 import {draftLetter} from './letter-llm.mjs';
 import {handleSetup} from './setup.mjs';
 import {handleKb} from './kb.mjs';
+import {handleBoq} from './boq.mjs';
 import {authEnabled, gate, login, logout, sessionFrom, publicUser, updateProfile, changePassword, listAccounts, createAccount, setRole, setDisabled, resetPassword, unlockAccount} from './auth.mjs';
 import {describe as describeSettings, mutate as mutateSettings} from './settings.mjs';
 import {detect} from './models.mjs';
@@ -118,7 +119,7 @@ export function postAllowed(h) {
 }
 export const reviewerName = () => (process.env.HYPERION_REVIEWER || '').trim() || 'Unidentified';
 
-/** Vite plugin. Health: GET /api/dpr/health. Live data: GET /api/dpr/snapshot (findings), GET /api/dpr/catalog (standards, rules, documents, runs, models). Decisions (W4): GET|POST /api/dpr/review. Spec 02: GET /api/dpr/project-facts, GET /api/dpr/activity, POST /api/dpr/ask-log. Spec 06: POST /api/dpr/letter-draft. Call: POST /api/dpr/tool {name, args}. Source PDF: GET /api/dpr/doc/<revision id>. */
+/** Vite plugin. Health: GET /api/dpr/health. Live data: GET /api/dpr/snapshot (findings), GET /api/dpr/catalog (standards, rules, documents, runs, models). Decisions (W4): GET|POST /api/dpr/review. Spec 02: GET /api/dpr/project-facts, GET /api/dpr/activity, POST /api/dpr/ask-log. Spec 06: POST /api/dpr/letter-draft. Spec 14: GET /api/dpr/boq, POST /api/dpr/boq-run. Call: POST /api/dpr/tool {name, args}. Source PDF: GET /api/dpr/doc/<revision id>. */
 export function dprBridge() {
   return {
     name: 'saarthi-dpr-bridge',
@@ -227,12 +228,9 @@ export function dprBridge() {
           const call = req.url === '/activity' ? ['dpr_activity', {project}] : ['dpr_facts', {project, prefix: 'project.'}];
           return void runTool(cwd, call[0], call[1]).then(env => send(res, env.ok ? 200 : 502, env));
         }
-        // Spec 14: BOQ cost check results (read-only) for the Evaluation Centre BOQ tab.
-        if (req.method === 'GET' && req.url === '/boq') {
-          if (!project) return send(res, 404, {ok: false, error: 'HYPERION_PROJECT not set'});
-          return void Promise.all([runTool(cwd, 'dpr_boq_findings', {project}), runTool(cwd, 'dpr_boq_items', {project, limit: 500})])
-            .then(([f, i]) => send(res, f.ok && i.ok ? 200 : 502, {ok: f.ok && i.ok, findings: f.result ?? f, items: i.result ?? i}));
-        }
+        // Spec 14: BOQ cost check results (GET /boq) and re-run (POST /boq-run) for the Evaluation Centre BOQ tab.
+        const boq = handleBoq(req.method, req.url, project, (n, a, t) => runTool(cwd, n, a, t));
+        if (boq) return void boq.then(([code, out]) => send(res, code, out));
         // Spec 02 AC2.11: an Ask question + answer summary + sources goes to the review log. Reviewer and project from the bridge.
         if (req.method === 'POST' && req.url === '/ask-log') {
           let body = '';

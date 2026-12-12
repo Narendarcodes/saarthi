@@ -383,6 +383,7 @@ def _dsoffice_recalc(src: str, out: str) -> dict:
     env = dict(os.environ)
     if node_bin:
         env["PATH"] = str(Path(node_bin).parent) + os.pathsep + env.get("PATH", "")
+    Path(out).unlink(missing_ok=True)  # dsoffice refuses to overwrite: a re-run replaces the previous recalc
     r = subprocess.run(["npx", "--no-install", "dsoffice", "recalculate", "--input", src, "--output", out],
                        cwd=kit, capture_output=True, text=True, timeout=300, env=env)
     return {"ok": r.returncode == 0 and Path(out).exists(), "error": (r.stdout + r.stderr)[-300:] if r.returncode else None}
