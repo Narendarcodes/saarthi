@@ -21,6 +21,8 @@ export interface Config {
   sidecarDir: string
   dsn?: string
   timeoutMs?: number
+  /** Register only these tools (an agent preset's read-only subset); absent registers all. */
+  tools?: string[]
 }
 
 export const Config: z<Config> = z.object({
@@ -28,6 +30,7 @@ export const Config: z<Config> = z.object({
   sidecarDir: z.string().required(),
   dsn: z.string(),
   timeoutMs: z.number().default(300_000),
+  tools: z.array(z.string()),
 })
 
 type Param = ParameterPropertySpec
@@ -63,7 +66,9 @@ export function apply(ctx: Context, config: Config): void {
     python: config.python ?? 'python3', cwd: config.sidecarDir, timeoutMs: config.timeoutMs ?? 300_000,
     ...(config.dsn === undefined ? {} : { dsn: config.dsn }),
   }
+  const only = config.tools?.length ? new Set(config.tools) : null
   for (const spec of SPECS) {
+    if (only && !only.has(spec.name)) continue
     ctx.tools.register(defineTool({
       name: spec.name,
       description: spec.description,

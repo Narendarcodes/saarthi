@@ -7,6 +7,8 @@ import {createReadStream, mkdtempSync, readFileSync, rmSync, statSync} from 'nod
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {askLlm, llmConfig, probeLlm} from './llm-ask.mjs';
+import {askDsh, dshConfig, DSH_PRESET} from './dsh-ask.mjs';
+import {startUpload, uploadStatus, MAX_UPLOAD_BYTES} from './upload.mjs';
 import {handleReview} from './review.mjs';
 import {askLogArgs} from './asklog.mjs';
 import {draftLetter} from './letter-llm.mjs';
@@ -21,10 +23,10 @@ import {set as setCredential, unset as unsetCredential} from './credentials.mjs'
 export const ASK_TOOLS = ['dpr_findings', 'dpr_standards_search', 'dpr_evidence_search', 'dpr_facts'];
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 
-function runTool(cwd, name, args) {
+function runTool(cwd, name, args, timeout = 120_000) {
   return new Promise(resolve => {
     execFile(process.env.HYPERION_PYTHON || 'python3', ['-m', 'hyperion_extract.cli', 'tool', name, JSON.stringify(args)],
-      {cwd, timeout: 120_000, maxBuffer: 32 * 1024 * 1024, windowsHide: true}, (err, stdout) => {
+      {cwd, timeout, maxBuffer: 32 * 1024 * 1024, windowsHide: true}, (err, stdout) => {
         const line = String(stdout).trim().split('\n').pop() || '';
         try {
           const env = JSON.parse(line);
@@ -33,6 +35,25 @@ function runTool(cwd, name, args) {
         resolve({ok: false, tool: name, error: `sidecar failed${err ? `: ${err.message.split('\n')[0]}` : ''}`});
       });
   });
+}
+
+/**
+ * Ask answer: the DSH agent runtime with the `saarthi` preset first (dsh-ask.mjs); the direct llm-ask.mjs loop only
+ * when DSH is not configured or its run fails. RUN_FINISHED says which path answered (runtime, preset, fallback).
+ */
+export async function askAnswer(q, ctx, run, cfg, emit = () => {}, {dsh = dshConfig(), dshAsk = askDsh, llmAsk = askLlm} = {}) {
+  let fallback = dsh ? null : 'DSH runtime not configured';
+  if (dsh) {
+    try { return await dshAsk(q, ctx, run, {cfg, dsh, emit}); }
+    catch (e) {
+      fallback = String(e?.message ?? e).slice(0, 200);
+      console.log(`[ask] DSH saarthi preset failed, falling back to the direct model loop: ${fallback}`);
+      emit({type: 'STEP_STARTED', step: 'DSH runtime unavailable, answering on the direct model path', round: 99});
+    }
+  }
+  const tag = ev => (ev.type === 'RUN_STARTED' || ev.type === 'RUN_FINISHED' ? {...ev, runtime: 'direct', fallback} : ev);
+  const out = await llmAsk(q, ctx, run, {cfg, emit: ev => emit(tag(ev))});
+  return {...out, runtime: 'direct', fallback};
 }
 
 /** Evidence viewer: id = core.document_revisions.id (UUID). The sidecar returns only a registered storage path. */
@@ -190,6 +211,7 @@ export function dprBridge() {
         if (req.method === 'GET' && req.url === '/health') {
           return void probeLlm().then(p => send(res, 200, {ok: true, project: process.env.HYPERION_PROJECT || null,
             edition: process.env.HYPERION_STD_EDITION || 'IRC:37-2018', tools: ASK_TOOLS, llm: llmConfig()?.model ?? null, llm_local: llmConfig() ? /^https?:\/\/(localhost|127\.|\[::1\])/.test(llmConfig().baseUrl) : null, llm_ok: p.ok, llm_reason: p.reason,
+            runtime: dshConfig() ? `dsh:${DSH_PRESET}` : 'direct', upload: true,
             review: true, reviewer: who(), auth: authEnabled(), embed: process.env.HYPERION_EMBED_MODEL || null}));
         }
         if (req.method === 'GET' && req.url?.startsWith('/doc/')) return serveDoc(req.url, res, id => sidecarDocPath(cwd, id));
@@ -260,11 +282,11 @@ export function dprBridge() {
               res.setHeader('content-type', 'application/x-ndjson');
               res.setHeader('cache-control', 'no-store');
               const emit = ev => res.write(JSON.stringify(ev) + '\n');
-              try { await askLlm(q, ctx, run, {cfg, emit}); }
+              try { await askAnswer(q, ctx, run, cfg, emit); }
               catch (e) { emit({type: 'RUN_ERROR', error: String(e?.message ?? e)}); }
               return res.end();
             }
-            try { send(res, 200, {ok: true, ...(await askLlm(q, ctx, run, {cfg}))}); }
+            try { send(res, 200, {ok: true, ...(await askAnswer(q, ctx, run, cfg))}); }
             catch (e) { send(res, 200, {ok: false, error: String(e?.message ?? e)}); }
           });
           return;
@@ -309,6 +331,20 @@ export function dprBridge() {
           req.on('end', async () => {
             const [code, out] = await handleReview(req.method, req.url, body, who(), (n, a) => runTool(cwd, n, a));
             send(res, code, out);
+          });
+          return;
+        }
+        if (req.method === 'GET' && req.url?.startsWith('/upload/status')) {
+          return send(res, ...uploadStatus(new URL(req.url, 'http://x').searchParams.get('id')));
+        }
+        if (req.method === 'POST' && req.url === '/upload') {
+          // Ask "+" > Upload files: raw PDF body; register now, ingest in the background (upload.mjs).
+          const chunks = []; let size = 0;
+          req.on('data', c => { size += c.length; if (size > MAX_UPLOAD_BYTES) { send(res, 413, {ok: false, error: 'file is larger than 80 MB'}); req.destroy(); } else chunks.push(c); });
+          req.on('end', async () => {
+            if (size > MAX_UPLOAD_BYTES) return;
+            try { send(res, ...(await startUpload(Buffer.concat(chunks), req.headers['x-file-name'], project, (n, a, t) => runTool(cwd, n, a, t)))); }
+            catch (e) { send(res, 500, {ok: false, error: String(e?.message ?? e).slice(0, 200)}); }
           });
           return;
         }

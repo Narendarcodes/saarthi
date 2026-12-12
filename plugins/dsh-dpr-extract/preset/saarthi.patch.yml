@@ -1,0 +1,128 @@
+# Saarthi Ask on the DSH headless runner: one agent preset, `saarthi`, for DPR check questions.
+# Overlay for the shipped headless profile, used by the workbench bridge (ui/workbench/server/dsh-ask.mjs):
+#   dsh --profile headless --patch plugins/dsh-dpr-extract/preset/saarthi.patch.yml --json "<question>"
+# The preset row is an ordinary @deepseek-ai/dsh-agent-preset declaration on the
+# @deepseek-ai/dsh-agent-preset-registry (same shape as the web-app bundle's presets/*.patch.yml).
+# The headless runner composes no preset roster, so `select-preset.ts` selects `saarthi` for each
+# fresh top-level Agent on `agent/created` (the same agentPresets.select the Web preset picker calls).
+# Plugin rows resolve from the profile's baseUrl, not from this file, and a row `name` cannot be `!!js`,
+# so the bridge renders this file with @PRESET_DIR@ = this directory's absolute path (dsh-ask.mjs).
+# Env (read here, never printed): HYPERION_LLM_BASE_URL, HYPERION_LLM_MODEL, SAARTHI_LLM_API_KEY
+# (the bridge resolves the Ask key from credentials.mjs into this name), HYPERION_SIDECAR_DIR,
+# HYPERION_PYTHON, HYPERION_DSN.
+
+# Model: the same OpenAI-compatible route Ask already uses (Mistral mistral-small-latest in the demo).
+- id: llm-pi-ai
+  config:
+    providers:
+      saarthi-llm:
+        displayName: Saarthi Ask model
+        api: openai-completions
+        baseURL: !!js process.env.HYPERION_LLM_BASE_URL
+        apiKeyEnv: SAARTHI_LLM_API_KEY
+        compat:
+          supportsStore: false
+          supportsDeveloperRole: false
+          supportsReasoningEffort: false
+          maxTokensField: max_tokens
+        retryPolicy:
+          mode: normal
+          maxRetries: 1
+        models:
+          - id: !!js process.env.HYPERION_LLM_MODEL
+            name: !!js process.env.HYPERION_LLM_MODEL
+            contextWindow: 128000
+            maxTokens: 1024
+            input: [text]
+            reasoningEfforts: false
+- id: agent-default-model
+  config:
+    provider: saarthi-llm
+    model: !!js process.env.HYPERION_LLM_MODEL
+
+# Host-plane model-facing rows the headless bundle mounts globally: off, so the saarthi preset alone
+# decides what the model sees (no shell, filesystem, web, subagents, todo, goals, plan mode).
+- id: tool-bash
+  disabled: true
+- id: tool-pwsh
+  disabled: true
+- id: tool-jobs
+  disabled: true
+- id: tool-fs
+  disabled: true
+- id: tool-fs-search
+  disabled: true
+- id: tool-web
+  disabled: true
+- id: tool-todo
+  disabled: true
+- id: tool-goal
+  disabled: true
+- id: tool-workflow
+  disabled: true
+- id: tool-subagent
+  disabled: true
+- id: tool-subagent-fork
+  disabled: true
+- id: tool-subagent-control
+  disabled: true
+- id: tool-agent-team
+  disabled: true
+- id: tool-working-directory
+  disabled: true
+- id: tool-plugin-manager
+  disabled: true
+- id: tool-skill
+  disabled: true
+- id: skill-filesystem
+  disabled: true
+- id: agent-instructions
+  disabled: true
+- id: session-title-llm
+  disabled: true
+
+- insert:
+    - id: agent-preset-registry
+      name: '@deepseek-ai/dsh-agent-preset-registry'
+      config:
+        default: saarthi
+    - id: preset-saarthi
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: saarthi
+        name: Saarthi DPR checks
+        description: Answers DPR review questions from the read-only dpr_* tools, every line with its document and page.
+        order: 1
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              complete: true
+              includeRuntimeContext: false
+              prefix: >-
+                You are Saarthi, a DPR review assistant for one NHAI highway project.
+                You answer a review officer's question only from the dpr_* tool results, never from outside knowledge.
+                The task names the project id and standards edition: pass exactly those to every dpr_* call.
+                For any question about checks, findings, failures, mismatches or what to review, follow the
+                dpr-checks skill: call dpr_findings first. For a question about a document's content, use
+                dpr_evidence_search and cite the pages it returns. Keep answers short: one line per check or value,
+                each line ending with its source as [document p.N]. If the tools return nothing relevant, say
+                "No source found in the project or standards corpus."
+          - id: dpr-tools
+            name: '@PRESET_DIR@/../plugin/src/index.ts'
+            config:
+              sidecarDir: !!js process.env.HYPERION_SIDECAR_DIR
+              python: !!js process.env.HYPERION_PYTHON || 'python3'
+              timeoutMs: 120000
+              tools: [dpr_findings, dpr_facts, dpr_evidence_search, dpr_standards_search]
+          - id: skill-filesystem
+            name: '@deepseek-ai/dsh-skill-filesystem'
+            config:
+              customSkillDirs:
+                - '@PRESET_DIR@/skills'
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+    - id: saarthi-select-preset
+      name: '@PRESET_DIR@/select-preset.ts'
+      config:
+        preset: saarthi

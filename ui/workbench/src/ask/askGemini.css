@@ -161,3 +161,6 @@ button.hy-srcchip:hover{opacity:1;background:var(--hy-chip-bg-hover,#e6e9ec)}
 .hy-gem__src-btn{display:flex;align-items:center;gap:12px;width:100%;background:none;border:0;padding:0;font:inherit;color:inherit;text-align:left;cursor:pointer}
 span.hy-gem__src-btn{cursor:default}
 .hy-gem__src-txt{display:flex;flex-direction:column}
+
+/* Ask + > Upload files: one status row per PDF (owner 13 Dec 2026). */
+.hy-gem__uploads{list-style:none;margin:0 0 6px;padding:0;display:flex;flex-direction:column;gap:4px}
