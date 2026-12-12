@@ -41,7 +41,7 @@ export const stateWord = (s: string) => STATE_WORD[s.toUpperCase()] ?? s;
 
 export const REGISTERED_KINDS = PART_KINDS;
 
-function Body({part}: {part: AnswerPart}): ReactNode {
+function Body({part, chips = true}: {part: AnswerPart; chips?: boolean}): ReactNode {
   switch (part.kind) {
     case 'FindingList':
       // Gemini parity: a plain bulleted list, bold id first, severity as a small coloured word.
@@ -107,7 +107,7 @@ function Body({part}: {part: AnswerPart}): ReactNode {
               <div className="hy-fcard__vals">
                 {i.values.map((v, k) => (
                   <div key={k} className="hy-fcard__val">
-                    <span>{v.label}</span><b className="hy-mono">{v.value || '—'}</b><EvidenceChip source={v.source} />
+                    <span>{v.label}</span><b className="hy-mono">{v.value || '—'}</b>{chips ? <EvidenceChip source={v.source} /> : null}
                   </div>
                 ))}
               </div>
@@ -124,7 +124,7 @@ function Body({part}: {part: AnswerPart}): ReactNode {
   }
 }
 
-export function AnswerPartView({part, bare = false}: {part: AnswerPart; bare?: boolean}) {
+export function AnswerPartView({part, bare = false, chips = true}: {part: AnswerPart; bare?: boolean; chips?: boolean}) {
   if (!(REGISTERED_KINDS as readonly string[]).includes((part as {kind: string}).kind)) {
     return (
       <div className="hy-unverified-block">
@@ -136,8 +136,8 @@ export function AnswerPartView({part, bare = false}: {part: AnswerPart; bare?: b
   return (
     <div className={sourced ? 'hy-answer-part' : 'hy-answer-part hy-unverified-block'} data-kind={part.kind}>
       {bare ? null : <Text type="supporting" color="secondary">{PART_LABEL[part.kind]}</Text>}
-      <div className={sourced ? undefined : 'hy-claim'}><Body part={part} /></div>
-      {part.kind === 'FindingCards' ? null : <EvidenceChips sources={part.sources} />}
+      <div className={sourced ? undefined : 'hy-claim'}><Body part={part} chips={chips} /></div>
+      {part.kind === 'FindingCards' || !chips ? null : <EvidenceChips sources={part.sources} />}
     </div>
   );
 }
@@ -168,9 +168,10 @@ export function AnswerView({parts, projectId, lead: leadNode}: {parts: AnswerPar
               })}
             </div>
           ) : null}
+          {/* Gemini parity (owner 13 Dec 2026): no per-value source rows in the answer; the section pill and the Sources sheet carry them. */}
           {sec.parts.map((p, k) => (p.kind === 'EvidenceCard' && !p.text
-            ? <div key={k} className="hy-answer__src"><EvidenceChips sources={p.sources} /></div>
-            : <AnswerPartView key={k} part={p} bare />))}
+            ? null
+            : <AnswerPartView key={k} part={p} bare chips={false} />))}
           {bySection[i]?.length ? <SectionPill cites={bySection[i].map(n => cites[n - 1])} /> : null}
         </section>
       ))}
