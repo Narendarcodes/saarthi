@@ -158,12 +158,13 @@ test('AC2.5 Evaluation Centre tabs; the old /corridor link opens By chainage; no
 });
 
 test('AC2.6 every check row names its sides DPR and Standard, never A/B', () => {
-  const s = checkSides(CHECKS[0]);
+  const s = checkSides({...CHECKS[0], clause: 'IRC:37-2018 cl. 4.6'});
   assert.equal(s.dpr.label, 'DPR');
   assert.equal(s.standard.label, 'Standard');
   assert.deepEqual(s.dpr.items.map(i => i.text), ['VDF: 2.1', 'VDF: 3.4']);
-  assert.equal(s.standard.text, 'No code clause');
-  assert.equal(checkSides({...CHECKS[0], clause: 'IRC:37-2018 cl. 4.6'}).standard.text, 'IRC:37-2018 cl. 4.6');
+  assert.equal(s.standard.label === 'Standard' && s.standard.text, 'IRC:37-2018 cl. 4.6');
+  // spec 12 AC12.2: with no clause and no code the second side is the other DPR value, not "Standard: No code clause"
+  assert.equal(checkSides(CHECKS[0]).standard.label, 'Compared with');
   // a row stored as JSON reads as words, every extracted value kept
   assert.equal(valueText('xdoc.tcs_ref_row X_SB_p026-r1', '{"label": "1", "from": "116+670", "to": "120+620", "tcs_id": "", "table": "Schedule B 5.4", "fid": "X"}'),
     'tcs ref row: row 1 · from 116+670 · to 120+620 · TCS id (blank) · Schedule B 5.4');
@@ -185,7 +186,7 @@ test('AC2.7 a code cited by a check but missing from the Knowledge Base is named
   const basis = 'IRC:37-2018 / IRC:108-2015: design traffic must come from the adopted counts';
   assert.deepEqual(missingStandards({clause: null, title: 't', message: ''}, lib, basis), ['IRC:108-2015']);
   const s = checkSides(CHECKS[0], basis);
-  assert.equal(s.standard.text, 'IRC:37-2018 / IRC:108-2015');
+  assert.equal(s.standard.label === 'Standard' && s.standard.text, 'IRC:37-2018 / IRC:108-2015');
   assert.match(s.standard.note!, /no clause linked yet/);
   const ec = src('screens/EvaluationCentre.tsx');
   assert.match(ec, /Standard not in library: /);
