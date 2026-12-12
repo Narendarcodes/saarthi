@@ -140,3 +140,33 @@ def test_render_copy_keeps_saved_error_text(tmp_path):
     with zipfile.ZipFile(out) as z:
         xml = z.read(sheet)
     assert b'<c r="A1" t="str"><v>#REF!</v></c>' in xml
+
+
+def test_b2a_office_sources_register_by_sheet_or_slide_count(tmp_path):
+    """AC14.1 (sheets as page_count, format=xlsx) and AC14.2 (xlsm / encrypted rejected), without a database."""
+    import zipfile
+    from hyperion_extract import registry
+    p, _ = _book(tmp_path)
+    assert registry.office_info(p) == {"format": "xlsx", "page_count": 3}
+    xlsm = tmp_path / "m.xlsm"
+    xlsm.write_bytes(p.read_bytes())
+    with pytest.raises(ValueError, match="macro-enabled"):
+        registry.office_info(xlsm)
+    enc = tmp_path / "enc.xlsx"
+    enc.write_bytes(b"\xd0\xcf\x11\xe0" + b"0" * 64)  # OLE header: how Office stores an encrypted .xlsx
+    with pytest.raises(ValueError, match="encrypted"):
+        registry.office_info(enc)
+    vba = tmp_path / "v.xlsx"
+    with zipfile.ZipFile(p) as a, zipfile.ZipFile(vba, "w") as b:
+        for n in a.namelist():
+            b.writestr(n, a.read(n))
+        b.writestr("xl/vbaProject.bin", b"x")
+    with pytest.raises(ValueError, match="macros"):
+        registry.office_info(vba)
+    deck = tmp_path / "d.pptx"
+    with zipfile.ZipFile(deck, "w") as z:
+        z.writestr("[Content_Types].xml", "<Types/>")
+        for i in (1, 2):
+            z.writestr(f"ppt/slides/slide{i}.xml", "<p:sld/>")
+        z.writestr("ppt/slides/_rels/slide1.xml.rels", "<r/>")
+    assert registry.office_info(deck) == {"format": "pptx", "page_count": 2}

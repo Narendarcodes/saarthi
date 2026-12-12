@@ -25,19 +25,53 @@ def ensure_project(conn, project_id: str, name: str | None = None):
     conn.execute("INSERT INTO core.projects (id, name) VALUES (%s, %s) ON CONFLICT (id) DO NOTHING", (project_id, name or project_id))
 
 
+# Spec 14 B2a: Office sources registered next to PDFs. Their atoms are sheets / slides (page_count), not PDF pages.
+OFFICE_FORMATS = {".xlsx": "xlsx", ".pptx": "pptx"}
+REJECTED_OFFICE = {".xlsm", ".xlsb", ".xls", ".pptm", ".ppt"}
+
+
+def office_info(path: Path) -> dict:
+    """``{"format", "page_count"}`` for an .xlsx (sheets) or .pptx (slides). Rejects macro-enabled, binary and
+    encrypted files (an encrypted OOXML file is an OLE container, not a zip) with ValueError."""
+    import zipfile
+    path = Path(path)
+    suffix = path.suffix.lower()
+    if suffix in REJECTED_OFFICE:
+        raise ValueError(f"{suffix} files are not accepted (macro-enabled or binary): save as .xlsx / .pptx")
+    if suffix not in OFFICE_FORMATS:
+        raise ValueError(f"not an Office source: {path.name}")
+    if not zipfile.is_zipfile(path):
+        raise ValueError(f"{path.name} is encrypted or not an Office Open XML file")
+    with zipfile.ZipFile(path) as z:
+        names = set(z.namelist())
+        if any(n.endswith("vbaProject.bin") for n in names):
+            raise ValueError(f"{path.name} contains macros: save without macros")
+        if suffix == ".xlsx":
+            if "xl/workbook.xml" not in names:
+                raise ValueError(f"{path.name} has no workbook part")
+            count = len(re.findall(rb"<(?:\w+:)?sheet\s", z.read("xl/workbook.xml")))
+        else:
+            count = sum(1 for n in names if re.fullmatch(r"ppt/slides/slide\d+\.xml", n))
+    return {"format": OFFICE_FORMATS[suffix], "page_count": count}
+
+
 def register_document(conn, project_id: str, pdf_path: Path, doc_type: str, revision_label: str = "R0") -> dict:
     pdf_path = Path(pdf_path).resolve()
+    office = office_info(pdf_path) if pdf_path.suffix.lower() in OFFICE_FORMATS or pdf_path.suffix.lower() in REJECTED_OFFICE else None
     sha = sha256_file(pdf_path)
     row = conn.execute("SELECT id, processing_status FROM core.document_revisions WHERE sha256 = %s", (sha,)).fetchone()
     if row:
         return {"revision_id": row["id"], "sha256": sha, "new": False}
     ensure_project(conn, project_id)
     doc = conn.execute(
-        "INSERT INTO core.source_documents (project_id, filename, doc_type) VALUES (%s,%s,%s) "
+        "INSERT INTO core.source_documents (project_id, filename, doc_type, format) VALUES (%s,%s,%s,%s) "
         "ON CONFLICT (project_id, filename) DO UPDATE SET doc_type = EXCLUDED.doc_type RETURNING id",
-        (project_id, pdf_path.name, doc_type)).fetchone()
-    with pymupdf.open(pdf_path) as d:
-        pages = d.page_count
+        (project_id, pdf_path.name, doc_type, office["format"] if office else "pdf")).fetchone()
+    if office:
+        pages = office["page_count"]
+    else:
+        with pymupdf.open(pdf_path) as d:
+            pages = d.page_count
     prev = conn.execute(
         "SELECT id FROM core.document_revisions WHERE source_document_id = %s AND superseded_by IS NULL", (doc["id"],)).fetchone()
     rev = conn.execute(
@@ -113,6 +147,8 @@ def ingest_revision(conn, revision_id, dpi: int = 100, embedder=None, force: boo
         raise KeyError(f"unknown revision {revision_id}")
     if rev["processing_status"] == "ingested" and not force:
         return {"skipped": "already ingested", "revision_id": revision_id}
+    if Path(rev["storage_uri"]).suffix.lower() in OFFICE_FORMATS:
+        return {"skipped": "office source: checked by its own tools (dpr_boq_check), not PDF ingestion", "revision_id": revision_id}
     conn.execute("UPDATE core.evidence_chunks SET is_active=false WHERE revision_id=%s AND is_active", (revision_id,))
     run = conn.execute("INSERT INTO core.ingestion_runs (revision_id, pipeline_version) VALUES (%s,%s) RETURNING id",
                        (revision_id, PIPELINE_VERSION)).fetchone()
@@ -156,7 +192,7 @@ def relabel_pages(conn, project_id: str) -> dict:
     import pymupdf
     n = 0
     revs = conn.execute("SELECT r.id, r.storage_uri FROM core.document_revisions r JOIN core.source_documents d ON d.id=r.source_document_id "
-                        "WHERE d.project_id=%s", (project_id,)).fetchall()
+                        "WHERE d.project_id=%s AND d.format='pdf'", (project_id,)).fetchall()
     for rev in revs:
         doc = pymupdf.open(rev["storage_uri"])
         for p in conn.execute("SELECT pdf_page_index FROM core.page_classifications WHERE revision_id=%s AND printed_page_label IS NULL",
