@@ -45,6 +45,12 @@ export function verifyPassword(password, user) {
 export const USERNAME_RE = /^[a-z0-9][a-z0-9._-]{2,31}$/i;
 export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const lc = v => String(v ?? '').trim().toLowerCase();
+/** saarthi-accounts review M5: a password is a string of 10-256 characters (no coercion of objects or numbers). */
+export function checkPassword(p, label = 'password') {
+  if (typeof p !== 'string') throw new Error(`${label} must be text`);
+  if (p.length < 10) throw new Error(`${label} must be at least 10 characters`);
+  if (p.length > 256) throw new Error(`${label} must be at most 256 characters`);
+}
 
 /** Adds or replaces (same username) an account. {username, email, name, role, password}. */
 export function addUser({username, email, name, role, password} = {}, file = usersFile()) {
@@ -53,7 +59,7 @@ export function addUser({username, email, name, role, password} = {}, file = use
   if (!EMAIL_RE.test(email) || email.length > 254) throw new Error('email: a valid address is required');
   if (!/^[\p{L}\p{N} ._-]{2,60}$/u.test(name)) throw new Error('name: 2-60 letters, digits, space . _ -');
   if (!ROLES.includes(role)) throw new Error(`role must be ${ROLES.join(' or ')}`);
-  if (String(password || '').length < 10) throw new Error('password must be at least 10 characters');
+  checkPassword(password);
   const others = loadUsers(file).filter(u => lc(u.username) !== lc(username));
   // One sign-in identifier must never match two accounts: no email or username may collide across accounts.
   if (others.some(u => lc(u.email) === lc(email) || lc(u.username) === lc(email))) throw new Error('email is already used by another account');
@@ -86,7 +92,8 @@ export function changePassword(username, current, next, {keepToken, file = users
   const users = loadUsers(file);
   const u = users.find(x => lc(x.username) === lc(username));
   if (!verifyPassword(current, u)) throw new Error('current password is wrong');
-  if (String(next || '').length < 10) throw new Error('password must be at least 10 characters');
+  if (!u) throw new Error('account not found');
+  checkPassword(next);
   if (String(next) === String(current)) throw new Error('new password must differ from the current one');
   Object.assign(u, hashPassword(next), {password_changed_at: new Date().toISOString()});
   saveUsers(users, file);
@@ -138,6 +145,7 @@ export function setRole(username, role, file = usersFile()) {
 /** Disable (signs the account out everywhere; sign-in refused) or enable again. An Admin cannot disable themselves. */
 export function setDisabled(username, disabled, {by, file = usersFile()} = {}) {
   const users = loadUsers(file), u = mustFind(users, username);
+  if (typeof disabled !== 'boolean') throw new Error('disabled must be true or false');
   if (disabled && by && lc(by) === lc(u.username)) throw new Error('you cannot disable your own account');
   if (disabled) guardLastAdmin(users, u, 'disabled');
   u.disabled = !!disabled; u.updated_at = new Date().toISOString();
@@ -148,7 +156,7 @@ export function setDisabled(username, disabled, {by, file = usersFile()} = {}) {
 
 /** Admin sets a new password (10+). Every session of that account is signed out, and a lock is cleared. */
 export function resetPassword(username, password, file = usersFile()) {
-  if (String(password || '').length < 10) throw new Error('password must be at least 10 characters');
+  checkPassword(password);
   const users = loadUsers(file), u = mustFind(users, username);
   Object.assign(u, hashPassword(password), {password_changed_at: new Date().toISOString()});
   saveUsers(users, file);
@@ -259,6 +267,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   try {
     const a = parseAddArgs(process.argv.slice(3));
     const pw = process.env.SAARTHI_NEW_PASSWORD ?? readFileSync(0, 'utf8').trim();
-    console.log(JSON.stringify(addUser({...a, password: pw})));
+    console.log(JSON.stringify(createAccount({...a, password: pw}))); // review M4: never replaces an account; change roles/passwords in Settings > Accounts
   } catch (e) { console.error(String(e.message)); process.exit(1); }
 }
