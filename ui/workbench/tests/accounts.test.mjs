@@ -207,3 +207,51 @@ test('review M5: passwords must be strings of 10-256 chars', async () => {
   assert.throws(() => checkPassword('x'.repeat(257)), /at most 256/);
   checkPassword('x'.repeat(10)); checkPassword('x'.repeat(256));
 });
+
+// ---- review 12 Dec (re-review M2): behavioural tests for C1 (sign-in-off /accounts guard) and M3 (strict boolean) ----
+test('re-review M3: setDisabled refuses non-boolean values', () => {
+  const {dir, file} = setup();
+  try {
+    for (const v of ['true', 1, 0, null, undefined, 'false']) assert.throws(() => setDisabled('asha', v, {by: 'ravi', file}), /true or false/);
+    assert.ok(!loadUsers(file).find(u => u.username === 'asha').disabled);
+  } finally { rmSync(dir, {recursive: true}); }
+});
+
+test('re-review C1/M3: bridge /accounts behaviour with sign-in off and on', async () => {
+  const {EventEmitter} = await import('node:events');
+  const {writeFileSync} = await import('node:fs');
+  const {dprBridge} = await import('../server/dpr-bridge.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'acc-bridge-')), file = join(dir, 'users.json');
+  const env = {d: process.env.HYPERION_SIDECAR_DIR, u: process.env.HYPERION_USERS_FILE};
+  process.env.HYPERION_SIDECAR_DIR = dir; process.env.HYPERION_USERS_FILE = file;
+  writeFileSync(file, '[]');
+  let handler; dprBridge().configureServer({middlewares: {use: (p, fn) => { if (p === '/api/dpr') handler = fn; }}});
+  const call = (method, url, body, cookie) => new Promise(resolve => {
+    const req = new EventEmitter();
+    Object.assign(req, {method, url, socket: {remoteAddress: '127.0.0.1'}, destroy() {},
+      headers: {'x-saarthi-client': 'workbench', host: 'localhost', ...(cookie ? {cookie} : {})}});
+    const res = {statusCode: 200, headers: {}, setHeader(k, v) { this.headers[k.toLowerCase()] = v; }, writeHead(c, h) { this.statusCode = c; Object.assign(this.headers, h || {}); },
+      end(s) { let j = {}; try { j = JSON.parse(String(s ?? '{}')); } catch { /* not json */ } resolve({code: this.statusCode, body: j, headers: this.headers}); }};
+    handler(req, res, () => resolve({code: 'next'}));
+    setImmediate(() => { if (body !== undefined) req.emit('data', JSON.stringify(body)); req.emit('end'); });
+  });
+  try {
+    // sign-in off: every per-account action is refused; only adding the first account (an Admin) is allowed
+    for (const a of ['role', 'disable', 'reset-password', 'unlock']) assert.equal((await call('POST', `/accounts/asha/${a}`, {})).code, 409);
+    assert.equal((await call('POST', '/accounts', {username: 'rev1', email: 'rev1@nhai.test', name: 'Rev One', role: 'reviewer', password: 'correct-horse-1'})).code, 400);
+    const first = await call('POST', '/accounts', {username: 'boss', email: 'boss@nhai.test', name: 'Boss', role: 'admin', password: 'correct-horse-1'});
+    assert.equal(first.code, 200);
+    // sign-in on: no session -> refused; Admin session -> strict boolean enforced
+    assert.notEqual((await call('POST', '/accounts/boss/unlock', {})).code, 200);
+    createAccount({username: 'asha', email: 'asha@nhai.test', name: 'Asha', role: 'reviewer', password: 'correct-horse-2'}, file);
+    const s = login('boss', 'correct-horse-1', loadUsers(file));
+    const ck = String(s.cookie).split(';')[0];
+    const bad = await call('POST', '/accounts/asha/disable', {disabled: 'true'}, ck);
+    assert.equal(bad.code, 400); assert.match(bad.body.error, /true or false/);
+    assert.equal((await call('POST', '/accounts/asha/disable', {disabled: true}, ck)).code, 200);
+  } finally {
+    if (env.d === undefined) delete process.env.HYPERION_SIDECAR_DIR; else process.env.HYPERION_SIDECAR_DIR = env.d;
+    if (env.u === undefined) delete process.env.HYPERION_USERS_FILE; else process.env.HYPERION_USERS_FILE = env.u;
+    rmSync(dir, {recursive: true});
+  }
+});
