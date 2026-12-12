@@ -8,7 +8,8 @@ import {VStack} from '@astryxdesign/core/VStack';
 import {EvidenceChip, EvidenceChips, UnverifiedChip, isSourced, useDocRefs, type EvidenceSource} from '../evidence/EvidenceChip';
 import {resolveDocId} from '../evidence/resolve.ts';
 import {numberSources, severityTone, tagHref, type Cite} from './gemini.ts';
-import {sourcePill} from './sourcesSheet.ts';
+import {sourcePill, briefDoc} from './sourcesSheet.ts';
+import {PdfIcon} from './pdfIcon';
 import {SEVERITY_VARIANT} from '../evidence/severity';
 import {shapeAnswer, type Tag} from './sections.ts';
 import type {FindingSeverity} from '../evidence/severity';
@@ -153,6 +154,21 @@ export function AnswerView({parts, projectId, lead: leadNode}: {parts: AnswerPar
   const refs = useDocRefs();
   const {cites, bySection} = numberSources(parts, s => (refs ? resolveDocId(s as EvidenceSource, refs) : null));
   const leadSourced = parts.some(p => p.kind === 'EvidenceCard' && p.text === lead && isSourced(p.sources));
+  const findings = parts.flatMap(p => (p.kind === 'FindingCards' ? p.items : []));
+  if (findings.length) {
+    // Owner 13 Dec 2026 (Gemini/ChatGPT parity): one short line per check, one PDF chip each; detail lives in the Sources sheet.
+    return (
+      <div className="hy-answer hy-answer--brief">
+        {lead ? <p className={leadSourced ? 'hy-answer__lead' : 'hy-answer__lead hy-claim'}><strong>{leadNode ?? lead}</strong>{leadSourced ? null : <> <UnverifiedChip reason="This sentence has no source" /></>}</p> : null}
+        <ul className="hy-brief">
+          {findings.map((i, k) => {
+            const srcs = i.values.map(v => v.source as EvidenceSource | undefined).filter((s): s is EvidenceSource => !!s?.doc);
+            return <li key={`${i.id}-${k}`}><b>{i.id}</b> {briefLine(i)} <SrcChip sources={srcs} /></li>;
+          })}
+        </ul>
+      </div>
+    );
+  }
   return (
     <div className="hy-answer">
       {lead ? <p className={leadSourced ? 'hy-answer__lead' : 'hy-answer__lead hy-claim'}><strong>{leadNode ?? lead}</strong>{leadSourced ? null : <> <UnverifiedChip reason="This sentence has no source" /></>}</p> : null}
@@ -181,6 +197,31 @@ export function AnswerView({parts, projectId, lead: leadNode}: {parts: AnswerPar
 }
 
 /** Gemini "Wikipedia + 2" pill: the section's first document and how many more; hover lists them all. */
+type FindingItem = Extract<AnswerPart, {kind: 'FindingCards'}>['items'][number];
+function briefLine(i: FindingItem): string {
+  const vals = i.values.filter(v => v.value && !/^[{[]/.test(String(v.value).trim()));
+  const a = vals[0], b = vals[1];
+  const da = (a?.source as EvidenceSource | undefined)?.doc, db = (b?.source as EvidenceSource | undefined)?.doc;
+  if (a && b && da && db && briefDoc(da) !== briefDoc(db)) {
+    const label = a.label.charAt(0).toUpperCase() + a.label.slice(1);
+    return `${label} is ${a.value} in ${briefDoc(da)} but ${b.value} in ${briefDoc(db)}.`;
+  }
+  return `${i.title.replace(/[.:]\s*$/, '')}.`;
+}
+
+function SrcChip({sources}: {sources: EvidenceSource[]}) {
+  const uniq: EvidenceSource[] = [];
+  for (const s of sources) if (!uniq.some(u => u.doc === s.doc && u.page === s.page)) uniq.push(s);
+  if (!uniq.length) return null;
+  const f = uniq[0];
+  const all = uniq.map(s => `${briefDoc(s.doc)}${typeof s.page === 'number' ? ` p${s.page}` : ''}`).join('\n');
+  return (
+    <span className="hy-srcchip" title={all}>
+      <PdfIcon size={11} />{briefDoc(f.doc)}{typeof f.page === 'number' ? <span className="hy-srcchip__pg">p{f.page}</span> : null}{uniq.length > 1 ? <span className="hy-srcchip__more">+{uniq.length - 1}</span> : null}
+    </span>
+  );
+}
+
 function SectionPill({cites}: {cites: Cite[]}) {
   const label = sourcePill(cites.map(c => ({doc: c.doc, page: c.page})));
   if (!label) return null;
