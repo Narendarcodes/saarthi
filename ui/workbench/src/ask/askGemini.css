@@ -132,3 +132,4 @@
 .hy-flist__sev[data-tone='info'] { color: light-dark(#0b57d0, #a8c7fa); }
 .hy-gem .hy-answer__sec { border: 0 !important; padding-top: 0; }
 .hy-gem .hy-answer > * + * { border-top: 0 !important; }
+.hy-gem__mascot { display: grid; place-items: center; }

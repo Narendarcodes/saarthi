@@ -8,7 +8,7 @@ import {EvidenceChip, UnverifiedChip, type EvidenceSource} from '../evidence/Evi
 import {AnswerView, countableParts} from './answerRegistry';
 import {planQuestion, toParts, type AskContext} from './toolAnswer';
 import type {AnswerPart} from './answerRegistry';
-import {ThinkingDots} from './Saarthi';
+import {Saarthi, ThinkingDots} from './Saarthi';
 import {followUpsFromParts} from './followUps.ts';
 import {askLogPayload} from './askLog.ts';
 import '../review/s02.css';
@@ -275,7 +275,7 @@ export function AskSidebar({contextLabel, projectId = 'p1', onClose, expanded = 
             <SourcesSheet parts={sheetTurn.parts} onClose={() => setSheet(null)} />
           ) : turns.length === 0 ? (
             <div className="hy-gem__hello">
-              <GIcon name="spark" className="hy-gem__spark" />
+              <span className="hy-gem__mascot"><Saarthi state={anyPending ? 'thinking' : 'idle'} size={expanded ? 72 : 56} bubble={false} label={ASSISTANT_NAME} /></span>
               <p className="hy-gem__ready">{auth.user?.name ? `${G.greeting(auth.user.name)}` : 'Ready when you are'}</p>
             </div>
           ) : (
@@ -283,7 +283,7 @@ export function AskSidebar({contextLabel, projectId = 'p1', onClose, expanded = 
               <div key={t.id} className="hy-turn">
                 <div className="hy-turn__user"><div className="hy-ask__q">{t.question}</div></div>
                 <div className="hy-turn__ai">
-                {t.pending ? <div className="hy-gem__thinking"><GIcon name="spark" className="hy-gem__spark--sm" data-spin="true" /><ThinkingDots label={`${ASSISTANT_NAME} is working`} /></div> : null}
+                {t.pending ? <div className="hy-gem__thinking"><Saarthi state="thinking" size={22} bubble={false} label={ASSISTANT_NAME} /><ThinkingDots label={`${ASSISTANT_NAME} is working`} /></div> : null}
                 {t.parts ? (
                   <div className="hy-gem__answer">
                     <AnswerView parts={t.parts} projectId={projectId} lead={t.id === justLanded ? <StreamedLead parts={t.parts} /> : undefined} />
