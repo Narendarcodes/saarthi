@@ -2,7 +2,7 @@
 // unscoped routes keep working for one release (they read HYPERION_PROJECT) and answer with a Deprecation header.
 export const PROJECT_PATH = /^\/p\/([A-Za-z0-9][A-Za-z0-9_.-]{0,59})(\/[^?#]*)(\?[^#]*)?$/;
 /** Routes that read or write one project's data; only these are deprecated when called without /p/:project. */
-export const SCOPED_ROUTES = new Set(['/snapshot', '/catalog', '/project-facts', '/activity', '/ask-log', '/letter-draft', '/ask', '/tool', '/kb', '/review']);
+export const SCOPED_ROUTES = new Set(['/snapshot', '/catalog', '/project-facts', '/activity', '/ask-log', '/letter-draft', '/ask', '/tool', '/kb', '/review', '/requirements']);
 
 export function splitProjectPath(url) {
   const m = PROJECT_PATH.exec(String(url || ''));
@@ -45,4 +45,33 @@ export function scopeReviewUrl(url, scope) {
   if (q && q !== scope.project) return [null, 'project in the query does not match the path'];
   if (!u.searchParams.get('finding_id')) u.searchParams.set('project', scope.project);
   return [u.pathname + (u.search || ''), null];
+}
+
+/** #26: /setup under /p/:project. A query or body project that differs from the path is refused; an absent one is
+ *  filled in from the path. Creating a project belongs to the unscoped /setup (the path project already exists).
+ *  Returns [url, body, null] or [null, null, error]. A body that is not JSON passes through for the handler's 400. */
+export function scopeSetupRequest(url, body, scope) {
+  if (!scope.scoped) return [url, body, null];
+  const u = new URL(url, 'http://x');
+  const q = u.searchParams.get('project');
+  if (q && q !== scope.project) return [null, null, 'project in the query does not match the path'];
+  if (u.pathname === '/setup/docs') u.searchParams.set('project', scope.project);
+  let out = body;
+  if (body && String(body).trim()) {
+    let j;
+    try { j = JSON.parse(body); } catch { j = undefined; }
+    if (j && typeof j === 'object' && !Array.isArray(j)) {
+      if (j.action === 'create') return [null, null, 'create a project at /api/dpr/setup, not under /p/:project'];
+      if (j.project != null && String(j.project) !== scope.project) return [null, null, 'project in the body does not match the path'];
+      out = JSON.stringify({...j, project: scope.project});
+    }
+  }
+  return [u.pathname + u.search, out, null];
+}
+
+/** #26: requirement decisions are per project. Unscoped calls keep the legacy store; the HYPERION_PROJECT project
+ *  also sees the legacy (pre-#26) decisions it has not superseded. */
+export function requirementArgs(scope, legacyProject = process.env.HYPERION_PROJECT || '') {
+  if (!scope.project) return {};
+  return {project: scope.project, include_legacy: !!legacyProject && scope.project === legacyProject};
 }
