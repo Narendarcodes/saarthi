@@ -161,3 +161,14 @@ test('Gemini parity: panel has the Gemini header, menus, starters, composer and 
     assert.ok(s.includes(t), t);
   assert.ok(!s.includes('motif="jaali"'), 'no halftone header strip; halftone only behind the greeting (owner 13 Dec)');
 });
+
+test('Owner 13 Dec: the mascot acts out each generating phase (reading, searching, thinking, writing, wave)', () => {
+  const step = (key: string, done: boolean) => ({key, done});
+  assert.equal(g.mascotAction({pending: true, steps: []}), 'reading');
+  assert.equal(g.mascotAction({pending: true, steps: [step('step-1', false)]}), 'reading');
+  assert.equal(g.mascotAction({pending: true, steps: [step('step-1', true), step('tool-a', false)]}), 'searching');
+  assert.equal(g.mascotAction({pending: true, steps: [step('tool-a', true), step('step-2', false)]}), 'thinking');
+  assert.equal(g.mascotAction({pending: false}, true), 'writing');
+  assert.equal(g.mascotAction({pending: false}, false, true), 'replying');
+  assert.equal(g.mascotAction({pending: false}), 'idle');
+});
