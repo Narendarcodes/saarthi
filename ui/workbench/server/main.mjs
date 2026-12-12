@@ -6,7 +6,7 @@ import {createServer} from 'node:http';
 import {createReadStream, statSync} from 'node:fs';
 import {extname, join, normalize, resolve, sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {createApi} from './dpr-bridge.mjs';
+import {createApi, hostAllowed} from './dpr-bridge.mjs';
 
 const TYPES = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp',
@@ -31,6 +31,8 @@ function sendFile(res, file, code = 200) {
 export function makeServer({dist = resolve(HERE, '..', 'dist'), api = createApi()} = {}) {
   const root = resolve(dist);
   return createServer((req, res) => {
+    // DNS-rebinding guard for the app shell and the API alike (Vite refused unknown hosts; keep that).
+    if (!hostAllowed(req.headers.host)) { res.writeHead(403, {'content-type': 'text/plain'}); return res.end('host not allowed'); }
     const url = req.url || '/';
     if (url === '/api/dpr' || url.startsWith('/api/dpr/') || url.startsWith('/api/dpr?')) {
       req.url = url.slice('/api/dpr'.length) || '/';
