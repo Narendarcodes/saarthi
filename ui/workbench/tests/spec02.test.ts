@@ -276,7 +276,7 @@ test('AC2.11 an Ask turn becomes one review-log entry: question, answer summary,
   const bridge = readFileSync(new URL('../server/dpr-bridge.mjs', import.meta.url), 'utf8');
   assert.match(bridge, /req\.url === '\/ask-log'/);
   assert.match(bridge, /askLogArgs\(b, (?:reviewerName|who)\(\), project\)/);
-  assert.match(src('ask/AskSidebar.tsx'), /\/api\/dpr\/ask-log/);
+  assert.match(src('ask/AskSidebar.tsx'), /dprUrl\('\/ask-log'\)/);  // T8.5: /api/dpr[/p/:project]/ask-log
 });
 
 test('AC2.10 tokens are recorded only when the model reports them', async () => {

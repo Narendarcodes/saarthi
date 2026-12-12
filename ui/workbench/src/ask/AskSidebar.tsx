@@ -17,6 +17,7 @@ import {askLogPayload} from './askLog.ts';
 import '../review/s02.css';
 import {askStatus} from './status.ts';
 import {micLabel, probeLocalAsr, recordingSupport, transcribeClip, withTranscript, type MicState} from './voice';
+import {dprUrl} from '../data/api';
 
 /**
  * Persistent right "Ask Saarthi" sidebar (UI-PLAN owner requirement 1).
@@ -136,7 +137,7 @@ export function AskSidebar({contextLabel, projectId = 'p1', onClose}: {contextLa
     for (const t of turns) {
       if (t.pending || sent.current.has(t.id) || (!t.parts && !t.error)) continue;
       sent.current.add(t.id);
-      fetch('/api/dpr/ask-log', {method: 'POST', headers: {'content-type': 'application/json', 'x-saarthi-client': 'workbench'}, body: JSON.stringify(askLogPayload(t, true))})
+      fetch(dprUrl('/ask-log'), {method: 'POST', headers: {'content-type': 'application/json', 'x-saarthi-client': 'workbench'}, body: JSON.stringify(askLogPayload(t, true))})
         .then(r => r.json()).catch(() => null)
         .then(j => setLogged(s => ({...s, [t.id]: j?.ok ? 'saved' : String(j?.error ?? 'review engine not reachable')})));
     }
@@ -158,7 +159,7 @@ export function AskSidebar({contextLabel, projectId = 'p1', onClose}: {contextLa
     setTurns(t => [...t, {id, question: q, ...(call ? {tool: call.name, pending: true} : {})}]);
     if (!bridge) return;
     if (!call) return update(id, {error: 'No project selected.'});
-    fetch('/api/dpr/tool', {method: 'POST', headers: {'content-type': 'application/json', 'x-saarthi-client': 'workbench'}, body: JSON.stringify(call)})
+    fetch(dprUrl('/tool'), {method: 'POST', headers: {'content-type': 'application/json', 'x-saarthi-client': 'workbench'}, body: JSON.stringify(call)})
       .then(r => r.json())
       .then(env => (env?.ok ? update(id, {pending: false, ms: performance.now() - t0, parts: toParts(call, env.result), viaTools: true, followUps: followUpsFromParts(toParts(call, env.result)),
               actions: call.name === 'dpr_findings' ? [{label: 'Open all checks in Evaluation Centre', screen: 'evaluation-centre'}] : []}) : update(id, {pending: false, ms: performance.now() - t0, error: String(env?.error ?? 'tool failed')})))
@@ -318,7 +319,7 @@ function StepTrace({turn}: {turn: Turn}) {
 
 /** POST /api/dpr/ask and feed each NDJSON event to onEvent; a plain-JSON reply (older bridge) is mapped to RUN_FINISHED. */
 async function streamAsk(question: string, onEvent: (ev: AskEvent) => void): Promise<void> {
-  const r = await fetch('/api/dpr/ask', {method: 'POST', headers: {'content-type': 'application/json', accept: 'application/x-ndjson', 'x-saarthi-client': 'workbench'}, body: JSON.stringify({question})});
+  const r = await fetch(dprUrl('/ask'), {method: 'POST', headers: {'content-type': 'application/json', accept: 'application/x-ndjson', 'x-saarthi-client': 'workbench'}, body: JSON.stringify({question})});
   if (!(r.headers.get('content-type') ?? '').includes('ndjson') || !r.body) {
     const env = await r.json();
     return onEvent(env?.ok ? {type: 'RUN_FINISHED', ...env} : {type: 'RUN_ERROR', error: env?.error ?? 'model failed'});

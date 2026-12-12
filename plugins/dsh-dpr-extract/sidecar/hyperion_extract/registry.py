@@ -25,7 +25,7 @@ def ensure_project(conn, project_id: str, name: str | None = None):
     conn.execute("INSERT INTO core.projects (id, name) VALUES (%s, %s) ON CONFLICT (id) DO NOTHING", (project_id, name or project_id))
 
 
-def register_document(conn, project_id: str, pdf_path: Path, doc_type: str, revision_label: str = "R0") -> dict:
+def register_document(conn, project_id: str, pdf_path: Path, doc_type: str, revision_label: str = "R0", commit: bool = True) -> dict:
     pdf_path = Path(pdf_path).resolve()
     sha = sha256_file(pdf_path)
     row = conn.execute("SELECT id, processing_status FROM core.document_revisions WHERE sha256 = %s", (sha,)).fetchone()
@@ -47,7 +47,8 @@ def register_document(conn, project_id: str, pdf_path: Path, doc_type: str, revi
         conn.execute("UPDATE core.document_revisions SET superseded_by = %s WHERE id = %s", (rev["id"], prev["id"]))
         conn.execute("UPDATE core.evidence_chunks SET is_active=false WHERE revision_id=%s AND is_active", (prev["id"],))
     lineage_event(conn, project_id, "document_registered", "revision", rev["id"], [doc["id"]], {"sha256": sha, "pages": pages})
-    conn.commit()
+    if commit:  # T8.4: a job commits once per document, after its classification is saved
+        conn.commit()
     return {"revision_id": rev["id"], "sha256": sha, "new": True, "supersedes": prev["id"] if prev else None}
 
 

@@ -1,5 +1,6 @@
 import {useCallback, useEffect, useState} from 'react';
 import type {SnapshotFinding} from '../data/lineage';
+import {dprUrl} from '../data/api';
 import {byFinding, reviewRequest, type LogDecision, type LogEntry} from './decisions';
 
 export type SidecarStatus = 'checking' | 'online' | 'offline';
@@ -23,7 +24,7 @@ export function useReviewLog(project: string | null) {
       if (!h?.ok || !h.review) throw new Error('bridge has no review endpoint');
       setReviewer(h.reviewer ?? null);
       if (!project) { setStatus('online'); return; }
-      const env = (await fetch(`/api/dpr/review?project=${encodeURIComponent(project)}`, {cache: 'no-store'}).then(r => r.json())) as Envelope<{decisions: LogEntry[]}>;
+      const env = (await fetch(dprUrl('/review', project), {cache: 'no-store'}).then(r => r.json())) as Envelope<{decisions: LogEntry[]}>;
       if (!env.ok) throw new Error(env.error ?? 'review log unavailable');
       setLog(byFinding(env.result?.decisions ?? []));
       setError(null);
@@ -41,7 +42,7 @@ export function useReviewLog(project: string | null) {
   const save = useCallback(async (f: SnapshotFinding, decision: LogDecision, note: string, observation: string): Promise<SaveResult> => {
     let env: Envelope<unknown>;
     try {
-      const r = await fetch('/api/dpr/review', {method: 'POST', headers: {'content-type': 'application/json', 'x-saarthi-client': 'workbench'}, body: JSON.stringify(reviewRequest(f, decision, note, observation))});
+      const r = await fetch(dprUrl('/review', project), {method: 'POST', headers: {'content-type': 'application/json', 'x-saarthi-client': 'workbench'}, body: JSON.stringify(reviewRequest(f, decision, note, observation))});
       env = (await r.json()) as Envelope<unknown>;
     } catch (e) {
       setStatus('offline');

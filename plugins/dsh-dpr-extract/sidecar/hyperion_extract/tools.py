@@ -16,7 +16,7 @@ from urllib.parse import urlparse
 
 from psycopg.conninfo import conninfo_to_dict
 
-from . import activity, applicability, kb_import, project_setup, facts, findings, project_facts, rag, registry, standards, t2p, tcs
+from . import activity, applicability, jobs, kb_import, project_setup, facts, findings, project_facts, rag, registry, standards, t2p, tcs
 from .embed import get_embedder
 
 LOCAL_HOSTS = {"", "localhost", "127.0.0.1", "::1"}
@@ -174,12 +174,16 @@ def dpr_review(conn, args, emb):
     prev = conn.execute("SELECT state, message, review_status FROM validation.findings WHERE id=%s", (finding_id,)).fetchone()
     if prev is None:
         raise ToolError(f"unknown finding {finding_id}")
+    if args.get("project") and not conn.execute(  # T8.5 follow-up: /p/:project writes only that project's findings
+            "SELECT 1 FROM validation.findings f JOIN validation.validation_runs v ON v.id=f.validation_run_id "
+            "WHERE f.id=%s AND v.project_id=%s", (finding_id, args["project"])).fetchone():
+        raise ToolError(f"finding {finding_id} is not in project {args['project']}")
     from psycopg.types.json import Json
     row = conn.execute(
-        "INSERT INTO validation.review_decisions (target_type, target_id, action, previous_value, corrected_value, reviewer, reason) "
-        "VALUES ('finding',%s,%s,%s,%s,%s,%s) RETURNING id",
+        "INSERT INTO validation.review_decisions (target_type, target_id, action, previous_value, corrected_value, reviewer, reviewer_id, reason) "
+        "VALUES ('finding',%s,%s,%s,%s,%s,%s,%s) RETURNING id",
         (str(finding_id), action, Json(dict(prev)), Json(args.get("corrected")) if args.get("corrected") is not None else None,
-         reviewer, args.get("reason"))).fetchone()
+         reviewer, args.get("reviewer_id") or None, args.get("reason"))).fetchone()
     if action in REVIEW_ACTIONS:
         conn.execute("UPDATE validation.findings SET review_status=%s WHERE id=%s", (REVIEW_ACTIONS[action], finding_id))
     return {"decision_id": row["id"], "finding_id": finding_id, "review_status": REVIEW_ACTIONS.get(action, prev["review_status"])}
@@ -191,7 +195,7 @@ def dpr_review_history(conn, args, emb):
     finding_id, project = args.get("finding_id"), args.get("project")
     if not finding_id and not project:
         raise ToolError("finding_id or project is required")
-    sql = ("SELECT d.id, d.target_id AS finding_id, d.action, d.corrected_value, d.reviewer, d.reason, d.created_at "
+    sql = ("SELECT d.id, d.target_id AS finding_id, d.action, d.corrected_value, d.reviewer, d.reviewer_id, d.reason, d.created_at "
            "FROM validation.review_decisions d WHERE d.target_type='finding'")
     params = []
     if finding_id:
@@ -260,17 +264,37 @@ def dpr_requirement_review(conn, args, emb):
         raise ToolError(f"{action} needs a reason")
     from psycopg.types.json import Json
     row = conn.execute(
-        "INSERT INTO validation.review_decisions (target_type, target_id, action, corrected_value, reviewer, reason) "
-        "VALUES ('rule',%s,%s,%s,%s,%s) RETURNING id, created_at",
-        ("REQ:" + str(req_id), action, Json(args.get("corrected")) if args.get("corrected") is not None else None, reviewer, args.get("reason"))).fetchone()
+        "INSERT INTO validation.review_decisions (target_type, target_id, action, corrected_value, reviewer, reviewer_id, reason) "
+        "VALUES ('rule',%s,%s,%s,%s,%s,%s) RETURNING id, created_at",
+        (_req_target(args.get("project"), req_id), action, Json(args.get("corrected")) if args.get("corrected") is not None else None, reviewer, args.get("reviewer_id") or None, args.get("reason"))).fetchone()
     return {"decision_id": row["id"], "req_id": req_id, "action": action, "at": row["created_at"].isoformat()}
 
 
+def _req_target(project, req_id) -> str:
+    """#26 decision: a requirement decision is per project (it judges that project's DPR evidence against the clause).
+    Scoped rows: REQ@<project>|<req_id> (project ids never hold '|'); legacy unscoped rows: REQ:<req_id>."""
+    if project is None or project == "":
+        return "REQ:" + str(req_id)
+    p = str(project)
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,59}", p):
+        raise ToolError("bad project id")
+    return f"REQ@{p}|{req_id}"
+
+
 def dpr_requirement_decisions(conn, args, emb):
-    """Read-only: latest expert decision per dynamic requirement."""
-    rows = conn.execute("SELECT DISTINCT ON (target_id) substr(target_id, 5) AS req_id, action, reviewer, reason, created_at "
-                        "FROM validation.review_decisions WHERE target_type='rule' AND target_id LIKE 'REQ:%%' "
-                        "ORDER BY target_id, created_at DESC, id DESC").fetchall()
+    """Read-only: latest expert decision per dynamic requirement. With project: that project's decisions; with
+    include_legacy too, the pre-#26 unscoped decisions fill in requirements the project has not decided yet."""
+    def latest(where, params, cut):
+        return conn.execute(f"SELECT DISTINCT ON (target_id) substr(target_id, {cut}) AS req_id, action, reviewer, reviewer_id, reason, created_at "
+                            f"FROM validation.review_decisions WHERE target_type='rule' AND {where} "
+                            "ORDER BY target_id, created_at DESC, id DESC", params).fetchall()
+    project = args.get("project") or None
+    rows = []
+    if not project or args.get("include_legacy"):
+        rows += latest("target_id LIKE 'REQ:%%'", (), 5)
+    if project:
+        prefix = _req_target(project, "")
+        rows += latest("left(target_id, %s)=%s", (len(prefix), prefix), len(prefix) + 1)
     return {"decisions": {r["req_id"]: {**dict(r), "created_at": r["created_at"].isoformat()} for r in rows}}
 
 
@@ -329,6 +353,28 @@ def dpr_setup_documents(conn, args, emb):
     return {"project": project, "documents": project_setup.documents(conn, project), "completeness": project_setup.completeness(conn, project)}
 
 
+def _job(fn, *a):
+    try:
+        return fn(*a)
+    except jobs.JobError as e:
+        raise ToolError(str(e))
+
+
+def dpr_job_create(conn, args, emb):
+    """Spec 08 T8.4: create a background job row (the API starts its runner process)."""
+    return _job(jobs.create, conn, args)
+
+
+def dpr_job_get(conn, args, emb):
+    """Spec 08 T8.4: a job's state and progress (scoped to its project)."""
+    return _job(jobs.get, conn, args)
+
+
+def dpr_job_cancel(conn, args, emb):
+    """Spec 08 T8.4: ask a job to stop (the runner stops between documents; the API sends SIGTERM after 4 s)."""
+    return _job(jobs.request_cancel, conn, args)
+
+
 def _kb(fn, *a):
     try:
         return fn(*a)
@@ -351,13 +397,13 @@ def dpr_kb_overview(conn, args, emb):
     return kb_import.overview(conn, args.get("project"))
 
 
-TOOLS = {f.__name__: f for f in (dpr_register, dpr_ingest, std_ingest, dpr_facts, dpr_evidence_search, dpr_standards_search,
+TOOLS = {f.__name__: f for f in (dpr_job_create, dpr_job_get, dpr_job_cancel, dpr_register, dpr_ingest, std_ingest, dpr_facts, dpr_evidence_search, dpr_standards_search,
                                  dpr_applicability, dpr_validate, dpr_findings, dpr_review, dpr_review_history,
                                  dpr_extract_status, dpr_catalog, dpr_requirement_review, dpr_requirement_decisions,
                                  dpr_ask_log, dpr_activity, dpr_project_facts, dpr_setup_projects, dpr_setup_create,
                                  dpr_setup_import, dpr_setup_doc_type, dpr_setup_documents, dpr_kb_import,
                                  dpr_kb_rule_review, dpr_kb_overview)}
-WRITES = {"dpr_kb_import", "dpr_kb_rule_review", "dpr_setup_create", "dpr_setup_import", "dpr_setup_doc_type", "dpr_ask_log", "dpr_project_facts", "dpr_register", "dpr_ingest", "std_ingest", "dpr_applicability", "dpr_validate", "dpr_review", "dpr_requirement_review",
+WRITES = {"dpr_job_create", "dpr_job_cancel", "dpr_kb_import", "dpr_kb_rule_review", "dpr_setup_create", "dpr_setup_import", "dpr_setup_doc_type", "dpr_ask_log", "dpr_project_facts", "dpr_register", "dpr_ingest", "std_ingest", "dpr_applicability", "dpr_validate", "dpr_review", "dpr_requirement_review",
           "dpr_evidence_search", "dpr_standards_search"}  # searches log a retrieval_run row
 
 
@@ -379,12 +425,21 @@ def run_tool(conn, name: str, args: dict, embedder=None) -> dict:
 _UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 
 
-def document_path(conn, doc_id: str) -> str:
+def document_path(conn, doc_id: str, project: str | None = None) -> str:
     """Local path of a registered revision (doc_id = core.document_revisions.id). Only registered paths are
-    returned, never one built from the caller's input, so there is no path traversal; ToolError if unknown/missing."""
+    returned, never one built from the caller's input, so there is no path traversal; ToolError if unknown/missing.
+    #26: with project (the /p/:project/doc route) a DPR revision must belong to that project
+    (core.source_documents.project_id); another project's id answers "unknown document". Standard editions are
+    shared across projects and stay readable."""
     if not isinstance(doc_id, str) or not _UUID.match(doc_id):
         raise ToolError("unknown document")
-    row = conn.execute("SELECT storage_uri FROM core.document_revisions WHERE id=%s", (doc_id,)).fetchone()
+    if project:
+        row = conn.execute("SELECT dr.storage_uri FROM core.document_revisions dr JOIN core.source_documents sd "
+                           "ON sd.id=dr.source_document_id WHERE dr.id=%s AND sd.project_id=%s", (doc_id, project)).fetchone()
+        if row is None and conn.execute("SELECT 1 FROM core.document_revisions WHERE id=%s", (doc_id,)).fetchone():
+            raise ToolError("unknown document")
+    else:
+        row = conn.execute("SELECT storage_uri FROM core.document_revisions WHERE id=%s", (doc_id,)).fetchone()
     if row is None:  # P0-2: a registered standard edition (IRC chips); still only registered paths
         row = conn.execute("SELECT storage_uri FROM standards.editions WHERE id=%s", (doc_id,)).fetchone()
     if row is None or not row["storage_uri"] or not os.path.isfile(row["storage_uri"]):

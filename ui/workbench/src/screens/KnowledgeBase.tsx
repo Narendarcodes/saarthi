@@ -5,6 +5,7 @@ import {EngineOffline} from './EngineOffline';
 import '../review/engine.css';
 import {canAdmin, useAuth} from '../auth/auth';
 import {APPROVAL, importErrors, readLines, type KbEdition, type MissingCode} from '../review/kbModel';
+import {dprUrl} from '../data/api';
 
 /**
  * Knowledge Base (Spec 04): the standards the engine holds, what it could and could not read from each,
@@ -12,7 +13,7 @@ import {APPROVAL, importErrors, readLines, type KbEdition, type MissingCode} fro
  * Confirm / Reject on rules awaiting an expert. EPC Schedules A–D are DPR documents and stay with the project.
  */
 const H = {'content-type': 'application/json', 'x-saarthi-client': 'workbench'};
-const post = (b: object) => fetch('/api/dpr/kb', {method: 'POST', headers: H, body: JSON.stringify(b)}).then(r => r.json());
+const post = (b: object) => fetch(dprUrl('/kb'), {method: 'POST', headers: H, body: JSON.stringify(b)}).then(r => r.json());
 
 export function KnowledgeBase() {
   const {catalog, health, loaded} = useEngine();
@@ -22,7 +23,7 @@ export function KnowledgeBase() {
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<{kind: 'err' | 'ok'; text: string[]} | null>(null);
   const [reject, setReject] = useState<{key: string; reason: string} | null>(null);
-  const loadKb = useCallback(() => fetch('/api/dpr/kb').then(r => r.json()).then(j => setKb(j?.ok ? j.result : null)).catch(() => {}), []);
+  const loadKb = useCallback(() => fetch(dprUrl('/kb')).then(r => r.json()).then(j => setKb(j?.ok ? j.result : null)).catch(() => {}), []);
   useEffect(() => { void loadKb(); }, [loadKb]);
 
   if (!loaded) return <Spinner label="Loading standards" />;

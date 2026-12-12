@@ -169,8 +169,8 @@ def rule_review(conn, args: dict) -> dict:
                      (reviewer or "Unidentified", rid, version))
     else:
         conn.execute("UPDATE validation.rules SET approval_status='rejected', approved_by=NULL, approved_at=NULL WHERE id=%s AND version=%s", (rid, version))
-    d = conn.execute("INSERT INTO validation.review_decisions (target_type, target_id, action, reviewer, reason) VALUES ('rule',%s,%s,%s,%s) RETURNING id, created_at",
-                     (f"{rid}@{version}", action, reviewer or "Unidentified", reason or None)).fetchone()
+    d = conn.execute("INSERT INTO validation.review_decisions (target_type, target_id, action, reviewer, reviewer_id, reason) VALUES ('rule',%s,%s,%s,%s,%s) RETURNING id, created_at",
+                     (f"{rid}@{version}", action, reviewer or "Unidentified", args.get("reviewer_id") or None, reason or None)).fetchone()
     return {"rule_id": rid, "version": version, "from": r["approval_status"],
             "to": "expert_confirmed" if action == "accept" else "rejected", "decision_id": str(d["id"]), "at": d["created_at"].isoformat(),
             "note": "Re-run checks for the change to reach findings."}

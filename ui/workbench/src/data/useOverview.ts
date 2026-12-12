@@ -1,5 +1,6 @@
 import {useEffect, useState} from 'react';
 import type {ProjectFact} from '../review/summary';
+import {dprUrl} from './api';
 
 const getJson = (url: string) => fetch(url, {cache: 'no-store'}).then(r => (r.ok ? r.json() : null)).catch(() => null);
 
@@ -8,7 +9,7 @@ export function useProjectFacts(): {facts: ProjectFact[] | null; loaded: boolean
   const [s, setS] = useState<{facts: ProjectFact[] | null; loaded: boolean}>({facts: null, loaded: false});
   useEffect(() => {
     let on = true;
-    void getJson('/api/dpr/project-facts').then(j => on && setS({facts: j?.ok && Array.isArray(j.result?.facts) ? (j.result.facts as ProjectFact[]) : null, loaded: true}));
+    void getJson(dprUrl('/project-facts')).then(j => on && setS({facts: j?.ok && Array.isArray(j.result?.facts) ? (j.result.facts as ProjectFact[]) : null, loaded: true}));
     return () => { on = false; };
   }, []);
   return s;
@@ -20,7 +21,7 @@ export function useIrcState(): {irc: IrcState; loaded: boolean} {
   const [s, setS] = useState<{irc: IrcState; loaded: boolean}>({irc: null, loaded: false});
   useEffect(() => {
     let on = true;
-    void Promise.all([getJson('/data/dynreq-results.json'), getJson('/api/dpr/requirements')]).then(([d, dec]) => {
+    void Promise.all([getJson('/data/dynreq-results.json'), getJson(dprUrl('/requirements'))]).then(([d, dec]) => {
       if (!on) return;
       if (!d || !Array.isArray(d.results)) return setS({irc: null, loaded: true});
       const decided = (dec?.result?.decisions ?? {}) as Record<string, {action: string}>;

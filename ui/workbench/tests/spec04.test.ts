@@ -31,6 +31,9 @@ test('AC4.3 bridge adds the reviewer and checks the issuer', async () => {
   assert.equal((await handleKb('POST', '/kb', JSON.stringify({action: 'import', issuer: 'BIS'}), 'E', 'P', run))[0], 400);
   await handleKb('POST', '/kb', JSON.stringify({action: 'rule', rule_id: 'T2P-01', version: '1', decision: 'accept', reviewer: 'Mallory'}), 'Expert A', 'P', run);
   assert.deepEqual(calls.at(-1), ['dpr_kb_rule_review', {rule_id: 'T2P-01', version: '1', action: 'accept', reason: undefined, reviewer: 'Expert A'}]);
+  // Spec 08 T8.7 follow-up: the signed-in id rides along; the page cannot set it.
+  await handleKb('POST', '/kb', JSON.stringify({action: 'rule', rule_id: 'T2P-01', version: '1', decision: 'accept', reviewer_id: 'mallory'}), 'Expert A', 'P', run, 'asha');
+  assert.equal(calls.at(-1)[1].reviewer_id, 'asha');
   await handleKb('GET', '/kb', '', 'E', 'NH753B', run);
   assert.deepEqual(calls.at(-1), ['dpr_kb_overview', {project: 'NH753B'}]);
 });

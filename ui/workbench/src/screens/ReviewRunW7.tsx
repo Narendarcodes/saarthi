@@ -7,6 +7,7 @@ import '../review/engine.css';
 import '../review/w4.css';
 import '../review/w1.css';
 import '../review/s02.css';
+import {dprUrl} from '../data/api';
 
 /**
  * Run history (Spec 02 AC2.10): two views of the engine's own records (GET /api/dpr/activity).
@@ -17,7 +18,7 @@ function useActivity(): {data: Activity | null; loaded: boolean} {
   const [s, setS] = useState<{data: Activity | null; loaded: boolean}>({data: null, loaded: false});
   useEffect(() => {
     let on = true;
-    fetch('/api/dpr/activity', {cache: 'no-store'}).then(r => r.json()).catch(() => null).then(j => on && setS({data: parseActivity(j), loaded: true}));
+    fetch(dprUrl('/activity'), {cache: 'no-store'}).then(r => r.json()).catch(() => null).then(j => on && setS({data: parseActivity(j), loaded: true}));
     return () => { on = false; };
   }, []);
   return s;

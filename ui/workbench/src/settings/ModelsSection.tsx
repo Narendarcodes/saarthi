@@ -11,7 +11,7 @@ type Model = {id: string; name?: string; contextWindow?: number; maxTokens?: num
 type Profile = {name: string; api?: string; baseUrl: string; apiKeyEnv?: string; models: Model[]};
 type Cred = {configured: boolean; source: 'environment' | 'file' | null; writable: boolean} | null;
 type Row = {provider: string; displayName: string; configured: boolean; removable: boolean; source: 'environment' | 'settings' | 'detected'; local: boolean; profile: Profile; credential: Cred};
-type Dir = {rows: Row[]; routes: Record<string, string | undefined>};
+type Dir = {rows: Row[]; routes: Record<string, string | undefined>; allowRemote?: boolean; remoteEnv?: boolean};
 const H = {'content-type': 'application/json', 'x-saarthi-client': 'workbench'};
 const post = (url: string, body: unknown) => fetch(url, {method: 'POST', headers: H, body: JSON.stringify(body)}).then(r => r.json()).catch(() => null);
 /** Hyperion deriveKeyRef: the credential name a provider's key is stored under. */
@@ -138,6 +138,12 @@ export function ModelsSection() {
           </label>
         ))}
       </div>
+      <label className="hy-set__row hy-mod__job">
+        <span className="hy-set__label"><span>Allow models outside this network</span>
+          <small>{dir.remoteEnv ? 'The server allows it too, so a remote model will be used when this is on.' : 'Also needs the server started with SAARTHI_ALLOW_REMOTE_LLM=1. Until then only local models run.'}</small></span>
+        <input type="checkbox" aria-label="Allow models outside this network" checked={doc.llm.value?.allowRemote === true}
+          onChange={e => void mutate('llm', [e.target.checked ? {op: 'set', path: ['allowRemote'], value: true} : {op: 'unset', path: ['allowRemote']}])} />
+      </label>
       <h3 className="hy-mod__h">Providers</h3>
       {configured.map(r => (
         <div key={r.provider} className="hy-mod__card">
