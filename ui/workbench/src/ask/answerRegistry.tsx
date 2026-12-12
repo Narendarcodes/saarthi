@@ -10,6 +10,7 @@ import {resolveDocId} from '../evidence/resolve.ts';
 import {numberSources, severityTone, tagHref, type Cite} from './gemini.ts';
 import {sourcePill, briefDoc} from './sourcesSheet.ts';
 import {PdfIcon} from './pdfIcon';
+import {OpenSource} from './openSource';
 import {SEVERITY_VARIANT} from '../evidence/severity';
 import {shapeAnswer, type Tag} from './sections.ts';
 import type {FindingSeverity} from '../evidence/severity';
@@ -161,10 +162,7 @@ export function AnswerView({parts, projectId, lead: leadNode}: {parts: AnswerPar
       <div className="hy-answer hy-answer--brief">
         {lead ? <p className={leadSourced ? 'hy-answer__lead' : 'hy-answer__lead hy-claim'}><strong>{leadNode ?? lead}</strong>{leadSourced ? null : <> <UnverifiedChip reason="This sentence has no source" /></>}</p> : null}
         <ul className="hy-brief">
-          {findings.map((i, k) => {
-            const srcs = i.values.map(v => v.source as EvidenceSource | undefined).filter((s): s is EvidenceSource => !!s?.doc);
-            return <li key={`${i.id}-${k}`}><b>{i.id}</b> {briefLine(i)} <SrcChip sources={srcs} /></li>;
-          })}
+          {mergeLines(findings).map((l, k) => <li key={`${l.id}-${k}`}><b>{l.id}</b> {l.text} <SrcChip sources={l.srcs} /></li>)}
         </ul>
       </div>
     );
@@ -209,6 +207,17 @@ function briefLine(i: FindingItem): string {
   return `${i.title.replace(/[.:]\s*$/, '')}.`;
 }
 
+function mergeLines(items: FindingItem[]): {id: string; text: string; srcs: EvidenceSource[]}[] {
+  const out: {id: string; text: string; srcs: EvidenceSource[]}[] = [];
+  for (const i of items) {
+    const text = briefLine(i);
+    const srcs = i.values.map(v => v.source as EvidenceSource | undefined).filter((s): s is EvidenceSource => !!s?.doc);
+    const same = out.find(o => o.id === i.id && o.text === text);
+    if (same) same.srcs.push(...srcs); else out.push({id: i.id, text, srcs});
+  }
+  return out;
+}
+
 function SrcChip({sources}: {sources: EvidenceSource[]}) {
   const uniq: EvidenceSource[] = [];
   for (const s of sources) if (!uniq.some(u => u.doc === s.doc && u.page === s.page)) uniq.push(s);
@@ -216,9 +225,9 @@ function SrcChip({sources}: {sources: EvidenceSource[]}) {
   const f = uniq[0];
   const all = uniq.map(s => `${briefDoc(s.doc)}${typeof s.page === 'number' ? ` p${s.page}` : ''}`).join('\n');
   return (
-    <span className="hy-srcchip" title={all}>
+    <OpenSource source={f} className="hy-srcchip" title={all}>
       <PdfIcon size={11} />{briefDoc(f.doc)}{typeof f.page === 'number' ? <span className="hy-srcchip__pg">p{f.page}</span> : null}{uniq.length > 1 ? <span className="hy-srcchip__more">+{uniq.length - 1}</span> : null}
-    </span>
+    </OpenSource>
   );
 }
 
