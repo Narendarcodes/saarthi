@@ -26,7 +26,10 @@ def handle(line: str, state: dict) -> dict:
         if state.get("conn") is None or state["conn"].closed:
             state["conn"] = db.connect()
         if name == "__export_workbench":  # internal: the /snapshot export, not reachable from Ask (ASK_TOOLS)
-            return {"id": rid, "ok": True, "tool": name, "result": export_workbench(state["conn"], str(args["project"]))}
+            try:
+                return {"id": rid, "ok": True, "tool": name, "result": export_workbench(state["conn"], str(args["project"]))}
+            finally:  # end the read transaction so no lock is held while idle (migrations, vacuum)
+                state["conn"].rollback()
         return {"id": rid, "ok": True, "tool": name, "result": run_tool(state["conn"], name, args)}
     except (ToolError, KeyError, RuntimeError, ValueError) as e:
         return {"id": rid, "ok": False, "tool": name, "error": str(e)}
@@ -37,7 +40,8 @@ def handle(line: str, state: dict) -> dict:
         except Exception:
             pass
         state["conn"] = None
-        return {"id": rid, "ok": False, "tool": name, "error": f"{type(e).__name__}: {e}"}
+        print(f"toolserver: {name}: {type(e).__name__}: {e}", file=sys.stderr, flush=True)  # full detail stays in the log
+        return {"id": rid, "ok": False, "tool": name, "error": "sidecar database error"}
 
 
 def main(stdin=sys.stdin, stdout=sys.stdout) -> int:
