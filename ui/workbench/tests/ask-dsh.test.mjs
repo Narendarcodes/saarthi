@@ -25,6 +25,9 @@ test('the preset overlay declares one saarthi preset with only the four read-onl
   assert.match(yml, /tools: \[dpr_findings, dpr_facts, dpr_evidence_search, dpr_standards_search\]/);
   for (const off of ['tool-bash', 'tool-fs', 'tool-web', 'tool-subagent']) assert.match(yml, new RegExp(`- id: ${off}\\n  disabled: true`));
   assert.ok(existsSync(join(PRESET_DIR, 'skills/dpr-checks/SKILL.md')));
+  const skill = readFileSync(join(PRESET_DIR, 'skills/dpr-checks/SKILL.md'), 'utf8').split('---').slice(2).join('---').trim().split('\n');
+  assert.ok(skill.length <= 6, `dpr-checks skill body is ${skill.length} lines`);
+  assert.match(readFileSync(join(PRESET_DIR, 'saarthi.patch.yml'), 'utf8'), /omitKeys: \[id,.*revision_sha256/s);
   assert.ok(!renderPatch(yml, '/x').includes('@PRESET_DIR@'));
   assert.match(renderPatch(yml, '/x'), /name: '\/x\/select-preset.ts'/);
 });

@@ -115,6 +115,9 @@
               python: !!js process.env.HYPERION_PYTHON || 'python3'
               timeoutMs: 120000
               tools: [dpr_findings, dpr_facts, dpr_evidence_search, dpr_standards_search]
+              # Lineage the model never cites (ids, hashes, boxes, engine); the bridge re-reads full rows for sources.
+              omitKeys: [id, review_status, rule_version, approval_status, internal_consistency, severity, module,
+                revision_sha256, cite, doc_id, bbox, engine, extraction_mode, pdf_page_index, printed_page, applicability]
           - id: skill-filesystem
             name: '@deepseek-ai/dsh-skill-filesystem'
             config:
