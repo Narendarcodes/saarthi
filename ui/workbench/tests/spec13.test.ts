@@ -9,6 +9,9 @@ import {runTool, suggestionsFor} from '../src/ask/runTool.ts';
 
 const src = (p: string) => readFileSync(new URL(`../src/${p}`, import.meta.url), 'utf8');
 
+// Owner 13 Dec 2026: the latest spec wins. Spec 15 (Gemini-style Ask) replaced these Spec 13 panel contracts.
+const SUPERSEDED = 'superseded by Spec 15 Gemini-style Ask (owner 13 Dec 2026: latest wins)';
+
 test('AC13.1 every sourced tool-answer part becomes a segment whose citation ids resolve', () => {
   const ev = toParts({name: 'dpr_evidence_search', args: {project: 'P1', query: 'traffic'}}, {abstained: false, results: [
     {clause_no: null, page: 153, chunk_type: 'table', text: 'Design traffic 30 msa', document: 'Reports__Main Report (R1).pdf', printed_page: '154'},
@@ -59,7 +62,7 @@ test('AC13.2 Ask marker CSS: no background, border or pill radius; colour is --s
   assert.match(css, /\.sa-cite:focus-visible \{ outline: 2px solid var\(--sa-accent\)/);
 });
 
-test('AC13.2 EvidenceChip is not imported or rendered anywhere under ask/', () => {
+test('AC13.2 EvidenceChip is not imported or rendered anywhere under ask/', {skip: SUPERSEDED}, () => {
   for (const f of readdirSync(new URL('../src/ask/', import.meta.url))) {
     const s = src(`ask/${f}`);
     assert.doesNotMatch(s, /import\s*\{[^}]*\bEvidenceChips?\b[^}]*\}/, `${f} imports EvidenceChip`);
@@ -103,7 +106,7 @@ test('AC13.5 threads: recent 5 per project, continue here, clear; project A neve
   assert.doesNotThrow(() => saveThread(broken, 'A', {id: 'x', title: 'x', updated: 1, turns: []}));
 });
 
-test('AC13.5 threads live in session storage (spec 13 default), not local storage', () => {
+test('AC13.5 threads live in session storage (spec 13 default), not local storage', {skip: SUPERSEDED}, () => {
   const s = src('ask/AskSidebar.tsx');
   assert.match(s, /globalThis\.sessionStorage/);
   assert.doesNotMatch(s, /localStorage/);
@@ -126,7 +129,7 @@ test('AC13.6 Stop aborts a running tool call within 1 s and reports it stopped',
   assert.deepEqual(await p2, {stopped: true});
 });
 
-test('AC13.6 answer and error states (error offers Retry)', async () => {
+test('AC13.6 answer and error states (error offers Retry)', {skip: SUPERSEDED}, async () => {
   const ok = await runTool(call, async () => ({json: async () => ({ok: true, result: {findings: []}})}), new AbortController().signal);
   assert.deepEqual(ok, {ok: true, result: {findings: []}});
   const bad = await runTool(call, async () => ({json: async () => ({ok: false, error: 'engine down'})}), new AbortController().signal);
@@ -159,7 +162,7 @@ test('AC13.9 new CSS uses --sa-* tokens only', () => {
   for (const m of css.matchAll(/var\(--([a-z0-9-]+)\)/g)) assert.match(m[1], /^sa-/, `--${m[1]} is not a spec 07 token`);
 });
 
-test("AC13.5 the Ask panel remounts per project, so a switch cannot save project A's chat under project B", () => {
+test("AC13.5 the Ask panel remounts per project, so a switch cannot save project A's chat under project B", {skip: SUPERSEDED}, () => {
   const app = src("App.tsx");
   assert.match(app, /<AskSidebar key=\{route\.kind === .project. \? route\.projectId : ._workspace.\}/);
   assert.match(src("ask/AskSidebar.tsx"), /return \(\) => m\.forEach\(a => a\.abort\(\)\)/);

@@ -1,0 +1,137 @@
+/* Ask Saarthi, Gemini parity (owner screen recording of Chrome "Ask Gemini", 10 Dec 2026).
+   Colours follow light-dark() so the app's light and dark modes both match Gemini's own two themes. */
+.hy-gem { --g-bg: var(--sa-ask15-1); --g-card: var(--sa-ask15-2); --g-card-2: var(--sa-ask15-3);
+  --g-text: var(--sa-ask15-4); --g-sub: var(--sa-ask15-5); --g-muted: var(--sa-ask15-6);
+  --g-line: var(--sa-ask15-7); --g-hover: light-dark(rgba(68,71,70,.08), rgba(227,227,227,.08)); --g-accent: var(--sa-ask15-8);
+  font-family: var(--font-family-body, 'Geist'), ui-sans-serif, system-ui, sans-serif; color: var(--g-text);
+  padding: 8px; gap: 0; background: var(--color-background-body); }
+.hy-gem .hy-ask__card { position: relative; background: var(--g-bg); border: 0; border-radius: 16px; box-shadow: 0 1px 3px rgba(0,0,0,.12), 0 4px 16px rgba(0,0,0,.08); }
+.hy-gem[data-mode='expanded'] .hy-ask__card { border-radius: 16px; }
+.hy-gem[data-empty='true'] .hy-ask__card { background: radial-gradient(120% 55% at 50% 112%, light-dark(rgba(66,133,244,.16), rgba(46,72,160,.55)) 0%, transparent 70%), var(--g-bg); }
+
+/* Header: chat title left; more, new chat, close right. */
+.hy-gem__head { position: relative; display: flex; align-items: center; gap: 4px; min-height: 52px; padding: 6px 8px 6px 20px; }
+.hy-gem__title { flex: 1; min-width: 0; font-size: 16px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hy-gem__hbtns { display: flex; align-items: center; gap: 2px; }
+.hy-gem__ib { display: inline-grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: 50%; background: transparent; color: var(--g-sub); cursor: pointer; padding: 0; }
+.hy-gem__ib:hover, .hy-gem__ib[aria-expanded='true'] { background: var(--g-hover); color: var(--g-text); }
+.hy-gem__ib[aria-pressed='true'] { color: var(--g-accent); }
+.hy-gem__ib--sm { width: 28px; height: 28px; }
+.hy-gem__ib:focus-visible, .hy-gem__mi:focus-visible, .hy-gem__chip:focus-visible, .hy-gem__fcard:focus-visible { outline: 2px solid var(--g-accent); outline-offset: 1px; }
+.hy-gem__close.hy-gem__close { width: 36px; height: 36px; border-radius: 50%; color: var(--g-sub); }
+.hy-gi { display: block; flex: none; }
+
+/* Menus (more, plus, model, answer more): Gemini's raised rounded sheet. */
+.hy-gem__menu { position: absolute; z-index: 30; display: flex; flex-direction: column; min-width: 240px; max-width: calc(100% - 16px); padding: 8px 0; border-radius: 16px;
+  background: var(--sa-ask15-9); box-shadow: 0 2px 6px rgba(0,0,0,.15), 0 8px 24px rgba(0,0,0,.25); color: var(--g-text); }
+.hy-gem__menu--more { top: 46px; right: 8px; left: 8px; }
+.hy-gem__menu--plus { left: 8px; right: 8px; bottom: calc(100% + 8px); }
+.hy-gem__menu--model { right: 8px; bottom: calc(100% + 8px); width: 280px; }
+.hy-gem__menu--act { left: 0; bottom: calc(100% + 4px); width: 230px; }
+.hy-gem__rel { position: relative; display: inline-flex; }
+.hy-gem__mi { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 40px; padding: 8px 16px; border: 0; background: none; color: inherit; font: inherit; font-size: 14px; text-align: left; text-decoration: none; cursor: pointer; }
+.hy-gem__mi:hover:not(:disabled), .hy-gem__mi[aria-current='true'] { background: var(--g-hover); }
+.hy-gem__mi[aria-current='true'] { background: var(--sa-ask15-10); color: var(--sa-ask15-11); }
+.hy-gem__mi:disabled, .hy-gem__mi--muted { color: var(--g-muted); cursor: default; }
+.hy-gem__mi .hy-gi { color: var(--g-sub); }
+.hy-gem__mi--two { align-items: flex-start; }
+.hy-gem__ml { display: block; font-size: 14px; }
+.hy-gem__sub { display: block; font-size: 12px; color: var(--g-muted); }
+.hy-gem__mi .hy-gem__ell .hy-gem__sub { display: inline; }
+.hy-gem__end { margin-left: auto; }
+.hy-gem__msep { height: 1px; margin: 6px 16px; background: var(--g-line); }
+.hy-gem__ell { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Body and empty state. */
+.hy-gem .hy-ask__body { padding: 0 20px 12px; }
+.hy-gem .hy-ask__col { flex: 1; }
+.hy-gem__hello { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; min-height: 160px; text-align: center; }
+.hy-gem__spark { width: 28px; height: 28px; }
+.hy-gem__spark--sm { width: 20px; height: 20px; }
+.hy-gem__spark--sm[data-spin='true'] { animation: hy-gem-spin 1.6s linear infinite; }
+@keyframes hy-gem-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .hy-gem__spark--sm[data-spin='true'] { animation: none; } }
+.hy-gem__ready { margin: 0; font-family: 'Geist Serif', Georgia, serif; font-size: 28px; line-height: 1.25; font-weight: 400; letter-spacing: 0; color: var(--g-text); }
+.hy-gem__thinking { display: flex; align-items: center; gap: 8px; color: var(--g-sub); }
+
+/* Footer: starters, recent chat, composer card. */
+.hy-gem .hy-ask__composer { border-top: 0; padding: 0 12px 12px; display: flex; flex-direction: column; gap: 12px; }
+.hy-gem__starters { display: flex; flex-direction: column; gap: 12px; }
+.hy-gem__chips { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 0 4px; }
+.hy-gem__chip { max-width: 100%; padding: 8px 14px; border: 0; border-radius: 18px; background: var(--g-card-2); color: var(--g-text); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.hy-gem__chip:hover { background: var(--sa-ask15-7); }
+.hy-gem__recent { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 16px; border-radius: 16px; background: var(--g-card); font-size: 14px; }
+.hy-gem__recent .hy-gem__ell { flex: 1; }
+.hy-gem__move { flex: none; padding: 6px 14px; border: 0; border-radius: 16px; background: var(--sa-ask15-1); color: var(--g-text); font: inherit; font-size: 13px; cursor: pointer; }
+.hy-gem__comp.hy-comp { position: relative; gap: 4px; padding: 8px; border: 0; border-radius: 24px; background: var(--g-card); }
+.hy-gem__comp.hy-comp:focus-within { border: 0; box-shadow: none; }
+.hy-gem__share { display: flex; align-items: center; gap: 10px; padding: 4px 4px 4px 12px; font-size: 14px; color: var(--g-sub); }
+.hy-gem__share .hy-gem__ell { flex: 1; }
+.hy-gem__row { display: flex; align-items: flex-end; gap: 4px; }
+.hy-gem__row .hy-comp__input { flex: 1; align-self: center; padding: 6px 4px; font-size: 16px; color: var(--g-text); }
+.hy-gem__row .hy-comp__input::placeholder { color: var(--g-muted); }
+.hy-gem__model { display: inline-flex; align-items: center; gap: 4px; height: 36px; padding: 0 8px 0 12px; border: 0; border-radius: 18px; background: transparent; color: var(--g-sub); font: inherit; font-size: 14px; cursor: pointer; }
+.hy-gem__model:hover, .hy-gem__model[aria-expanded='true'] { background: var(--g-hover); }
+.hy-gem .hy-ask__mic, .hy-gem .hy-comp__send { border-radius: 50%; }
+
+/* Turns and answers. */
+.hy-gem .hy-turn__user .hy-ask__q { padding: 12px 16px; border-radius: 24px 4px 24px 24px; background: var(--g-card-2); font-size: 15px; line-height: 1.5; }
+.hy-gem__answer { display: flex; flex-direction: column; gap: 10px; font-size: 15px; line-height: 1.6; }
+.hy-gem .hy-answer__lead { font-size: 16px; line-height: 1.6; }
+.hy-gem .hy-answer__lead strong { font-weight: 400; }
+.hy-gem .hy-answer__h { font-size: 16px; font-weight: 500; margin: 16px 0 6px; }
+.hy-gem .hy-answer__src, .hy-gem .hy-answer-part:not(.hy-unverified-block) > span:last-child { display: none !important; }
+.hy-gem .hy-answer__tags .hy-tag[data-k='doc'] { display: none; }
+.hy-gem .hy-answer-part { margin: 0; }
+.hy-gem .hy-answer__tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 6px; }
+.hy-gem .hy-tag { padding: 2px 10px; border-radius: 8px; font-size: 12px; background: var(--g-card-2); }
+.hy-gem__pill { display: inline-block; align-self: flex-start; width: fit-content; max-width: 100%; margin-top: 8px; padding: 3px 10px; border-radius: 8px; background: var(--g-card-2); color: var(--g-sub); font-size: 12px; cursor: default; }
+.hy-gem__pill[data-resolved='false'] { border: 1px dashed var(--g-line); }
+.hy-gem__explore { margin-top: 8px; }
+.hy-gem__explore-h { margin: 0 0 10px; font-size: 16px; font-weight: 500; }
+.hy-gem__fcards { display: grid; /* two columns, one on very narrow panels (no extra breakpoint) */ grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr)); gap: 8px; }
+.hy-gem__fcard { display: flex; flex-direction: column; justify-content: space-between; gap: 14px; min-height: 104px; padding: 16px; border: 0; border-radius: 24px; background: var(--g-card); color: var(--g-text); font: inherit; font-size: 14px; line-height: 1.4; text-align: left; cursor: pointer; }
+.hy-gem__fcard:hover { background: var(--g-card-2); }
+.hy-gem__fcard .hy-gi { color: var(--g-sub); }
+.hy-gem__actions { gap: 0; margin-top: 4px; }
+.hy-gem__actions .hy-gem__ib { width: 32px; height: 32px; }
+.hy-gem__srcbtn { display: inline-flex; align-items: center; gap: 6px; height: 32px; margin-left: 4px; padding: 0 12px 0 4px; border: 0; border-radius: 16px; background: transparent; color: var(--g-sub); font: inherit; font-size: 14px; cursor: pointer; }
+.hy-gem__srcbtn:hover { background: var(--g-hover); }
+.hy-gem__fav { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--sa-ask15-12); color: var(--sa-ask15-13); }
+.hy-gem__fav .hy-gi { width: 14px; height: 14px; }
+.hy-gem__disclaimer { margin: 0; font-size: 13px; color: var(--g-muted); }
+.hy-gem__details { padding: 8px 12px; border-radius: 12px; background: var(--g-card); font-size: 13px; }
+
+/* Sources sheet. */
+.hy-gem__sheet { display: flex; flex-direction: column; gap: 8px; }
+.hy-gem__sheet-h { display: flex; align-items: center; justify-content: space-between; }
+.hy-gem__sheet-t { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; color: var(--g-text); font: inherit; font-size: 15px; font-weight: 500; padding: 4px 0; cursor: pointer; }
+.hy-gem__srcs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.hy-gem__src { padding: 12px; border-radius: 16px; background: var(--g-card); }
+.hy-gem__src-site { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--g-sub); }
+.hy-gem__src-site .hy-gi { width: 14px; height: 14px; }
+.hy-gem__src-t { margin-top: 4px; font-size: 14px; font-weight: 500; color: var(--g-accent); }
+.hy-gem__src-x { margin-top: 2px; font-size: 13px; color: var(--g-sub); }
+.hy-gem__src-open { margin-top: 6px; }
+.hy-gem__chats { display: flex; flex-direction: column; margin: 0 -20px; }
+.hy-gem__back { align-self: flex-start; margin: 8px 16px; padding: 6px 14px; border: 0; border-radius: 16px; background: var(--g-card-2); color: var(--g-text); font: inherit; font-size: 13px; cursor: pointer; }
+.hy-gem .hy-ask__banner { margin: 0 12px 8px; }
+
+@media (max-width: 639px) {
+  .hy-gem { padding: 0; }
+  .hy-gem .hy-ask__card { border-radius: 0; }
+  .hy-gem__ready { font-size: 24px; }
+}
+/* FindingList as Gemini bullets (also used outside Ask, so styled globally). */
+.hy-flist { list-style: disc; margin: 4px 0; padding-left: 22px; display: flex; flex-direction: column; gap: 6px; }
+.hy-flist li { line-height: 1.55; }
+.hy-flist__sev { font-size: 12px; font-weight: 500; text-transform: capitalize; }
+.hy-flist__sev[data-tone='danger'] { color: var(--sa-ask15-14); }
+.hy-flist__sev[data-tone='warning'] { color: var(--sa-ask15-15); }
+.hy-flist__sev[data-tone='info'] { color: var(--sa-ask15-8); }
+.hy-gem .hy-answer__sec { border: 0 !important; padding-top: 0; }
+.hy-gem .hy-answer > * + * { border-top: 0 !important; }
+.hy-gem__mascot { display: grid; place-items: center; }
+.hy-gem__hello.hy-halftone-host { overflow: hidden; border-radius: 16px; }
+.hy-gem__hello .hy-ask__greet { font-size: 26px; text-align: center; }
+.hy-gem__hello .hy-ask__intro { text-align: center; max-width: 30ch; margin: 6px auto 0; background: var(--g-bg, var(--sa-ask15-16)); border-radius: 8px; padding: 2px 6px; }

@@ -54,4 +54,30 @@
   --color-success: var(--sa-ok);
   --color-text-success: var(--sa-ok);
 }
+/* Spec 15 Ask (Gemini parity, owner recording 10 Dec 2026): its palette, moved here unchanged (spec 07 AC7.2). */
+:root, :root * {
+  --sa-ask15-1: light-dark(#ffffff, #1b1c1d);
+  --sa-ask15-2: light-dark(#f0f4f9, #282a2c);
+  --sa-ask15-3: light-dark(#e9eef6, #333537);
+  --sa-ask15-4: light-dark(#1f1f1f, #e3e3e3);
+  --sa-ask15-5: light-dark(#444746, #c4c7c5);
+  --sa-ask15-6: light-dark(#5f6368, #9aa0a6);
+  --sa-ask15-7: light-dark(#dde3ea, #3c4043);
+  --sa-ask15-8: light-dark(#0b57d0, #a8c7fa);
+  --sa-ask15-9: light-dark(#ffffff, #282a2c);
+  --sa-ask15-10: light-dark(#d3e3fd, #004a77);
+  --sa-ask15-11: light-dark(#041e49, #c2e7ff);
+  --sa-ask15-12: light-dark(#ffffff, #e3e3e3);
+  --sa-ask15-13: #1f1f1f;
+  --sa-ask15-14: light-dark(#b3261e, #f2b8b5);
+  --sa-ask15-15: light-dark(#8a5a00, #f6c26b);
+  --sa-ask15-16: #fff;
+  --sa-ask15-17: #fff4d6;
+  --sa-ask15-18: #6b4e00;
+  --sa-ask15-19: #4c7cf3;
+  --sa-ask15-20: #fde2e2;
+  --sa-ask15-21: #9b1c1c;
+  --sa-ask15-22: #e3efff;
+  --sa-ask15-23: #1d4ed8;
+}
 [data-density='compact'], [data-density='compact'] * { --sa-row: 28px; }
