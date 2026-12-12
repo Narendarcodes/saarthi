@@ -87,7 +87,7 @@ test('AC5.23 Find models lists what the endpoint offers, with the stored key, an
   credSet('MISTRAL_KEY', 'sk-file', credFile, {});
   let seen;
   const fetchImpl = async (url, init) => { seen = {url, auth: init.headers.authorization}; return {ok: true, json: async () => ({data: [{id: 'a'}, {id: 'b'}]})}; };
-  const [, ok] = await discoverModels({baseUrl: 'https://api.mistral.ai/v1/', apiKeyEnv: 'MISTRAL_KEY'}, {credFile, env: {}, fetchImpl});
+  const [, ok] = await discoverModels({baseUrl: 'https://api.mistral.ai/v1/', apiKeyEnv: 'MISTRAL_KEY'}, {credFile, env: {SAARTHI_ALLOW_REMOTE_LLM: '1'}, settings: {allowRemote: true}, fetchImpl});  // #27: remote gets the key only with both opt-ins
   assert.deepEqual(ok.result.models, ['a', 'b']);
   assert.deepEqual(seen, {url: 'https://api.mistral.ai/v1/models', auth: 'Bearer sk-file'});
   const [, no] = await discoverModels({baseUrl: 'https://x/v1'}, {credFile, env: {}, fetchImpl: async () => ({ok: false, status: 401})});
