@@ -12,7 +12,6 @@ import {useLocalData} from '../data/useLocalData';
 import type {ProjectSummary} from '../data/projects';
 import {hrefFor} from '../routes';
 import {HighwayScene} from '../welcome/HighwayScene';
-import {HalftoneShader} from '../brand/HalftoneShader';
 import {useEffect, useState} from 'react';
 import {completenessLine, type SetupProject} from '../setup/setupModel';
 
@@ -123,8 +122,8 @@ export function ProjectsHome() {
   return (
     <VStack gap={4}>
       <HighwayScene>
-        <HalftoneShader motif="rangoli" intensity={0.9} />
-        <div className="hy-halftone-scrim">
+        {/* No halftone dots on the dashboard hero (owner 13 Dec 2026): the truck road scene alone, as before. */}
+        <div className="hy-hw__greet">
           <p className="hy-hw__title">{greeting()}</p>
           <p className="hy-hw__sub">
             {first ? `${first.name} · ${open ? `${open} open check${open === 1 ? '' : 's'}` : 'nothing open'}` : 'No projects yet'}

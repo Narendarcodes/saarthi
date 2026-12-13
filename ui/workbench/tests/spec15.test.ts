@@ -161,6 +161,11 @@ test('Gemini parity: panel has the Gemini header, menus, starters, composer and 
     assert.ok(s.includes(t), t);
   assert.ok(!s.includes('motif="jaali"'), 'no halftone header strip; halftone only behind the greeting (owner 13 Dec)');
 });
+test('Item 6 (owner 13 Dec 2026): no halftone dots on the dashboard hero; the truck road scene stays', () => {
+  const s = readGem(new URL('../src/screens/ProjectsHome.tsx', import.meta.url), 'utf8');
+  assert.ok(!s.includes('HalftoneShader') && !s.includes('hy-halftone'), 'dashboard has no halftone layer');
+  assert.ok(s.includes('<HighwayScene>'), 'truck road illustration kept');
+});
 
 test('Owner 13 Dec: the mascot acts out each generating phase (reading, searching, thinking, writing, wave)', () => {
   const step = (key: string, done: boolean) => ({key, done});
