@@ -131,6 +131,7 @@ export function App({mode, onModeChange}: {mode: ColorMode; onModeChange: (m: Co
                   {!atHome ? <BreadcrumbItem isCurrent>{label}</BreadcrumbItem> : null}
                 </Breadcrumbs>
               )}
+              {atHome && !narrow ? <img className="hy-head-logo" src="/brand/saarthi-logo.png" alt="Saarthi" /> : null}
               <div className="hy-head-actions">
               {/* Spec 11 AC11.4: Settings and Ask live in the header at every width. */}
               <Button className="hy-settings-btn" label="Settings" tooltip="Settings" variant="secondary" size="sm" isIconOnly={phone}

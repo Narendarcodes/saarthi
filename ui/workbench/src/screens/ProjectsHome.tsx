@@ -136,7 +136,6 @@ export function ProjectsHome() {
           </div>
         ) : null}
       </HighwayScene>
-      <div className="hy-dash-logo"><img src="/brand/saarthi-logo.png" alt="Saarthi" /></div>
       <HStack hAlign="between" vAlign="center" gap={3}>
         <Heading level={1}>Projects</Heading>
         <a className="hy-hw__btn hy-hw__btn--primary" href="#/new-project">New project</a>

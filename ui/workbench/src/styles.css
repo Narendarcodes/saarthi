@@ -539,3 +539,6 @@ pre, code { white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* Spec 11 AC11.4: header actions (Settings + Ask) on every width. */
 .hy-head-actions { display: inline-flex; align-items: center; gap: 8px; flex: none; }
+
+/* Owner 13 Dec 2026: Saarthi logo sits in the header on the dashboard, centred between the Projects breadcrumb and Settings / Ask Saarthi. */
+.hy-head-logo { height: 34px; width: auto; display: block; position: absolute; left: 50%; transform: translateX(-50%); pointer-events: none; }
