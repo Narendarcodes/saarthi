@@ -36,7 +36,8 @@ export type SnapshotFinding = {
   module: 'T2P' | 'TCS';
   approval_status: string;
   internal_consistency: boolean;
-  clause: {standard: string; edition: string; clause_no: string; page: number | null} | null;
+  /** edition_id = standards.editions.id: the standard PDF the clause pane opens (GET /api/dpr/doc/<id>); absent in older snapshots. */
+  clause: {standard: string; edition: string; clause_no: string; page: number | null; edition_id?: string | null} | null;
   evidence: SnapshotEvidence[];
   lineage_problem: string | null;
 };

@@ -139,6 +139,8 @@ def _findings(conn, project, finding_id=None):
     rev_ids = {r["sha256"]: str(r["id"]) for r in conn.execute(
         "SELECT r.id, r.sha256 FROM core.document_revisions r JOIN core.source_documents d ON d.id=r.source_document_id WHERE d.project_id=%s",
         (project,)).fetchall()}
+    # Two-pane finding view (owner 13 Dec 2026): the clause pane opens the registered standard edition at the clause page.
+    ed_ids = {r["edition"]: str(r["id"]) for r in conn.execute("SELECT id, edition FROM standards.editions").fetchall()}
     seen = set()
     for f in conn.execute(sql + " ORDER BY ru.module, v.rule_id, f.created_at DESC", params).fetchall():
         key = (f["rule_id"], f["rule_version"], f["message"])
@@ -146,7 +148,8 @@ def _findings(conn, project, finding_id=None):
             continue
         seen.add(key)
         lin = findings.lineage(conn, f["id"])
-        clause = next(({"standard": l["standard_id"], "edition": l["edition"], "clause_no": l["clause_no"], "page": l["clause_page"]}
+        clause = next(({"standard": l["standard_id"], "edition": l["edition"], "clause_no": l["clause_no"], "page": l["clause_page"],
+                        "edition_id": ed_ids.get(l["edition"])}
                        for l in lin if l["clause_no"]), None)
         out.append({**f, "clause": clause, "evidence": [
             {"document": l["filename"], "doc_id": rev_ids.get(l["revision_sha256"]), "revision": l["revision_label"], "revision_sha256": l["revision_sha256"],

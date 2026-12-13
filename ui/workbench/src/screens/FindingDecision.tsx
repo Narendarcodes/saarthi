@@ -8,7 +8,7 @@
 import {useEffect, useState} from 'react';
 import {SourcePane} from '../evidence/SourcePane';
 import type {SnapshotFinding} from '../data/lineage';
-import {DECISION_OPTIONS, auditTrail, currentState, decisionLabel, decisionPanes, fmtIST, plainTitle, requirementSide, validateDecision, valueTable, type LogDecision, type LogEntry} from '../review/decisions';
+import {DECISION_OPTIONS, auditTrail, currentState, decisionLabel, fmtIST, plainTitle, twoPaneSides, validateDecision, valueTable, type LogDecision, type LogEntry} from '../review/decisions';
 import type {SaveResult, SidecarStatus} from '../review/useReviewLog';
 import {Icon, StatusMark} from '../review/StatusMark';
 import '../review/w4.css';
@@ -41,8 +41,7 @@ export function FindingDecision({findings, finding: f, entries, status, reviewer
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [f.id]);
 
-  const panes = decisionPanes(f);
-  const irc = requirementSide(f);
+  const panes = twoPaneSides(f);
   const table = valueTable(findings, f);
   const trail = auditTrail(f, entries);
   const offline = status === 'offline';
@@ -75,15 +74,18 @@ export function FindingDecision({findings, finding: f, entries, status, reviewer
         </div>
       </header>
 
-      <section aria-label="Source pages" className="hy-w4__panes" data-count={panes.length + (irc ? 1 : 0)}>
-        {panes.map(p => <SourcePane key={`${p.source.doc}-${p.source.page}`} source={p.source} caption={p.caption} />)}
-        {irc ? (
-          <figure className="hy-w4-pane hy-w4__irc" aria-label={irc.caption}>
-            <figcaption>{irc.caption}</figcaption>
-            <p className="hy-mono">{irc.clause}</p>
-            <p>{irc.requirement}</p>
-          </figure>
-        ) : null}
+      {/* Two-pane viewer (owner 13 Dec 2026): the page that was checked and what it was checked against, equal width >= 1024 px, stacked below */}
+      <section aria-label="Source pages" className="hy-w4__panes" data-count={panes.length}>
+        {panes.map(p => (
+          <SourcePane key={p.key} source={p.source} caption={p.caption} kind={p.kind}>
+            {p.kind === 'standard' ? (
+              <div className="hy-w4__irc">
+                <p className="hy-mono">{p.clause}</p>
+                <p>{p.requirement}</p>
+              </div>
+            ) : null}
+          </SourcePane>
+        ))}
       </section>
 
       <section aria-labelledby="hy-w4-values">

@@ -19,6 +19,9 @@
 
 .hy-w4__panes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .hy-w4__panes[data-count='1'] { grid-template-columns: minmax(0, 1fr); }
+.hy-w4__panes > .hy-w4-pane { align-self: start; }
+.hy-w4-pane .hy-w4__irc { border: 0; padding: 0; margin: 0; font-size: 13px; }
+.hy-w4-pane .hy-w4__irc p { margin: 2px 0; }
 @media (max-width: 1023px) { .hy-w4__panes { grid-template-columns: minmax(0, 1fr); } }
 .hy-w4-pane { margin: 0; border: 1px solid var(--hy-line); border-radius: 12px; background: light-dark(var(--sa-sunk), var(--sa-surface)); padding: 10px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .hy-w4-pane figcaption { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12px; }

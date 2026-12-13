@@ -2,13 +2,14 @@
  * W4 side-by-side source pane: one cited page rendered inline with pdf.js (same loader as the evidence viewer),
  * the stored bbox outlined. The PDF comes from the dev bridge; without it the pane is a labelled placeholder.
  */
-import {useEffect, useRef, useState} from 'react';
+import {useEffect, useRef, useState, type ReactNode} from 'react';
 import {docUrl, loadPdfjs} from './EvidenceViewer';
 import {bboxToViewport} from './geometry';
 import {EvidenceChip} from './EvidenceChip';
 import type {EvidenceSource} from './source';
 
-export function SourcePane({source, caption}: {source: EvidenceSource; caption: string}) {
+/** kind 'standard' (owner 13 Dec 2026): the clause page of the standard edition; children = clause text under the page. */
+export function SourcePane({source, caption, kind, children}: {source: EvidenceSource; caption: string; kind?: 'report' | 'document' | 'standard'; children?: ReactNode}) {
   const host = useRef<HTMLDivElement>(null);
   const canvasHost = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState<{width: number; height: number} | null>(null);
@@ -46,7 +47,7 @@ export function SourcePane({source, caption}: {source: EvidenceSource; caption: 
 
   const box = size ? bboxToViewport(source.bbox, size) : null;
   return (
-    <figure className="hy-w4-pane" ref={host}>
+    <figure className="hy-w4-pane" data-kind={kind} ref={host} aria-label={caption}>
       <figcaption>
         <span className="hy-w4-pane__cap">{caption}</span>
         <EvidenceChip source={source} />
@@ -54,16 +55,17 @@ export function SourcePane({source, caption}: {source: EvidenceSource; caption: 
       {!source.docId || error ? (
         <div className="hy-w4-pane__placeholder" role="note">
           <b>Source page not available</b>
-          <span>{!source.docId ? 'No source document is linked.' : 'The review engine is offline. Values below are from the last export.'}</span>
+          <span>{!source.docId ? (kind === 'standard' ? 'No clause page is recorded for this clause.' : 'No source document is linked.') : 'The review engine is offline. Values below are from the last export.'}</span>
         </div>
       ) : (
         <div className="hy-w4-pane__page" style={size ? {width: size.width, height: size.height} : undefined} aria-busy={!size} aria-label={`${source.doc} page ${source.page}`}>
           {!size ? <span className="hy-w4-pane__loading">Loading p. {source.page}…</span> : null}
           <div ref={canvasHost} />
           {box ? <div className="hy-w4-pane__box" style={{left: box.left, top: box.top, width: box.width, height: box.height}} /> : null}
-          {size && !box ? <span className="hy-w4-pane__note">Whole page cited</span> : null}
+          {size && !box ? <span className="hy-w4-pane__note">{kind === 'standard' && source.cell ? `${source.cell} on this page` : 'Whole page cited'}</span> : null}
         </div>
       )}
+      {children}
     </figure>
   );
 }

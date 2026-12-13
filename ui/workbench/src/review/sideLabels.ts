@@ -30,13 +30,13 @@ export const docSide = (doc: string | null | undefined): string => (doc ? shortD
 export const IRC_COLUMNS = {value: REPORT_SAYS, requires: IRC_REQUIRES, result: 'Result', page: 'Report page'} as const;
 
 export type PaneSide =
-  | {kind: 'dpr'; evidence: Pick<SnapshotEvidence, 'document' | 'revision' | 'pdf_page_index'>; role?: 'report' | 'document'}
+  | {kind: 'dpr'; evidence: Pick<SnapshotEvidence, 'document' | 'revision' | 'pdf_page_index'>; role?: 'report' | 'document'; where?: string | null}
   | {kind: 'standard'; clause: Pick<NonNullable<SnapshotFinding['clause']>, 'edition' | 'clause_no' | 'page'>};
 
 /**
  * Caption of a source pane, from data only (never from the file name):
  *  report-vs-IRC: the DPR page -> "Report says · <short doc> <revision> · p. N";
- *  cross-document (role 'document'): "<short doc> <revision> · p. N";
+ *  cross-document (role 'document'): "<short doc> <revision> · p. N" ("· Table 6-2 ·" before the page when the fact names its table);
  *  the clause -> "IRC requires · <edition> cl. <no> · p. N".
  */
 export function paneCaption(p: PaneSide): string {
@@ -46,5 +46,5 @@ export function paneCaption(p: PaneSide): string {
   }
   const e = p.evidence;
   const doc = [shortDoc(e.document) || e.document, e.revision].filter(Boolean).join(' ');
-  return [p.role === 'document' ? null : REPORT_SAYS, doc, `p. ${e.pdf_page_index + 1}`].filter(Boolean).join(' · ');
+  return [p.role === 'document' ? null : REPORT_SAYS, doc, p.where || null, `p. ${e.pdf_page_index + 1}`].filter(Boolean).join(' · ');
 }

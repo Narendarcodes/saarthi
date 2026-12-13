@@ -87,22 +87,36 @@ export function currentState(entries: LogEntry[] | undefined): DecisionState {
   return s;
 }
 
-/** The evidence behind the side-by-side panes: the first cited page of each distinct document, up to two. */
+/**
+ * The evidence behind the two side-by-side panes (owner 13 Dec 2026): the first cited page of each distinct
+ * document; when every fact sits in one PDF (XDOC-01 Box Culvert: Table 6-2 and Table 6-8 of the Main Report)
+ * the second distinct page of that PDF fills the other pane, so both pages show. Up to two.
+ */
 function paneEvidence(f: SnapshotFinding): SnapshotEvidence[] {
-  const seen = new Set<string>();
   const out: SnapshotEvidence[] = [];
   for (const e of f.evidence) {
-    if (seen.has(e.document)) continue;
-    seen.add(e.document);
-    out.push(e);
     if (out.length === 2) break;
+    if (!out.some(o => o.document === e.document)) out.push(e);
+  }
+  for (const e of f.evidence) {
+    if (out.length === 2) break;
+    if (!out.some(o => o.document === e.document && o.pdf_page_index === e.pdf_page_index)) out.push(e);
   }
   return out;
 }
 
-/** Up to two side-by-side source panes: the first cited page of each distinct document. */
+/** Up to two side-by-side source panes (see paneEvidence). */
 export function paneSources(f: SnapshotFinding): EvidenceSource[] {
   return paneEvidence(f).map(e => ({...toSource(e), cell: readable(e)}));
+}
+
+/** The table a fact was read from, from data only: the structured value's "table", else "Table 6-2" in its label. */
+export function tableOf(e: Pick<SnapshotEvidence, 'raw_value' | 'label'>): string | null {
+  const raw = e.raw_value ?? '';
+  if (/^\s*\{/.test(raw)) {
+    try { const t = (JSON.parse(raw) as {table?: unknown}).table; if (typeof t === 'string' && t.trim()) return t.trim(); } catch { /* not JSON */ }
+  }
+  return /\bTable\s+[A-Z]?\d+(?:[.-]\d+)*/i.exec(e.label ?? '')?.[0] ?? null;
 }
 
 /**
@@ -111,7 +125,7 @@ export function paneSources(f: SnapshotFinding): EvidenceSource[] {
  */
 export function decisionPanes(f: SnapshotFinding): {source: EvidenceSource; caption: string}[] {
   const role = isReportVsIrc(f) ? 'report' : 'document';
-  return paneEvidence(f).map(e => ({source: {...toSource(e), cell: readable(e)}, caption: paneCaption({kind: 'dpr', evidence: e, role})}));
+  return paneEvidence(f).map(e => ({source: {...toSource(e), cell: readable(e)}, caption: paneCaption({kind: 'dpr', evidence: e, role, where: role === 'document' ? tableOf(e) : null})}));
 }
 
 /** Item 1 (owner 13 Dec 2026): a finding judged against a code clause (not an internal-consistency check). */
@@ -124,6 +138,29 @@ export const isReportVsIrc = (f: Pick<SnapshotFinding, 'clause' | 'internal_cons
 export function requirementSide(f: SnapshotFinding): {caption: string; clause: string; requirement: string} | null {
   if (!isReportVsIrc(f) || !f.clause) return null;
   return {caption: paneCaption({kind: 'standard', clause: f.clause}), clause: `${f.clause.standard} ${f.clause.edition} cl. ${f.clause.clause_no}`.trim(), requirement: f.message};
+}
+
+/** One of the two panes of the finding detail. A standard pane carries the clause and the requirement as stated. */
+export type TwoPaneSide = {key: string; kind: 'report' | 'document' | 'standard'; caption: string; source: EvidenceSource; clause?: string; requirement?: string};
+
+/**
+ * Two-pane finding viewer (owner 13 Dec 2026): which two pages sit side by side.
+ *  report-vs-IRC: left = the DPR page that was checked ("Report says"), right = the standard edition's PDF at the
+ *    clause page from standards.clauses ("IRC requires · IRC:37-2018 cl. X · p. M"); no page or edition id ->
+ *    the right pane is labelled and shows the clause text only (SourcePane placeholder), never a guessed page;
+ *  cross-document: left = first side's page, right = second side's page, each named by document (+ table),
+ *    even when both sides are pages of the same PDF.
+ */
+export function twoPaneSides(f: SnapshotFinding): TwoPaneSide[] {
+  const req = requirementSide(f);
+  if (req && f.clause) {
+    const c = f.clause;
+    const left = decisionPanes(f).slice(0, 1).map(p => ({key: `r-${p.source.docId ?? p.source.doc}-${p.source.page}`, kind: 'report' as const, caption: p.caption, source: p.source}));
+    const std: TwoPaneSide = {key: `s-${c.edition}-${c.clause_no}`, kind: 'standard', caption: req.caption, clause: req.clause, requirement: req.requirement,
+      source: {doc: c.edition, page: c.page ?? 1, cell: `cl. ${c.clause_no}`, docId: c.page ? (c.edition_id ?? null) : null, bbox: null}};
+    return [...left, std];
+  }
+  return decisionPanes(f).map(p => ({key: `d-${p.source.docId ?? p.source.doc}-${p.source.page}`, kind: 'document' as const, caption: p.caption, source: p.source}));
 }
 
 export type ValueTable = {columns: {doc: string; page: number; printed: string | null}[]; rows: {label: string; cells: (string | null)[]; current: boolean; state: string; findingId: string}[]};
