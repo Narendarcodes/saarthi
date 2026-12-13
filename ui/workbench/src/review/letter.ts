@@ -39,7 +39,7 @@ export const PLACEHOLDER = {
   addressee: '[Placeholder: DPR consultant name and address]',
   format: 'Placeholder format: the NHAI observation-letter template is not confirmed. Confirm with an NHAI user before issue.',
 } as const;
-export const SIGNATORY = 'Reviewing officer (demo)';
+export const SIGNATORY = '[Name and designation of reviewing officer]';
 export const COMPLIANCE_ASK =
   'Please submit an item-by-item compliance report against each observation above, stating for each the action taken and the revised document and page.';
 

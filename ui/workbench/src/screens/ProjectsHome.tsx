@@ -1,6 +1,5 @@
 import {Badge} from '@astryxdesign/core/Badge';
 import {Card} from '@astryxdesign/core/Card';
-import {Grid} from '@astryxdesign/core/Grid';
 import {Heading} from '@astryxdesign/core/Heading';
 import {HStack} from '@astryxdesign/core/HStack';
 import {Link} from '@astryxdesign/core/Link';
@@ -13,7 +12,33 @@ import {useLocalData} from '../data/useLocalData';
 import type {ProjectSummary} from '../data/projects';
 import {hrefFor} from '../routes';
 import {HighwayScene} from '../welcome/HighwayScene';
-import {HalftoneShader} from '../brand/HalftoneShader';
+import {useEffect, useState} from 'react';
+import {completenessLine, type SetupProject} from '../setup/setupModel';
+
+/** Spec 03: projects made with New project, with their completeness (AC3.9). */
+function SetupProjects({skip}: {skip: string | null}) {
+  const [list, setList] = useState<SetupProject[]>([]);
+  useEffect(() => { fetch('/api/dpr/setup').then(r => r.json()).then(j => setList(j?.ok ? j.result.projects.filter((p: SetupProject) => p.setup && p.id !== skip) : [])).catch(() => {}); }, [skip]);
+  if (!list.length) return null;
+  return (
+    <VStack gap={2}>
+      {list.map(p => {
+        const l = completenessLine(p.completeness);
+        return (
+          <Card key={p.id} padding={4}>
+            <HStack hAlign="between" vAlign="center" gap={3}>
+              <VStack gap={0.5}>
+                <Link href={`#/new-project?id=${encodeURIComponent(p.id)}`}><Text size="lg" weight="semibold">{p.name}</Text></Link>
+                <Text type="supporting" color="secondary">{[p.setup?.nh, p.setup?.state].filter(Boolean).join(' · ')}{p.setup?.nh || p.setup?.state ? ' · ' : ''}{l.text}</Text>
+              </VStack>
+              <Badge label={l.label} variant={l.label === 'Complete' ? 'success' : 'warning'} />
+            </HStack>
+          </Card>
+        );
+      })}
+    </VStack>
+  );
+}
 
 /**
  * Projects = welcome screen. Every number comes from the local engine outputs (useLocalData):
@@ -69,7 +94,7 @@ function ProjectCard({p}: {p: ProjectSummary}) {
           </Text>
           <HStack gap={2}>
             <a className="hy-hw__btn hy-hw__btn--primary" href={go('evaluation-centre')}>{open ? `Review ${open} open` : 'Open review'}</a>
-            {p.extent ? <a className="hy-hw__btn" href={go('corridor')}>Corridor</a> : null}
+            {p.extent ? <a className="hy-hw__btn" href={go('corridor')}>By chainage</a> : null}
           </HStack>
         </HStack>
       </VStack>
@@ -82,7 +107,7 @@ function EmptyProjects() {
     <Card padding={5}>
       <VStack gap={2}>
         <Heading level={2}>No projects yet</Heading>
-        <Text color="secondary">Projects appear here once their DPR has been reviewed.</Text>
+        <Text color="secondary">Start with New project: import the DPR documents and Saarthi classifies them.</Text>
         <Link href="#/help#setup">How to add a project</Link>
       </VStack>
     </Card>
@@ -97,8 +122,8 @@ export function ProjectsHome() {
   return (
     <VStack gap={4}>
       <HighwayScene>
-        <HalftoneShader motif="rangoli" intensity={0.9} />
-        <div className="hy-halftone-scrim">
+        {/* No halftone dots on the dashboard hero (owner 13 Dec 2026): the truck road scene alone, as before. */}
+        <div className="hy-hw__greet">
           <p className="hy-hw__title">{greeting()}</p>
           <p className="hy-hw__sub">
             {first ? `${first.name} · ${open ? `${open} open check${open === 1 ? '' : 's'}` : 'nothing open'}` : 'No projects yet'}
@@ -111,18 +136,22 @@ export function ProjectsHome() {
           </div>
         ) : null}
       </HighwayScene>
-      <Heading level={1}>Projects</Heading>
+      <HStack hAlign="between" vAlign="center" gap={3}>
+        <Heading level={1}>Projects</Heading>
+        <a className="hy-hw__btn hy-hw__btn--primary" href="#/new-project">New project</a>
+      </HStack>
       {!loaded ? <Spinner label="Loading projects" /> : projects.length === 0 ? <EmptyProjects /> : (
         <>
-          <Grid columns={4} gap={3}>
+          <div className="hy-stat-grid">
             <Stat label="Projects" value={String(projects.length)} />
             <Stat label="Open checks" value={String(open)} hint="Failed or need review" />
             <Stat label="Failed" value={String(projects.reduce((n, p) => n + p.tally.Failed, 0))} />
             <Stat label="Corridor" value={first?.extent ? `${(first.extent.to - first.extent.from).toFixed(1)} km` : '—'} hint={first?.extent ? 'From Schedule B' : 'Not available'} />
-          </Grid>
+          </div>
           {projects.map(p => <ProjectCard key={p.id} p={p} />)}
         </>
       )}
+      <SetupProjects skip={first?.id ?? null} />
     </VStack>
   );
 }

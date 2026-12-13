@@ -27,6 +27,7 @@ export type SidecarResult =
 export const DPR_TOOLS = [
   'dpr_register', 'dpr_ingest', 'std_ingest', 'dpr_facts', 'dpr_evidence_search', 'dpr_standards_search',
   'dpr_applicability', 'dpr_validate', 'dpr_findings', 'dpr_review', 'dpr_extract_status', 'dpr_catalog',
+  'dpr_boq_findings', 'dpr_boq_items',
 ] as const
 export type DprToolName = typeof DPR_TOOLS[number]
 

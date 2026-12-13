@@ -8,12 +8,13 @@
 import {useEffect, useState} from 'react';
 import {SourcePane} from '../evidence/SourcePane';
 import type {SnapshotFinding} from '../data/lineage';
-import {DECISION_OPTIONS, auditTrail, currentState, decisionLabel, fmtIST, paneSources, plainTitle, validateDecision, valueTable, type LogDecision, type LogEntry} from '../review/decisions';
+import {DECISION_OPTIONS, auditTrail, currentState, decisionLabel, fmtIST, plainTitle, twoPaneSides, validateDecision, valueTable, type LogDecision, type LogEntry} from '../review/decisions';
 import type {SaveResult, SidecarStatus} from '../review/useReviewLog';
 import {Icon, StatusMark} from '../review/StatusMark';
 import '../review/w4.css';
 import '../review/w8.css';
 import {CorridorDock} from '../corridor/CorridorDock';
+import {shortDocName} from "../review/sources";
 
 type Props = {
   findings: SnapshotFinding[];
@@ -41,7 +42,7 @@ export function FindingDecision({findings, finding: f, entries, status, reviewer
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [f.id]);
 
-  const panes = paneSources(f);
+  const panes = twoPaneSides(f, findings);
   const table = valueTable(findings, f);
   const trail = auditTrail(f, entries);
   const offline = status === 'offline';
@@ -62,7 +63,7 @@ export function FindingDecision({findings, finding: f, entries, status, reviewer
     <article className="hy-w4" aria-labelledby="hy-w4-title">
       <button type="button" className="hy-w4__back" onClick={onBack}>Back to checks</button>
       <header className="hy-w4__head">
-        <h2 id="hy-w4-title">{plainTitle(f)}</h2>
+        <h2 id="hy-w4-title">{plainTitle(f, findings)}</h2>
         <p className="hy-w4__engine">{f.message}</p>
         <div className="hy-w4__meta">
           <StatusMark state={f.state} />
@@ -74,8 +75,18 @@ export function FindingDecision({findings, finding: f, entries, status, reviewer
         </div>
       </header>
 
+      {/* Two-pane viewer (owner 13 Dec 2026): the page that was checked and what it was checked against, equal width >= 1024 px, stacked below */}
       <section aria-label="Source pages" className="hy-w4__panes" data-count={panes.length}>
-        {panes.map((s, i) => <SourcePane key={`${s.doc}-${s.page}`} source={s} caption={i === 0 ? 'Source A' : 'Source B'} />)}
+        {panes.map(p => (
+          <SourcePane key={p.key} source={p.source} caption={p.caption} kind={p.kind}>
+            {p.kind === 'standard' ? (
+              <div className="hy-w4__irc">
+                <p className="hy-mono">{p.clause}</p>
+                <p>{p.requirement}</p>
+              </div>
+            ) : null}
+          </SourcePane>
+        ))}
       </section>
 
       <section aria-labelledby="hy-w4-values">
@@ -84,7 +95,7 @@ export function FindingDecision({findings, finding: f, entries, status, reviewer
           <thead>
             <tr>
               <th scope="col">Item</th>
-              {table.columns.map(c => <th key={`${c.doc}-${c.page}`} scope="col">{c.doc} <span className="hy-mono">p. {c.page}{c.printed && c.printed !== String(c.page) ? ` (printed ${c.printed})` : ''}</span></th>)}
+              {table.columns.map(c => <th key={`${c.doc}-${c.page}`} scope="col">{shortDocName(c.doc)} <span className="hy-mono">p. {c.page}{c.printed && c.printed !== String(c.page) ? ` (printed ${c.printed})` : ''}</span></th>)}
               <th scope="col">Result</th>
             </tr>
           </thead>

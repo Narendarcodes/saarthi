@@ -3,7 +3,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import type {Check} from '../src/review/areas.ts';
 import {categoryOf, resultOf} from '../src/review/areas.ts';
-import {LIFECYCLE, R1_PLACEHOLDER, buildRegister, exportMatrix, exportSheet, proposedSeverity, rowsFor} from '../src/review/register.ts';
+import {LIFECYCLE, bareTcsQuestion, cardSeverities, R1_PLACEHOLDER, buildRegister, exportMatrix, exportSheet, proposedSeverity, rowsFor} from '../src/review/register.ts';
 import {crc32, xlsxBytes} from '../src/register/xlsx.ts';
 import type {LogEntry} from '../src/review/decisions.ts';
 
@@ -51,6 +51,16 @@ test('only the bare TCS-13 row is flagged Owner?', () => {
   assert.deepEqual(rows.map(r => !!r.ownerQuestion), [false, true, false, false]);
 });
 
+test('owner question comes from the cited ids, not a typed TCS-13 (audit 13 Dec 2026)', () => {
+  const rows = buildRegister(sample(), null);
+  assert.equal(rows.find(r => r.ownerQuestion)?.ownerQuestion, 'Owner? The Schedule cites "TCS-13", which is not in the TCS schedule (13A are)');
+  const c = (key: string, tcs: string) => ({key, ruleId: 'TCS-C7', title: 't', message: 'm', area: 'corridor' as const, result: 'Failed' as const, proposed: false, clause: null,
+    values: [{label: 'ref', value: JSON.stringify({tcs_id: tcs}), source: {doc: 'S.pdf', page: 1}}]});
+  const all = [c('a', 'TCS-7'), c('b', 'TCS-7B'), c('d', 'TCS-7A'), c('e', 'TCS-9')];
+  assert.equal(bareTcsQuestion(all[0], all), 'Owner? The Schedule cites "TCS-7", which is not in the TCS schedule (7A / 7B are)');
+  assert.equal(bareTcsQuestion(all[3], all), null);
+});
+
 test('lifecycle: only Draft is data-backed; others empty, no fake rows; R1 placeholder', () => {
   const rows = buildRegister(sample(), null);
   assert.equal(rowsFor(rows, 'Draft').length, 4);
@@ -88,4 +98,12 @@ test('xlsx: valid stored zip with the six parts and correct CRCs', () => {
   assert.equal(dv.getUint16(end + 10, true), 6);
   const text = new TextDecoder().decode(z);
   assert.ok(text.includes('xl/worksheets/sheet1.xml') && text.includes('Syn Traffic.pdf · p. 134'));
+});
+
+test('a rule the severity table does not list takes its card severity from the catalogue (audit 13 Dec 2026)', () => {
+  const cards = cardSeverities([{id: 'XDOC-SCH-01', severity_on_fail: 'Major (the Schedule is the contract scope)'}, {id: 'X-9', severity_on_fail: null}]);
+  assert.deepEqual(proposedSeverity('XDOC-SCH-01', cards), {severity: 'Major', basis: 'Rule card: the Schedule is the contract scope'});
+  assert.equal(proposedSeverity('XDOC-SCH-01').severity, 'Advisory');
+  assert.equal(proposedSeverity('X-9', cards).severity, 'Advisory');
+  assert.equal(proposedSeverity('T2P-01', cards).severity, 'Critical');
 });

@@ -1,0 +1,17 @@
+{
+  "_about": "Locator ground truth for NH753B (saarthi_demo). One target per document revision: the page (1-based, PDF page) where the structure table starts, or null when the document has no such table (the right answer is then 'not found'/rejected). Checked by hand against the PDFs, 13 Dec 2026.",
+  "project": "NH753B",
+  "targets": [
+    {"id": "SCH01-dpr", "rule": "XDOC-SCH-01", "doc_type": "main_report", "page": 32, "table": "Table 6-8"},
+    {"id": "SCH01-schB", "rule": "XDOC-SCH-01", "doc_type": "schedule_b", "page": 44, "table": "para 7.7"},
+    {"id": "SCH01-schA", "rule": "XDOC-SCH-01", "doc_type": "schedule_a", "page": null},
+    {"id": "SCH01-schC", "rule": "XDOC-SCH-01", "doc_type": "schedule_c", "page": null},
+    {"id": "SCH01-schD", "rule": "XDOC-SCH-01", "doc_type": "schedule_d", "page": null},
+    {"id": "SCH01-dpr-decoy", "rule": "XDOC-SCH-01", "doc_type": "main_report", "page": 32, "table": "Table 6-8",
+     "inject_candidates": [57, 58], "_note": "Table 14-1 'project at a glance' (pp.57-58) forced into the candidates: the decoy Mistral chose on 13 Dec 2026"}
+  ],
+  "boq_sheets": [
+    {"id": "BOQ-tcs", "role": "tcs_schedule", "sheet": "TCS Schedule"},
+    {"id": "BOQ-recap", "role": "recap", "sheet": "RECAP (EPC)"}
+  ]
+}

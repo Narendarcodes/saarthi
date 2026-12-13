@@ -57,19 +57,51 @@ export function Help() {
       <section id="setup">
         <h2>Add a project</h2>
         <ol>
-          <li>Add the DPR volumes and Schedule B to the review engine and run the review.</li>
-          <li>Export the results to <code>public/data/hyperion-workbench.json</code>.</li>
-          <li>For the corridor, run <code>scripts/extract_corridor.py</code> on Schedule B to create <code>public/data/corridor.json</code>.</li>
-          <li>Reload. The project appears under Projects.</li>
+          <li>On Projects, choose New project and enter the name, NH number, state and design chainage.</li>
+          <li>Enter the folder on this machine that holds the DPR PDFs and choose Import and classify.</li>
+          <li>Check the type Saarthi gave each document. It shows the title words and page it went by. Change any that are wrong; every change is logged.</li>
+          <li>When the badge reads Complete (every document classified and a main report present), checks can run.</li>
         </ol>
+      </section>
+
+      <section id="knowledge-base">
+        <h2>Standards and rules</h2>
+        <ul>
+          <li>An Admin imports IRC or MoRTH standards from a PDF on this machine. The edition printed in the PDF must match the one entered.</li>
+          <li>Each standard says what Saarthi read (clauses, tables, equations) and what it did not (figures, charts, scanned pages). Values in figures need an expert.</li>
+          <li>Codes the DPR cites that are not in the library are listed; checks that rely on them can't be confirmed yet.</li>
+          <li>A rule's Passed or Failed counts only after an Admin confirms it. Reject needs a reason.</li>
+          <li>EPC Schedules A to D are project documents, not standards, so they stay with the project.</li>
+        </ul>
+      </section>
+
+      <section id="settings">
+        <h2>Settings</h2>
+        <ul>
+          <li>Open <b>Settings</b> from the bottom of the sidebar. It opens over the screen you are on; close it with ✕, Esc or a click outside.</li>
+          <li><b>General</b>: Appearance (Light, Dark or System), Font size (the assistant's conversation text only) and Answer view (Compact keeps the worked steps folded under each answer; Normal shows them).</li>
+          <li>Settings are saved on this machine for everyone who uses it. If another window changed a setting first, Saarthi shows the latest value instead of overwriting it.</li>
+          <li>Sign out is at the bottom of the sidebar, under your name.</li>
+        </ul>
+      </section>
+
+      <section id="roles">
+        <h2>Sign-in and roles</h2>
+        <ul>
+          <li>Admin: sets up models, imports standards, confirms or rejects rules, and reviews.</li>
+          <li>Reviewer: reviews projects, records decisions and drafts letters.</li>
+          <li>Each account has a username, an email and a display name. Sign in with your <b>username or email</b> (capital letters don't matter) and your password. The display name is what the review log and the sidebar show.</li>
+          <li>Accounts live on this machine only. To add one, the Admin runs <code>node ui/workbench/server/auth.mjs add --username asha --email asha@example.org --name "Asha Rao" --role admin</code> (or <code>--role reviewer</code>) and types the password (at least 10 characters). Running it again with the same username replaces that account. Sign-in turns on with the first account.</li>
+          <li>Sessions end after 12 hours or when the server restarts. Five wrong passwords lock that account for 5 minutes.</li>
+        </ul>
       </section>
 
       <section id="review">
         <h2>Review a project</h2>
         <ol>
-          <li><b>Overview</b> shows what is open and what was not checked.</li>
+          <li><b>Overview</b> says what the DPR is, which documents it was read from, the main results and your numbered to-do list.</li>
           <li><b>Evaluation Centre</b> lists every check by area. Open a finding to see both source pages side by side.</li>
-          <li><b>Corridor</b> places findings at the chainage their source states. Findings without one are listed as project-wide.</li>
+          <li><b>By chainage</b> (a tab of the Evaluation Centre) places findings at the chainage their source states. Findings without one are listed as project-wide.</li>
           <li>Record a decision on each finding.</li>
           <li><b>Register</b> collects the draft observations. Export to Excel or PDF.</li>
           <li><b>Observation letter</b> is built from accepted findings only.</li>
@@ -101,7 +133,7 @@ export function Help() {
 
       <section id="data">
         <h2>Your data</h2>
-        <p>Reports and decisions stay on this device. The assistant answers only from the project's reports and IRC codes, and marks anything without a source as Unverified.</p>
+        <p>Reports and officer decisions are stored in the review database on the server that runs Saarthi. This development build sends Ask questions to a hosted model; production uses a local model. The assistant answers only from the project's reports and IRC codes, and marks anything without a source as Unverified. The language model never guesses calculations: it calls Saarthi’s deterministic calculators for every figure, then reads, compares and explains the results.</p>
       </section>
     </article>
   );

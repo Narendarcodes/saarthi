@@ -1,0 +1,84 @@
+/* Spec 14 G4: Evaluation Centre BOQ tab. Colours are --sa-* tokens (spec 07); until tokens.css reaches this
+   branch each one falls back to the Astryx variable it maps to. */
+.hy-boq { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.hy-boq__empty { align-items: flex-start; }
+.hy-boq__head { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: flex-start; justify-content: space-between; }
+.hy-boq__wb { min-width: 0; flex: 1 1 320px; }
+.hy-boq__wb h3 { margin: 0; font-size: 16px; overflow-wrap: anywhere; }
+.hy-boq__meta { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 4px 0 0; font-size: 13px; color: var(--sa-muted, var(--color-text-secondary)); }
+.hy-boq__proof { display: inline-flex; gap: 6px; align-items: baseline; margin: 8px 0 0; padding: 4px 10px; border-radius: 6px; font-size: 13px;
+  color: var(--sa-ink, var(--color-text-primary)); background: var(--sa-sunk-2, var(--color-background-muted)); border: 1px solid var(--sa-line, var(--color-border)); }
+.hy-boq__proof[data-ok='true'] { color: var(--sa-ok, var(--color-success)); background: var(--sa-ok-bg, var(--color-background-muted)); }
+.hy-boq__proof[data-ok='false'] { color: var(--sa-sev-critical, var(--color-error)); background: var(--sa-sev-critical-bg, var(--color-background-muted)); }
+.hy-boq__run { flex: none; }
+.hy-boq__run[disabled] { opacity: .7; cursor: progress; }
+.hy-boq__err { margin: 0; color: var(--sa-sev-critical, var(--color-text-danger)); font-size: 13px; }
+
+.hy-boq__tiles { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+.hy-boq__tiles a { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: 8px; text-decoration: none; height: 100%; box-sizing: border-box;
+  color: var(--sa-ink, var(--color-text-primary)); background: var(--sa-surface, var(--color-background-surface)); border: 1px solid var(--sa-line, var(--color-border));
+  border-inline-start: 4px solid var(--sa-line-strong, var(--color-border)); }
+.hy-boq__tiles a[data-state='Failed'] { border-inline-start-color: var(--sa-sev-critical, var(--color-error)); }
+.hy-boq__tiles a[data-state='Review required'] { border-inline-start-color: var(--sa-sev-major, var(--color-warning)); }
+.hy-boq__tiles a[data-state='Passed'] { border-inline-start-color: var(--sa-ok, var(--color-success)); }
+.hy-boq__tiles a:hover { background: var(--sa-sunk, var(--color-background-muted)); }
+.hy-boq__tlabel { font-size: 12px; color: var(--sa-muted, var(--color-text-secondary)); }
+.hy-boq__tvalue { font-size: 18px; font-weight: 600; overflow-wrap: break-word; color: var(--sa-ink, var(--color-text-primary)); }
+.hy-boq__tstate { font-size: 12px; color: var(--sa-ink-2, var(--color-text-secondary)); }
+
+.hy-boq__sections, .hy-boq__sheets { flex-wrap: wrap; margin-top: 0; }
+.hy-boq__nfail { margin-inline-start: 4px; font-style: normal; font-size: 11px; padding: 0 5px; border-radius: 8px;
+  color: var(--sa-sev-critical, var(--color-error)); background: var(--sa-sev-critical-bg, var(--color-background-muted)); }
+
+.hy-boq__checks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.hy-boq__checks > li { padding: 10px 12px; border-radius: 8px; background: var(--sa-surface, var(--color-background-surface)); border: 1px solid var(--sa-line, var(--color-border)); min-width: 0; }
+.hy-boq__chead { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; }
+.hy-boq__cid { font-weight: 600; }
+.hy-boq__cmsg { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; }
+.hy-boq__sev { font-size: 12px; padding: 0 6px; border-radius: 4px; color: var(--sa-sev-major, var(--color-text-warning)); background: var(--sa-sev-major-bg, var(--color-background-muted)); }
+.hy-boq__sev[data-sev='Critical'] { color: var(--sa-sev-critical, var(--color-text-danger)); background: var(--sa-sev-critical-bg, var(--color-background-muted)); }
+.hy-boq__sev[data-sev='Minor'] { color: var(--sa-sev-minor, var(--color-text-warning)); background: var(--sa-sev-minor-bg, var(--color-background-muted)); }
+.hy-boq__formula { margin: 6px 0 0; font-size: 13px; color: var(--sa-muted, var(--color-text-secondary)); overflow-wrap: anywhere; }
+.hy-boq__formula code { color: var(--sa-ink-2, var(--color-text-primary)); }
+.hy-boq__inputs { display: flex; flex-wrap: wrap; gap: 6px 12px; margin: 6px 0 0; font-size: 13px; }
+.hy-boq__input { display: inline-flex; gap: 6px; align-items: center; min-width: 0; max-width: 100%; }
+.hy-boq__iref { color: var(--sa-muted, var(--color-text-secondary)); overflow-wrap: anywhere; }
+.hy-boq__cell { font-size: 12px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; color: var(--sa-link, var(--color-text-accent)); }
+button.hy-boq__cell { cursor: pointer; background: var(--sa-link-tint, var(--color-background-surface)); border: 1px solid var(--sa-line, var(--color-border)); font-family: var(--sa-font-mono, ui-monospace, monospace); }
+button.hy-boq__cell:hover { border-color: var(--sa-link, var(--color-border-focus)); }
+
+.hy-boq__sec { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.hy-boq__strip { margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.hy-boq__bar { position: relative; height: 18px; border-radius: 4px; overflow: hidden; background: var(--sa-sunk-2, var(--color-background-muted)); }
+.hy-boq__bar .hy-boq__cov, .hy-boq__bar .hy-boq__gap { position: absolute; top: 0; bottom: 0; }
+.hy-boq__cov { background: var(--sa-ok, var(--color-success)); opacity: .55; }
+.hy-boq__gap { background: var(--sa-sev-critical, var(--color-error)); }
+.hy-boq__strip figcaption { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--sa-muted, var(--color-text-secondary)); }
+.hy-boq__legend { display: inline-flex; gap: 6px; align-items: center; }
+.hy-boq__legend i, .hy-boq__legend b { display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
+.hy-boq__gaps { margin: 0; padding-inline-start: 18px; font-size: 13px; color: var(--sa-sev-critical, var(--color-text-danger)); }
+
+.hy-boq__scroll { overflow-x: auto; max-width: 100%; border: 1px solid var(--sa-line, var(--color-border)); border-radius: 8px; background: var(--sa-surface, var(--color-background-surface)); }
+.hy-boq__table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.hy-boq__table caption { text-align: start; padding: 8px 10px; font-weight: 600; color: var(--sa-ink, var(--color-text-primary)); }
+.hy-boq__table th, .hy-boq__table td { padding: 6px 10px; border-top: 1px solid var(--sa-line, var(--color-border)); text-align: start; white-space: nowrap; vertical-align: top; }
+.hy-boq__table th { font-weight: 600; color: var(--sa-muted, var(--color-text-secondary)); background: var(--sa-sunk, var(--color-background-muted)); }
+.hy-boq__table .hy-boq__num { text-align: end; font-variant-numeric: tabular-nums; }
+.hy-boq__table td.hy-boq__desc { white-space: normal; min-width: 220px; max-width: 420px; }
+.hy-boq__clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.hy-boq__table tr[data-state='Failed'] td { background: var(--sa-sev-critical-bg, var(--color-background-muted)); }
+.hy-boq__table tr[data-flag='true'] td { background: var(--sa-sev-major-bg, var(--color-background-muted)); }
+.hy-boq__flag { display: inline-block; margin-inline-end: 4px; font-size: 12px; padding: 0 6px; border-radius: 4px; color: var(--sa-sev-major, var(--color-text-warning)); border: 1px solid currentColor; }
+@media (max-width: 639px) {
+  .hy-boq__tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .hy-boq__tvalue { font-size: 15px; }
+  .hy-boq__table td.hy-boq__desc { min-width: 180px; }
+}
+/* G2: cell evidence picture (office-kit render) in the evidence viewer */
+.hy-cellview__fig { position: relative; margin: 0; width: 100%; max-width: 1100px; background: var(--sa-surface, var(--color-background-surface)); }
+.hy-cellview__fig img { display: block; width: 100%; height: auto; }
+.hy-cellview__box { position: absolute; box-sizing: border-box; border: 3px solid var(--sa-highlight, var(--color-warning)); border-radius: 2px; pointer-events: none; }
+.hy-cellview__note { margin: 0; font-size: 12px; color: var(--sa-muted, var(--color-text-secondary)); align-self: stretch; }
+@media (max-width: 639px) {
+  .hy-cellview__box { border-width: 2px; }
+}

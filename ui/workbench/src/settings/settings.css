@@ -1,0 +1,35 @@
+/* t12 Settings modal, after Hyperion SettingsRoot (1080x700 panel, nav rail + content). */
+.hy-set { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; }
+.hy-set__mask { position: absolute; inset: 0; background: rgb(0 0 0 / 0.32); }
+.hy-set__panel { position: relative; display: grid; grid-template-columns: 220px 1fr; width: min(1080px, calc(100vw - 48px)); height: min(700px, calc(100vh - 48px));
+  background: var(--color-background-surface); color: var(--color-text-primary); border-radius: 16px; overflow: hidden; box-shadow: 0 24px 64px rgb(0 0 0 / 0.24); }
+.hy-set__nav { background: var(--color-background-body); padding: 20px 12px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.hy-set__title { font-weight: 600; font-size: 16px; padding: 0 8px; }
+.hy-set__navlist { display: flex; flex-direction: column; gap: 2px; }
+.hy-set__navcell { text-align: left; border: 0; background: transparent; color: inherit; font: inherit; font-size: 14px; padding: 8px; border-radius: 8px; cursor: pointer; }
+.hy-set__navcell:hover { background: rgb(127 127 127 / 0.10); }
+.hy-set__navcell[aria-current='true'] { background: rgb(127 127 127 / 0.16); font-weight: 600; }
+.hy-set__content { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.hy-set__head { display: flex; justify-content: flex-end; padding: 12px 12px 0; }
+.hy-set__close { border: 0; background: transparent; color: inherit; width: 32px; height: 32px; border-radius: 8px; cursor: pointer; font-size: 14px; }
+.hy-set__close:hover { background: rgb(127 127 127 / 0.12); }
+.hy-set__options { flex: 1; overflow-y: auto; padding: 4px 32px 32px; }
+.hy-set__section { display: flex; flex-direction: column; }
+.hy-set__row { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 16px 0; border-bottom: 1px solid var(--color-border); }
+.hy-set__label { display: flex; flex-direction: column; gap: 2px; font-size: 14px; min-width: 0; }
+.hy-set__label small { color: var(--color-text-secondary); font-size: 12.5px; }
+.hy-set__stepper { display: inline-flex; align-items: center; gap: 8px; }
+.hy-set__stepper button { width: 32px; height: 32px; border-radius: 8px; border: 1px solid rgb(127 127 127 / 0.3); background: transparent; color: inherit; font-size: 16px; cursor: pointer; }
+.hy-set__stepper button:disabled { opacity: 0.4; cursor: default; }
+.hy-set__stepper output { min-width: 48px; text-align: center; font-variant-numeric: tabular-nums; font-size: 14px; }
+.hy-set__err { color: var(--color-error); font-size: 12.5px; flex-basis: 100%; margin: 0; }
+@media (max-width: 639px) {
+  .hy-set__panel { grid-template-columns: 1fr; grid-template-rows: auto 1fr; width: 100vw; height: 100dvh; border-radius: 0; }
+  .hy-set__nav { flex-direction: row; align-items: center; padding: 12px; overflow-x: auto; }
+  .hy-set__navlist { flex-direction: row; }
+  .hy-set__content { position: relative; }
+  .hy-set__head { position: absolute; top: -52px; right: 8px; padding: 0; }
+  .hy-set__options { padding: 4px 16px 24px; }
+}
+/* Font size row: scales only the assistant's conversation (Hyperion: "Only affects conversation content"). */
+.hy-ask__turns { zoom: var(--hy-conv-scale, 1); }

@@ -7,8 +7,21 @@
 import {useEffect, useRef, useState} from 'react';
 import {bboxToViewport, type Rect} from './geometry';
 import {formatSource, type EvidenceSource} from './source';
+import {dprUrl} from '../data/api';
+import {cellImageUrl, loadCell, outlineBox, refLabel, type BoqCell} from '../review/boq';
+import {shortDocName} from "../review/sources";
 
-export const docUrl = (docId: string) => `/api/dpr/doc/${encodeURIComponent(docId)}`;
+export const docUrl = (docId: string) => dprUrl(`/doc/${encodeURIComponent(docId)}`);
+/** The same PDF at the cited page, for the browser's own viewer (#page is 1-based). */
+export const pageUrl = (docId: string, page: number) => `${docUrl(docId)}#page=${Math.max(1, Math.round(page) || 1)}`;
+/** Open the cited page in a separate browser window (falls back to a tab if popups are blocked). */
+export function openPdfWindow(docId: string, page: number) {
+  const url = pageUrl(docId, page);
+  // No 'noopener' feature here: with it window.open returns null and a blocked popup could not be detected.
+  const w = window.open(url, `saarthi-pdf-${docId}`, 'popup=yes,width=980,height=1100');
+  if (w) w.opener = null;
+  else window.open(url, '_blank', 'noopener');
+}
 
 type PageView = {n: number; width: number; height: number; canvas: HTMLCanvasElement};
 
@@ -22,14 +35,15 @@ export async function loadPdfjs() {
 /** One fetch per document: StrictMode re-runs and reopened chips reuse the bytes (last 4 docs kept). */
 const docCache = new Map<string, Promise<Uint8Array>>();
 function docBytes(docId: string): Promise<Uint8Array> {
-  let p = docCache.get(docId);
+  const key = docUrl(docId);  // per project: the same revision id under two projects is two urls
+  let p = docCache.get(key);
   if (!p) {
-    p = fetch(docUrl(docId)).then(r => {
+    p = fetch(key).then(r => {
       if (!r.ok) throw new Error(`Source page unavailable (HTTP ${r.status})`);
       return r.arrayBuffer();
     }).then(b => new Uint8Array(b));
-    p.catch(() => docCache.delete(docId));
-    docCache.set(docId, p);
+    p.catch(() => docCache.delete(key));
+    docCache.set(key, p);
     while (docCache.size > 4) docCache.delete(docCache.keys().next().value!);
   }
   return p;
@@ -52,7 +66,7 @@ export function EvidenceViewer({source, onClose}: {source: EvidenceSource; onClo
   const cited = useRef<HTMLDivElement>(null);
   const [pages, setPages] = useState<PageView[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const title = `${source.doc} · p. ${source.page}${source.printed && source.printed !== String(source.page) ? ` (printed ${source.printed})` : ''}`;
+  const title = `${shortDocName(source.doc)} · p. ${source.page}${source.printed && source.printed !== String(source.page) ? ` (printed ${source.printed})` : ''}`;
 
   useEffect(() => {
     const d = dlg.current;
@@ -113,6 +127,13 @@ export function EvidenceViewer({source, onClose}: {source: EvidenceSource; onClo
         <h2 id="hy-viewer-title" className="hy-viewer__title">{title}</h2>
         {source.cell ? <span className="hy-viewer__cell">{source.cell}</span> : null}
         {target && !box ? <span className="hy-viewer__note" role="note">whole page cited</span> : null}
+        {source.docId ? (
+          <a className="hy-viewer__open" href={pageUrl(source.docId, source.page)} target="_blank" rel="noopener noreferrer"
+            title="Open this PDF in a new window at the cited page"
+            onClick={e => { e.preventDefault(); openPdfWindow(source.docId!, source.page); }}>
+            <span aria-hidden="true">↗</span> <span className="hy-viewer__open-label">Open in new window</span>
+          </a>
+        ) : null}
         <button type="button" className="hy-viewer__close" aria-label="Close source viewer" onClick={() => dlg.current?.close()} autoFocus>
           ✕
         </button>
@@ -142,3 +163,57 @@ export function EvidenceViewer({source, onClose}: {source: EvidenceSource; onClo
 }
 
 export {formatSource};
+
+/** Open a cited workbook cell's picture in a separate browser window (falls back to a tab if popups are blocked). */
+export function openCellWindow(ref: string) {
+  const url = cellImageUrl(ref);
+  // Same as openPdfWindow: no 'noopener' feature, so a blocked popup is detected.
+  const w = window.open(url, `saarthi-cell-${ref.replace(/[^A-Za-z0-9]/g, '_')}`, 'popup=yes,width=1240,height=720');
+  if (w) w.opener = null;
+  else window.open(url, '_blank', 'noopener');
+}
+
+/**
+ * Spec 14 G2 (AC14.17): a BOQ citation opens DSH office-kit's picture of the cited Sheet!range from the consultant
+ * workbook, with the cited cell outlined. The picture is display only; every number still comes from the BOQ tools.
+ */
+export function CellViewer({cellRef, onClose}: {cellRef: string; onClose: () => void}) {
+  const dlg = useRef<HTMLDialogElement>(null);
+  const [cell, setCell] = useState<BoqCell | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    const d = dlg.current;
+    if (d && !d.open) d.showModal();
+  }, []);
+  useEffect(() => {
+    let on = true;
+    void loadCell(cellRef).then(c => { if (!on) return; if ('error' in c) setError(c.error); else setCell(c); });
+    return () => { on = false; };
+  }, [cellRef]);
+  return (
+    <dialog ref={dlg} className="hy-viewer hy-cellview" aria-labelledby="hy-cellview-title" onClose={onClose} onClick={e => e.target === dlg.current && dlg.current?.close()}>
+      <div className="hy-viewer__head">
+        <h2 id="hy-cellview-title" className="hy-viewer__title">{refLabel(cellRef)}</h2>
+        {cell ? <span className="hy-viewer__cell">{cell.sheet}!{cell.range}</span> : null}
+        <a className="hy-viewer__open" href={cellImageUrl(cellRef)} target="_blank" rel="noopener noreferrer"
+          title="Open this cell picture in a new window" onClick={e => { e.preventDefault(); openCellWindow(cellRef); }}>
+          <span aria-hidden="true">↗</span> <span className="hy-viewer__open-label">Open in new window</span>
+        </a>
+        <button type="button" className="hy-viewer__close" aria-label="Close cell viewer" onClick={() => dlg.current?.close()} autoFocus>✕</button>
+      </div>
+      <div className="hy-viewer__body" aria-busy={!cell && !error}>
+        {error ? <p role="alert">Could not render the cell: {error}</p> : null}
+        {!cell && !error ? <p>Rendering {refLabel(cellRef)} with LibreOffice…</p> : null}
+        {cell ? (
+          <>
+            <figure className="hy-cellview__fig" aria-label={`${refLabel(cellRef)} in ${cell.sheet}!${cell.range} (cited cell outlined)`}>
+              <img src={cell.image} alt={`${cell.sheet} ${cell.range}`} width={cell.width} height={cell.height} />
+              <span className="hy-cellview__box" style={outlineBox(cell)} />
+            </figure>
+            <p className="hy-cellview__note">Saved values of the consultant workbook, drawn by {cell.engine}. The BOQ tab quotes the same saved values.</p>
+          </>
+        ) : null}
+      </div>
+    </dialog>
+  );
+}

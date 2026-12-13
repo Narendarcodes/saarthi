@@ -92,6 +92,14 @@ Off by default (CI and plain `npm run dev` stay model-free on the deterministic 
 
 The model chooses read-only `dpr_*` tool calls (`server/llm-ask.mjs`), run through this bridge with project and
 edition forced from env. It must cite source ids minted from tool results; a sentence without one renders UNVERIFIED.
+A model outside this network (for example Mistral's hosted API) runs only when both opt-ins are on: the Admin
+setting "Allow models outside this network" (`llm.allowRemote` in the settings file, `HYPERION_SETTINGS_FILE`, default
+`~/.saarthi-settings.json`) and `SAARTHI_ALLOW_REMOTE_LLM=1` in the server environment. The Python sidecar applies the
+same two-part rule when it drafts IRC requirements. Ask runs through the DSH `saarthi` preset when `SAARTHI_DSH_ROOT`
+points at a checkout with `node_modules` installed (else the direct `llm-ask.mjs` loop). Every answer line is checked
+against the tool results: a number the tools never returned marks the line Unverified ("Number not in the tool data").
+Keep the key outside the repo (the dev box loads it from a chmod 600 env file); never commit it.
+
 Behind an HTTP proxy, Node's fetch needs `NODE_USE_ENV_PROXY=1`. The dev log prints `[ask-llm] model chose tool ...`.
 
 ## Not done yet (next steps per UI-PLAN build order)

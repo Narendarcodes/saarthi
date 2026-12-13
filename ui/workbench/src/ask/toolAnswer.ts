@@ -7,6 +7,7 @@ import type {AnswerPart} from './answerRegistry';
 import type {EvidenceSource} from '../evidence/EvidenceChip';
 import {toSource, type SnapshotFinding} from '../data/lineage.ts';
 import type {FindingSeverity} from '../evidence/severity';
+import {resultOf} from '../review/areas.ts';
 
 export type AskContext = {project: string | null; edition: string};
 export type ToolCall = {name: 'dpr_findings' | 'dpr_standards_search' | 'dpr_evidence_search'; args: Record<string, unknown>};
@@ -40,10 +41,19 @@ export function toParts(call: ToolCall, result: unknown): AnswerPart[] {
     const parts: AnswerPart[] = [];
     const sourced = sorted.filter(f => f.evidence.length > 0 && !f.lineage_problem);
     if (sourced.length) {
+      // Spec 01 AC1.12: a direct one-line answer first, from the same rows (counted, not written by a model).
+      // Counted the same way as the dashboard (Failed + Needs review), so the numbers agree everywhere.
+      const open = sourced.filter(f => ['Failed', 'Needs review'].includes(resultOf(f.state)));
+      const failed = open.filter(f => resultOf(f.state) === 'Failed').length;
+      const first = open[0] ?? sourced[0];
+      parts.push({kind: 'EvidenceCard', title: 'Answer', text: open.length
+        ? `${open.length} check${open.length === 1 ? '' : 's'} need your decision: ${failed} failed, ${open.length - failed} need review. Start with ${first.rule_id}: ${first.title}.`
+        : `No check failed. ${sourced.length} check${sourced.length === 1 ? '' : 's'} are open for your decision.`,
+        sources: dedupe(first.evidence.map(toSource)).slice(0, 2)});
       parts.push({
         kind: 'FindingList',
-        items: sourced.map(f => ({id: f.id.slice(0, 8), severity: SEV[f.severity] ?? 'Advisory', text: `${f.state} · ${f.rule_id} ${f.title}`})),
-        sources: dedupe(sourced.flatMap(f => f.evidence.map(toSource))).slice(0, 8),
+        items: (open.length ? open : sourced).slice(0, 6).map(f => ({id: f.rule_id, severity: SEV[f.severity] ?? 'Advisory', text: `${f.state === 'FAIL' ? 'Failed' : f.state} · ${f.title}`})),
+        sources: dedupePages((open.length ? open : sourced).slice(0, 6).flatMap(f => f.evidence.map(toSource))).slice(0, 6),
       });
     }
     for (const f of sorted.filter(f => !sourced.includes(f))) {
@@ -78,4 +88,10 @@ function dedupe(s: EvidenceSource[]): EvidenceSource[] {
     seen.add(k);
     return true;
   });
+}
+
+/** One chip per document page (the cell label is in the check row already). */
+function dedupePages(s: EvidenceSource[]): EvidenceSource[] {
+  const seen = new Set<string>();
+  return s.filter(x => { const k = `${x.doc}|${x.page}`; if (seen.has(k)) return false; seen.add(k); return true; });
 }

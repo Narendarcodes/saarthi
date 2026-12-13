@@ -44,3 +44,10 @@ test('404: unknown id, missing file, traversal and non-uuid ids never reach the 
   }
   assert.deepEqual(seen, [ID, '00000000-0000-0000-0000-000000000000']);
 });
+
+test('owner 13 Dec 2026: a registered workbook is served with its own type (download), not as a PDF', async () => {
+  const {docContentType} = await import('../server/dpr-bridge.mjs');
+  assert.equal(docContentType('/x/a.pdf'), 'application/pdf');
+  assert.equal(docContentType('/x/Cost Estimate (R4).XLSX'), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  assert.equal(docContentType('/x/deck.pptx'), 'application/vnd.openxmlformats-officedocument.presentationml.presentation');
+});

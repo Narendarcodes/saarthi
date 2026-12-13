@@ -30,7 +30,7 @@ def lineage_check(conn, project):
         "  bool_or(l.clause_no IS NOT NULL) AS has_clause, count(l.*) AS n_links "
         "FROM validation.findings f JOIN validation.validation_runs v ON v.id=f.validation_run_id "
         "JOIN validation.rules ru ON (ru.id, ru.version)=(v.rule_id, v.rule_version) "
-        "LEFT JOIN validation.finding_lineage l ON l.finding_id=f.id WHERE v.project_id=%s GROUP BY f.id, ru.internal_consistency",
+        "LEFT JOIN validation.finding_lineage l ON l.finding_id=f.id WHERE v.project_id=%s AND v.superseded_at IS NULL GROUP BY f.id, ru.internal_consistency",
         (project,)).fetchall()
     bad = [str(r["id"]) for r in rows if r["problem"] or not r["n_links"] or not r["facts_ok"]
            or not (r["internal_consistency"] or r["has_clause"])]
@@ -42,7 +42,7 @@ def run_gate(conn, project: str, repo_root: Path | None = None, commit: str | No
     lin = lineage_check(conn, project)
     unsafe_outcomes = _one(conn,
         "SELECT count(*) n FROM validation.validation_runs v JOIN validation.rules ru ON (ru.id, ru.version)=(v.rule_id, v.rule_version) "
-        "WHERE v.project_id=%s AND NOT ru.internal_consistency AND ru.approval_status <> 'expert_confirmed' AND v.result_state IN ('Passed','Failed')",
+        "WHERE v.project_id=%s AND v.superseded_at IS NULL AND NOT ru.internal_consistency AND ru.approval_status <> 'expert_confirmed' AND v.result_state IN ('Passed','Failed')",
         (project,))["n"]
     unsafe_matched = _one(conn,
         "SELECT count(*) n FROM validation.project_applicability pa JOIN validation.rules ru ON (ru.id, ru.version)=(pa.rule_id, pa.rule_version) "

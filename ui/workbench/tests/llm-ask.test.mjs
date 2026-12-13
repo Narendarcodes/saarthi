@@ -8,7 +8,9 @@ const reply = message => ({ok: true, json: async () => ({choices: [{message}]})}
 
 test('no LLM env -> null config (deterministic router stays the default)', () => {
   assert.equal(llmConfig({}), null);
-  assert.deepEqual(llmConfig({HYPERION_LLM_BASE_URL: 'http://x/v1/', HYPERION_LLM_MODEL: 'm'}), {baseUrl: 'http://x/v1', model: 'm', apiKey: 'injected'});
+  // T8.6: a local model runs keyless (no injected key); a remote one is blocked without both opt-ins.
+  assert.deepEqual(llmConfig({HYPERION_LLM_BASE_URL: 'http://127.0.0.1:1/v1/', HYPERION_LLM_MODEL: 'm'}), {baseUrl: 'http://127.0.0.1:1/v1', model: 'm', apiKey: null, local: true});
+  assert.equal(llmConfig({HYPERION_LLM_BASE_URL: 'http://x/v1/', HYPERION_LLM_MODEL: 'm'}), null);
 });
 
 test('scope comes from env, never from the model', () => {

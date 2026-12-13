@@ -12,8 +12,9 @@
  *  - Owner decisions (6 Dec 01:29 IST): a single-document XDOC-02 check (a summary count vs its own rows)
  *    is Completeness, and TCS-06 (every TCS id exists in the drawing register) is Completeness.
  *  - No hand-written N/A cells: a cell with no source makes no claim.
- *  - A cell with no check is NOT CHECKED. It is drawn hatched with that text; it is never blank and
- *    never shown as a pass.
+ *  - A cell with no check is NOT CHECKED (never shown as a pass). Item 5 (owner 13 Dec 2026): the grid shows only rows
+ *    with at least one automated check (checkedRows); an empty cell in such a row is plain and neutral, and the rows
+ *    with no automated check are one counted line, "N documents for manual review" (manualReview).
  *  - Proposed rules (TCS-C*, XDOC-*, T2P-08..12) are not expert-approved yet; they count only when the
  *    officer turns on "Include proposed rules" (off by default).
  */
@@ -101,6 +102,10 @@ export type Coverage = {
   counted: number;
   excludedProposed: number;
   rowsWithoutCoverage: string[];
+  /** Item 5: rows with at least one automated check, in ROWS order (the only rows the grid draws). */
+  checkedRows: CoverageRow[];
+  /** Item 5: how many rows have no automated check (= rowsWithoutCoverage.length), for "N documents for manual review". */
+  manualReview: number;
 };
 
 export const cellKey = (rowId: string, family: FamilyId) => `${rowId}|${family}`;
@@ -132,8 +137,12 @@ export function buildCoverage(checks: Check[], opts: {includeProposed: boolean})
     if (cell.checks.length) cell.status = ORDER.find(r => cell.counts[r] > 0)!;
   }
   const rowsWithoutCoverage = ROWS.filter(r => FAMILIES.every(f => cells.get(cellKey(r.id, f.id))!.status === 'Not checked')).map(r => r.id);
-  return {rows: ROWS, cells, unplaced, counted, excludedProposed, rowsWithoutCoverage};
+  const checkedRows = ROWS.filter(r => !rowsWithoutCoverage.includes(r.id));
+  return {rows: ROWS, cells, unplaced, counted, excludedProposed, rowsWithoutCoverage, checkedRows, manualReview: rowsWithoutCoverage.length};
 }
+
+/** "1 document for manual review" / "N documents for manual review" (N from buildCoverage, never typed). */
+export const manualReviewLine = (n: number) => `${n} document${n === 1 ? '' : 's'} for manual review`;
 
 /** One-line plain-words summary of a cell, used as its text and accessible name. */
 export function cellSummary(cell: CoverageCell): string {

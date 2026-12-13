@@ -8,7 +8,7 @@ from pathlib import Path
 import psycopg
 import pytest
 
-from dbfixtures import make_dpr, make_standard, make_tcs
+from dbfixtures import make_dpr, make_standard, make_structure_table, make_tcs
 from hyperion_extract import db, registry, rules, rag, t2p, tcs, xdoc, findings, standards
 from hyperion_extract.adapters import GraniteDocling2BAdapter, XiaomiOCR0Adapter, LiveInferenceUnavailable
 from hyperion_extract.embed import HashingEmbedder
@@ -28,7 +28,7 @@ def conn(tmp_path_factory):
     dsn = psycopg.conninfo.make_conninfo(DSN, dbname=name)
     c = db.connect(dsn)
     assert db.migrate(c) == ["0001_core.sql", "0002_standards.sql", "0003_validation.sql", "0004_views_grants.sql",
-                              "0005_xdoc_module.sql"]
+                              "0005_xdoc_module.sql", "0006_supersede_runs.sql", "0007_ask_log.sql", "0008_project_setup.sql", "0009_kb_import.sql", "0010_jobs.sql", "0011_reviewer_id.sql"]
     assert db.migrate(c) == []
     yield c
     c.close()
@@ -117,6 +117,21 @@ def test_card_without_source_phrase_is_rejected(conn, world, tmp_path):
     conn.rollback()
 
 
+def test_ensure_cards_loads_only_new_cards(conn, world, tmp_path):
+    """A card added to schemas/rules after `rules load` is loaded by the next validate (ensure_cards); a loaded card is
+    left alone, and a clause card without its source phrase is skipped, not loaded."""
+    good = {"id": "XDOC-ENS-01", "version": "1", "module": "XDOC", "title": "new card", "code_ref": "x", "internal_consistency": True}
+    bad = {"id": "T2P-98", "version": "1", "module": "T2P", "title": "invented", "code_ref": "x", "internal_consistency": False,
+           "standard_id": "IRC:37", "edition": "IRC:37-2018", "clause_no": "4.2.2", "evidence_phrases": ["a minimum annual growth rate of 7 per cent"]}
+    (tmp_path / "XDOC-ENS-01.json").write_text(json.dumps(good))
+    (tmp_path / "T2P-98.json").write_text(json.dumps(bad))
+    assert rules.ensure_cards(conn, tmp_path) == ["XDOC-ENS-01"]
+    assert rules.ensure_cards(conn, tmp_path) == []
+    ids = {r["id"] for r in conn.execute("SELECT id FROM validation.rules WHERE id IN ('XDOC-ENS-01','T2P-98')").fetchall()}
+    assert ids == {"XDOC-ENS-01"}
+    conn.rollback()
+
+
 def test_t2p_and_lineage(conn, world):
     res = t2p.run(conn, PID)
     tcs_res = tcs.run(conn, PID)
@@ -161,12 +176,83 @@ def test_xdoc_rules_on_synthetic_project(conn, world, tmp_path):
     st = {}
     for x in res:
         st.setdefault(conn.execute("SELECT rule_id FROM validation.validation_runs WHERE id=%s", (x["run_id"],)).fetchone()["rule_id"], []).append(x["state"])
-    assert st == {"TCS-C7": ["Failed"], "XDOC-01": ["Failed"], "XDOC-02": ["Failed", "Passed"]}
+    assert st == {"TCS-C7": ["Failed"], "XDOC-01": ["Failed"], "XDOC-02": ["Failed", "Passed"], "XDOC-SCH-01": ["Not evaluated"]}
     assert findings.lineage_violations(conn, pid) == []
     e = registry.register_document(conn, "XDOC-EMPTY", make_tcs(tmp_path / "e.pdf", sched[:1]), "tcs_schedule", "R0")
     empty = xdoc.run(conn, "XDOC-EMPTY")
     assert e["revision_id"] and {x["state"] for x in empty} == {"Not evaluated"} and all(x["finding_id"] is None for x in empty)
     conn.rollback()
+
+
+def test_xdoc_sch01_dpr_vs_schedule_from_text_layer(conn, world, tmp_path, monkeypatch):
+    """XDOC-SCH-01 (owner 13 Dec 2026): the structure tables are read from the PDFs on a normal validate, one finding
+    per structure type, the DPR fact first and the Schedule fact second (page + bbox), and a re-run reads nothing twice."""
+    pid = "SCH-PRJ"
+    mr = make_structure_table(tmp_path / "mr.pdf", "dpr", [(1, "Box Culvert", "95 Nos."), (2, "Flyover", "02 Nos.")])
+    sb = make_structure_table(tmp_path / "sb.pdf", "schedule", [(1, "Flyover", "02"), (2, "Box Culverts", "92"), (3, "ROB", "-")])
+    for path, dt in ((mr, "main_report"), (sb, "schedule_b")):
+        r = registry.register_document(conn, pid, path, dt, "R0")
+        registry.ingest_revision(conn, r["revision_id"], embedder=world["emb"])
+    conn.commit()
+    T.run_tool(conn, "dpr_validate", {"project": pid})
+    got = [f for f in T.run_tool(conn, "dpr_findings", {"project": pid})["findings"] if f["rule_id"] == "XDOC-SCH-01"]
+    by_state = sorted((f["state"], f["message"]) for f in got)
+    assert by_state == [("Failed", "Box Culvert: DPR Main Report Table 9-9 states 95 Nos.; Schedule B para 1.1 states 92"),
+                        ("Passed", "Flyover: DPR Main Report Table 9-9 states 02 Nos.; Schedule B para 1.1 states 02")]
+    box = next(f for f in got if f["state"] == "Failed")
+    assert [e["document"] for e in box["evidence"]] == ["mr.pdf", "sb.pdf"]
+    assert all(e["pdf_page_index"] == 0 and e["bbox"] and e["fact_status"] == "verified" and e["extraction_mode"] == "live" for e in box["evidence"])
+    assert box["lineage_problem"] is None
+    n = conn.execute("SELECT count(*) n FROM core.fact_current WHERE project_id=%s AND parameter_code='xdoc.structure_count'", (pid,)).fetchone()["n"]
+    T.run_tool(conn, "dpr_validate", {"project": pid})
+    assert conn.execute("SELECT count(*) n FROM core.fact_current WHERE project_id=%s AND parameter_code='xdoc.structure_count'", (pid,)).fetchone()["n"] == n == 5
+    assert len([f for f in T.run_tool(conn, "dpr_findings", {"project": pid})["findings"] if f["rule_id"] == "XDOC-SCH-01"]) == 2
+    conn.commit()
+
+
+def test_xdoc_sch01_locator_finds_differently_captioned_table(conn, world, tmp_path, monkeypatch):
+    """Locator (owner 13 Dec 2026): with a model allowed (mocked here), a DPR table whose caption the caption path does
+    not know is still read; the model's page/row answer is provenance in computed.located_by, the counts are the
+    printed ones, and the retrieval hits name pages of the document."""
+    import json as _json
+    import pymupdf
+    from hyperion_extract import locator as L
+    pid = "SCH-LOC"
+    doc = pymupdf.open()
+    p = doc.new_page(width=595, height=842)
+    p.insert_text((50, 60), "Table 3-1 Bridges and culverts to be built under the project", fontsize=10)
+    xs, y, h = [60, 120, 300, 400], 80, 18
+    for i, row in enumerate([["Sl.", "Structure", "Total"], ["1", "Box Culvert", "95 Nos."], ["2", "Flyover", "02 Nos."]]):
+        for j, cell in enumerate(row):
+            p.draw_rect(pymupdf.Rect(xs[j], y + i * h, xs[j + 1], y + (i + 1) * h), color=(0, 0, 0), width=0.8)
+            p.insert_text((xs[j] + 3, y + i * h + 12), cell, fontsize=9)
+    doc.save(str(tmp_path / "mr.pdf"))
+    sb = make_structure_table(tmp_path / "sb.pdf", "schedule", [(1, "Flyover", "02"), (2, "Box Culverts", "92")])
+    for path, dt in ((tmp_path / "mr.pdf", "main_report"), (sb, "schedule_b")):
+        r = registry.register_document(conn, pid, path, dt, "R0")
+        registry.ingest_revision(conn, r["revision_id"], embedder=world["emb"])
+    conn.commit()
+
+    def fake(messages):
+        user = messages[-1]["content"]
+        if "Document: DPR Main Report" in user:
+            return _json.dumps({"found": True, "page": 1, "table_label": "Table 3-1",
+                                "rows": [{"label": "Box Culvert", "type": "Box Culvert"}, {"label": "Flyover", "type": "Flyover"}]})
+        return _json.dumps({"found": True, "page": 1, "table_label": "1.1",
+                            "rows": [{"label": "Flyover", "type": "Flyover"}, {"label": "Box Culverts", "type": "Box Culvert"}]})
+    monkeypatch.setattr(L, "default_llm", lambda: (fake, None))
+    monkeypatch.setattr(L, "model_name", lambda: "mock-model")
+    T.run_tool(conn, "dpr_validate", {"project": pid})
+    got = [f for f in T.run_tool(conn, "dpr_findings", {"project": pid})["findings"] if f["rule_id"] == "XDOC-SCH-01"]
+    assert sorted((f["state"], f["message"]) for f in got) == [
+        ("Failed", "Box Culvert: DPR Main Report Table 3-1 states 95 Nos.; Schedule B para 1.1 states 92"),
+        ("Passed", "Flyover: DPR Main Report Table 3-1 states 02 Nos.; Schedule B para 1.1 states 02")]
+    comp = [r["computed"] for r in conn.execute("SELECT computed FROM validation.validation_runs WHERE project_id=%s AND rule_id='XDOC-SCH-01'", (pid,)).fetchall()]
+    lb = comp[0]["located_by"]
+    assert lb["dpr"]["located_by"] == "llm" and lb["schedule"]["located_by"] == "llm" and lb["dpr"]["model"] == "mock-model"
+    assert lb["dpr"]["page"] == 1 and lb["dpr"]["table"] == "Table 3-1" and lb["schedule"]["table"] == "para 1.1"
+    assert lb["dpr"]["retrieval"][0]["page"] == 1 and lb["dpr"]["retrieval"][0]["via"].startswith("postgres-fts")
+    conn.commit()
 
 
 def test_finding_without_fact_link_is_rejected(conn, world):
@@ -228,6 +314,30 @@ def test_tools_review_is_append_only_and_validated(conn, world):
     with pytest.raises(psycopg.errors.RaiseException):
         conn.execute("DELETE FROM validation.review_decisions")
     conn.rollback()
+
+
+def test_t87_review_records_reviewer_id(conn, world):
+    # Spec 08 T8.7 (AC8.7): the signed-in user's id is stored with the decision; none when sign-in is off.
+    fid = str(T.run_tool(conn, "dpr_findings", {"project": PID})["findings"][0]["id"])
+    T.run_tool(conn, "dpr_review", {"finding_id": fid, "action": "comment", "reviewer": "Asha Rao", "reviewer_id": "asha"})
+    T.run_tool(conn, "dpr_review", {"finding_id": fid, "action": "comment", "reviewer": "Desk officer"})
+    h = T.run_tool(conn, "dpr_review_history", {"finding_id": fid})
+    rows = h["decisions"] if isinstance(h, dict) and "decisions" in h else h
+    got = [(d["reviewer"], d["reviewer_id"]) for d in rows][-2:]
+    assert got == [("Asha Rao", "asha"), ("Desk officer", None)]
+    T.run_tool(conn, "dpr_requirement_review", {"req_id": "T87-1", "action": "accept", "reviewer": "Asha Rao", "reviewer_id": "asha"})
+    dec = T.run_tool(conn, "dpr_requirement_decisions", {})
+    assert "asha" in json.dumps(dec, default=str)
+
+
+def test_w1f_review_is_project_checked(conn, world):
+    # T8.5 follow-up: a finding id from another project neither reads nor writes under that project.
+    fid = str(T.run_tool(conn, "dpr_findings", {"project": PID})["findings"][0]["id"])
+    assert T.run_tool(conn, "dpr_review_history", {"finding_id": fid, "project": "NOT-" + PID})["count"] == 0
+    assert T.run_tool(conn, "dpr_review_history", {"finding_id": fid, "project": PID})["count"] >= 1
+    with pytest.raises(T.ToolError, match="is not in project"):
+        T.run_tool(conn, "dpr_review", {"finding_id": fid, "action": "comment", "reviewer": "x", "project": "NOT-" + PID})
+    T.run_tool(conn, "dpr_review", {"finding_id": fid, "action": "comment", "reviewer": "x", "project": PID})
 
 
 def test_tools_inputs_status_and_unknown(conn, world):
@@ -385,3 +495,59 @@ def test_document_path_registered_only(conn, world):
     t2p.run(conn, PID)
     ev = [e for f in export_workbench(conn, PID)["findings"] for e in f["evidence"]]
     assert ev and all(e["doc_id"] for e in ev if e["document"])
+
+
+def test_revalidate_supersedes_instead_of_appending(conn, world):
+    """P0-1: running dpr_validate twice must not double the findings, and officer decisions carry over."""
+    first = T.run_tool(conn, "dpr_validate", {"project": PID})
+    live = T.run_tool(conn, "dpr_findings", {"project": PID})["findings"]
+    keys = [(f["rule_id"], f["rule_version"], f["message"]) for f in live]
+    assert len(keys) == len(set(keys)) and len(live) == len(first["finding_ids"])
+    target = live[0]
+    T.run_tool(conn, "dpr_review", {"finding_id": str(target["id"]), "action": "accept", "reviewer": "test"})
+    T.run_tool(conn, "dpr_validate", {"project": PID})
+    again = T.run_tool(conn, "dpr_findings", {"project": PID})["findings"]
+    assert len(again) == len(live)
+    same = [f for f in again if (f["rule_id"], f["rule_version"], f["message"]) == keys[0]]
+    assert same and same[0]["review_status"] == "accepted"
+    assert G.lineage_check(conn, PID)["findings"] == len(again)
+
+
+def test_search_rows_carry_openable_doc_ids(conn, world):
+    """P0-2: every evidence / standards / fact row the Ask panel turns into a chip carries a doc_id the
+    /api/dpr/doc route can open (a registered revision or a registered standard edition)."""
+    ev = T.run_tool(conn, "dpr_evidence_search", {"project": PID, "query": "carriageway width"})
+    std = T.run_tool(conn, "dpr_standards_search", {"query": "design period", "edition": "IRC:37-2018"})
+    fx = T.run_tool(conn, "dpr_facts", {"project": PID})
+    rows = (ev.get("results") or []) + (std.get("results") or []) + fx["facts"][:5]
+    assert rows
+    for r in rows:
+        assert r.get("doc_id"), r
+        assert T.document_path(conn, r["doc_id"])
+
+
+def test_r1_rerun_keeps_cross_document_results(conn, world, tmp_path):
+    """R1 (owner 13 Dec 2026): the workbench re-run (dpr_validate) supersedes all old results, so it must re-run XDOC /
+    TCS-C7 too; "VUP count: Schedule B 3 vs Main Report 4" stays Failed after a second re-run."""
+    pid = "R1-PRJ"
+    sched = [{"sr": 1, "from": "0+000", "to": "1+000", "length": "1000", "tcs_id": "TCS-1"}]
+    r = registry.register_document(conn, pid, make_tcs(tmp_path / "r1.pdf", sched), "tcs_schedule", "R0")
+    registry.ingest_revision(conn, r["revision_id"], embedder=world["emb"])
+    for k, code, v in (("s1", "tcs.row", sched[0]),
+                       ("t1", "xdoc.structure_total", {"type": "VUP", "count": "3", "doc": "schedule_b"}),
+                       ("t2", "xdoc.structure_total", {"type": "VUP", "count": "4", "doc": "main_report"}),
+                       ("r1", "xdoc.tcs_ref_row", {"table": "drain", "from": "0+000", "to": "1+000", "tcs_id": "TCS-1"})):
+        add_manual_fact(conn, pid, r["revision_id"], 0, k, k, code, json.dumps(v))
+    conn.commit()
+
+    def live():
+        return {(f["rule_id"], f["state"]) for f in T.run_tool(conn, "dpr_findings", {"project": pid})["findings"]}
+    T.run_tool(conn, "dpr_validate", {"project": pid})
+    first = live()
+    T.run_tool(conn, "dpr_validate", {"project": pid})
+    second = live()
+    assert ("XDOC-01", "Failed") in first and ("XDOC-01", "Failed") in second
+    assert {rule for rule, _ in second} >= {"TCS-01", "XDOC-01", "TCS-C7"}
+    msgs = [f["message"] for f in T.run_tool(conn, "dpr_findings", {"project": pid})["findings"] if f["rule_id"] == "XDOC-01"]
+    assert len(msgs) == len(set(msgs)) and any("3" in m and "4" in m for m in msgs)
+    conn.commit()

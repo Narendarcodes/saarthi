@@ -4,11 +4,46 @@
 // from env) and writes sentences that must cite source ids (S1..Sn) minted from tool results.
 // A sentence with no valid source id becomes an unsourced part, which the UI renders as UNVERIFIED.
 
-export function llmConfig(env = process.env) {
-  const baseUrl = env.HYPERION_LLM_BASE_URL, model = env.HYPERION_LLM_MODEL;
-  if (!baseUrl || !model) return null;
-  return {baseUrl: baseUrl.replace(/\/+$/, ''), model, apiKey: env.HYPERION_LLM_API_KEY || 'injected'};
+import {llmFor} from './llm-providers.mjs';
+import {groundParts} from './quoted-numbers.mjs';
+
+/** t11: the Ask model = settings llm.routes.ask (the HYPERION_LLM_* env is the base layer), key from credentials. */
+export function llmConfig(env = process.env, job = 'ask') {
+  return llmState(env, job).cfg;
 }
+/** cfg (or null) plus why there is none: 'REMOTE_LLM_BLOCKED' or null (nothing set up). Never throws. */
+export function llmState(env = process.env, job = 'ask') {
+  try {
+    const c = llmFor(job, {env});
+    return {cfg: c ? {baseUrl: c.baseUrl, model: c.model, apiKey: c.apiKey, local: c.local} : null, blocked: null};
+  } catch (e) {
+    if (e?.code === 'REMOTE_LLM_BLOCKED') return {cfg: null, blocked: e.code, model: `${e.provider}/${e.model}`};
+    throw e;
+  }
+}
+/** Authorization header only when there is a key (a local model may have none). */
+export const authHeader = cfg => (cfg?.apiKey ? {authorization: `Bearer ${cfg.apiKey}`} : {});
+
+/**
+ * Spec 01 AC1.9: a cheap live check of the configured model (GET <base>/models with the key), cached 5 minutes,
+ * so the Ask header says "Connected" only when the model really answers. Never logs or returns the key.
+ */
+let probeCache = null;
+export async function probeLlm({cfg = llmConfig(), fetchImpl = fetch, now = Date.now(), ttlMs = 300_000} = {}) {
+  if (!cfg) return {ok: null, reason: null};
+  if (probeCache && probeCache.model === cfg.model && now - probeCache.at < ttlMs) return probeCache.result;
+  let result;
+  try {
+    const r = await fetchImpl(`${cfg.baseUrl}/models`, {redirect: 'error', headers: authHeader(cfg), signal: AbortSignal.timeout(8000)});
+    result = r.ok ? {ok: true, reason: null}
+      : {ok: false, reason: r.status === 401 || r.status === 403 ? `key rejected (${r.status})` : `model service answered ${r.status}`};
+  } catch (e) {
+    result = {ok: false, reason: `model service unreachable (${String(e?.name ?? 'error')})`};
+  }
+  probeCache = {model: cfg.model, at: now, result};
+  return result;
+}
+export const resetProbeCache = () => { probeCache = null; };
 
 const str = d => ({type: 'string', description: d});
 export const ASK_SYSTEM_PROMPT = () => SYSTEM;
@@ -56,8 +91,8 @@ export function mintSources(name, args, result, start) {
     if (!result || result.abstained || !result.results?.length) return {sources, digest: 'ABSTAINED: no source found.', next: n};
     for (const h of result.results.slice(0, 5)) {
       if (h.page == null) continue;
-      if (name === 'dpr_standards_search') add({doc: args.edition, page: h.page, cell: `cl. ${h.clause_no ?? '?'}`}, h.text);
-      else add({doc: h.document ?? `${args.project} evidence`, page: h.page + 1, printed: h.printed_page ?? null, cell: h.chunk_type, docId: h.doc_id ?? null}, h.text);
+      if (name === 'dpr_standards_search') add({doc: args.edition, page: h.page, cell: `cl. ${h.clause_no ?? '?'}`, docId: h.doc_id ?? null}, h.text);
+      else add({doc: h.document ?? `${args.project} evidence`, page: h.page + 1, printed: h.printed_page ?? null, cell: h.chunk_type, docId: h.doc_id ?? h.revision_id ?? null}, h.text);
     }
   } else if (name === 'dpr_findings') {
     for (const f of (result?.findings ?? []).slice(0, 12)) {
@@ -139,17 +174,22 @@ export async function askLlm(question, ctx, runTool, {cfg = llmConfig(), fetchIm
   const messages = [{role: 'system', content: SYSTEM}, {role: 'user', content: question}];
   const calls = [];
   let sources = {}, n = 0;
+  const results = [question];  // R3: what the model was given (question + tool results) for number grounding
+  let tokens = null;   // Spec 02 AC2.10: summed usage.total_tokens when the model reports it, else null
   for (let round = 0; round <= maxRounds; round++) {
     emit({type: 'STEP_STARTED', step: round === 0 ? 'Reading your question and choosing tools' : 'Reading tool results', round});
     const body = {model: cfg.model, messages, temperature: 0, ...(round < maxRounds ? {tools: LLM_TOOLS, tool_choice: 'auto'} : {})};
-    const r = await fetchImpl(`${cfg.baseUrl}/chat/completions`, {method: 'POST',
-      headers: {'content-type': 'application/json', authorization: `Bearer ${cfg.apiKey}`}, body: JSON.stringify(body)});
+    const r = await fetchImpl(`${cfg.baseUrl}/chat/completions`, {method: 'POST', redirect: 'error',
+      headers: {'content-type': 'application/json', ...authHeader(cfg)}, body: JSON.stringify(body)});
     if (!r.ok) throw new Error(`LLM HTTP ${r.status}: ${(await r.text()).slice(0, 200)}`);
-    const msg = (await r.json()).choices?.[0]?.message ?? {};
+    const reply = await r.json();
+    if (typeof reply?.usage?.total_tokens === 'number') tokens = (tokens ?? 0) + reply.usage.total_tokens;
+    const msg = reply.choices?.[0]?.message ?? {};
     const tcs = msg.tool_calls ?? [];
     if (!tcs.length) {
-      log(`[ask-llm] model=${cfg.model} final answer after ${calls.length} tool call(s)`);
-      const out = {model: cfg.model, calls, parts: [...toLlmParts(msg.content, sources), ...components], ...nextSteps(calls)};
+      const grounded = groundParts(toLlmParts(msg.content, sources), results);
+      log(`[ask-llm] model=${cfg.model} final answer after ${calls.length} tool call(s), ${grounded.flagged.length} unverified number(s)`);
+      const out = {model: cfg.model, tokens, calls, unverifiedNumbers: grounded.flagged, parts: [...grounded.parts, ...components], ...nextSteps(calls)};
       emit({type: 'STEP_FINISHED', step: 'Writing the answer', round});
       emit({type: 'RUN_FINISHED', ...out});
       return out;
@@ -168,6 +208,7 @@ export async function askLlm(question, ctx, runTool, {cfg = llmConfig(), fetchIm
         const env = await runTool(name, args);
         const minted = env?.ok ? mintSources(name, args, env.result, n) : {sources: {}, digest: `ERROR: ${env?.error ?? 'tool failed'}`, next: n};
         sources = {...sources, ...minted.sources}; n = minted.next; digest = minted.digest;
+        if (env?.ok) results.push(env.result, digest);
         calls.push({name, args, sourced: Object.keys(minted.sources).length, ok: !!env?.ok});
         const made = env?.ok ? componentsFor(name, env.result) : [];
         components.push(...made);

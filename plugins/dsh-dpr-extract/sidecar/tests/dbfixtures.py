@@ -36,6 +36,24 @@ def make_tcs(path: Path, rows) -> Path:
     return path
 
 
+def make_structure_table(path: Path, kind: str, rows) -> Path:
+    """A ruled structure-count table: kind 'dpr' (Table 9-9 caption, Structure | Total) or 'schedule'
+    (para 1.1 summary caption, Name of the Structure | Total Numbers). rows = [(sr, type, count)]."""
+    doc = pymupdf.open()
+    p = doc.new_page(width=595, height=842)
+    cap = ("Table 9-9 Proposed improvement to structures along project road" if kind == "dpr"
+           else "1.1 A summary of Culverts, Bridges and Structures shall be presented as follows:")
+    p.insert_text((50, 60), cap, fontsize=10)
+    hdr = ["Sr.", "Structure", "Total"] if kind == "dpr" else ["Sr. No.", "Name of the Structure", "Total Numbers"]
+    xs, y, h = [60, 120, 300, 400], 80, 18
+    for i, row in enumerate([hdr] + [[str(a), b, c] for a, b, c in rows]):
+        for j, cell in enumerate(row):
+            p.draw_rect(pymupdf.Rect(xs[j], y + i * h, xs[j + 1], y + (i + 1) * h), color=(0, 0, 0), width=0.8)
+            p.insert_text((xs[j] + 3, y + i * h + 12), cell, fontsize=9)
+    doc.save(str(path))
+    return path
+
+
 def make_standard(path: Path) -> Path:
     """A mini IRC:37-2018 look-alike carrying only the cards' own evidence phrases."""
     cards = {c["id"]: c for c in (json.loads(f.read_text()) for f in RULES.glob("*.json"))}

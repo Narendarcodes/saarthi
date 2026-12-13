@@ -10,11 +10,14 @@
  *  - look:      pupils follow the pointer (looks toward the user); rest pose looks at the composer
  *  - thinking:  speech bubble with three animated dots; eyes glance up
  *  - replying:  one small wave of the right arm and a hop when an answer lands
+ *  - reading:   eyes scan left to right along a line (the question is being read)
+ *  - searching: holds up a magnifying glass and moves it about (a review tool is running)
+ *  - writing:   scribbles with a pencil, eyes down (the answer is streaming)
  * prefers-reduced-motion: every keyframe is switched off in CSS and pointer tracking is not attached.
  */
 import {useEffect, useRef, useState, type CSSProperties} from 'react';
 
-export type SaarthiState = 'idle' | 'thinking' | 'replying';
+export type SaarthiState = 'idle' | 'reading' | 'searching' | 'thinking' | 'writing' | 'replying';
 
 const INK = '#1C1B18';
 const CAP = '#F2B705';
@@ -76,8 +79,9 @@ export function Saarthi({state = 'idle', size = 140, label = 'Saarthi assistant'
 }) {
   const ref = useRef<SVGSVGElement>(null);
   const reduced = useReducedMotion();
-  const rest = state === 'thinking' ? {x: 1.6, y: -1.8} : {x: -0.6, y: 1.4};
-  const gaze = useGaze(ref, !reduced && state !== 'thinking', rest);
+  const busy = state === 'thinking' || state === 'reading' || state === 'searching' || state === 'writing';
+  const rest = state === 'thinking' ? {x: 1.6, y: -1.8} : state === 'searching' ? {x: 2.2, y: 0.6} : state === 'writing' ? {x: 1.2, y: 2.2} : state === 'reading' ? {x: 0, y: 0.8} : {x: -0.6, y: 1.4};
+  const gaze = useGaze(ref, !reduced && !busy, rest);
   // Each new 'replying' entry replays the wave once (key bump restarts the CSS animation).
   const [waveKey, setWaveKey] = useState(0);
   const prev = useRef(state);
@@ -96,7 +100,7 @@ export function Saarthi({state = 'idle', size = 140, label = 'Saarthi assistant'
       height={size}
       viewBox="0 0 140 140"
       role="img"
-      aria-label={state === 'thinking' ? `${label}, working` : label}
+      aria-label={busy ? `${label}, working` : label}
     >
       {/* ground shadow: flat ellipse, squashes as the body bobs */}
       <ellipse className="hy-saarthi__shadow" cx="66" cy="128" rx="30" ry="4.5" fill={INK} opacity=".12" />
@@ -113,6 +117,16 @@ export function Saarthi({state = 'idle', size = 140, label = 'Saarthi assistant'
             {/* right arm: waves once on reply */}
             <g className="hy-saarthi__arm-r" key={`arm-${waveKey}`}>
               <rect x="94" y="78" width="12" height="26" rx="6" fill={BODY} stroke={INK} strokeWidth="2.5" transform="rotate(-14 100 80)" />
+              {/* props held in the right hand: shown only in their state (CSS) */}
+              <g className="hy-saarthi__glass" aria-hidden="true">
+                <line x1="105" y1="103" x2="110" y2="110" stroke={INK} strokeWidth="3.2" strokeLinecap="round" />
+                <circle cx="114.5" cy="115.5" r="7.5" fill="#E8F1FB" stroke={INK} strokeWidth="2.4" />
+                <path d="M110.5 113 a4.5 4.5 0 0 1 3.5 -2.6" fill="none" stroke={BODY} strokeWidth="1.8" strokeLinecap="round" />
+              </g>
+              <g className="hy-saarthi__pencil" aria-hidden="true">
+                <rect x="104" y="98" width="5" height="20" rx="1.2" fill={CAP} stroke={INK} strokeWidth="1.8" transform="rotate(32 106.5 108)" />
+                <path d="M111.3 115.6 l3.6 4.4 l-5.2 -1.2 Z" fill={INK} />
+              </g>
             </g>
             {/* body: kilometre-stone silhouette */}
             <path d="M36 106 V62 a30 30 0 0 1 60 0 V106 q0 12 -12 12 H48 q-12 0 -12 -12 Z" fill={BODY} stroke={INK} strokeWidth="2.5" strokeLinejoin="round" />
@@ -129,12 +143,12 @@ export function Saarthi({state = 'idle', size = 140, label = 'Saarthi assistant'
               <g className="hy-saarthi__eyes">
                 <ellipse cx="55" cy="76" rx="7" ry="8" fill={BODY} stroke={INK} strokeWidth="2" />
                 <ellipse cx="77" cy="76" rx="7" ry="8" fill={BODY} stroke={INK} strokeWidth="2" />
-                <g className="hy-saarthi__pupils" style={eyes}>
+                <g className="hy-saarthi__scan"><g className="hy-saarthi__pupils" style={eyes}>
                   <circle cx="55" cy="77" r="3.6" fill={INK} />
                   <circle cx="77" cy="77" r="3.6" fill={INK} />
                   <circle cx="56.3" cy="75.6" r="1.1" fill={BODY} />
                   <circle cx="78.3" cy="75.6" r="1.1" fill={BODY} />
-                </g>
+                </g></g>
                 {/* eyelids: scaleY 0 -> 1 on blink */}
                 <rect className="hy-saarthi__lid" x="47" y="67" width="16" height="17" rx="7" fill={BODY} stroke={INK} strokeWidth="2" />
                 <rect className="hy-saarthi__lid" x="69" y="67" width="16" height="17" rx="7" fill={BODY} stroke={INK} strokeWidth="2" />

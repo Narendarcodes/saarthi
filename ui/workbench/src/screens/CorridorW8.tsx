@@ -6,6 +6,7 @@
  * "At Km X, what each document says". Clicking a finding opens W4 (FindingDecision). Every value carries an
  * evidence chip that opens its PDF page. Status is icon + word. Missing inputs are labelled placeholders.
  */
+import {PURPOSE} from '../review/purpose';
 import {useMemo, useState} from 'react';
 import {EvidenceChip} from '../evidence/EvidenceChip';
 import type {Snapshot, SnapshotFinding} from '../data/lineage';
@@ -47,7 +48,8 @@ export function CorridorW8({snapshot, corridor}: {snapshot: Snapshot | null; cor
   if (!ext) {
     return (
       <section className="hy-w8">
-        <h1>Corridor</h1>
+        <h3 className="hy-w8__title">By chainage</h3>
+        <p className="hy-s2-purpose">{PURPOSE.byChainage}</p>
         <p className="hy-w8__placeholder">No corridor data for this project yet. <a href="#/help#setup">How to add it</a></p>
       </section>
     );
@@ -65,7 +67,8 @@ export function CorridorW8({snapshot, corridor}: {snapshot: Snapshot | null; cor
     <section className="hy-w8" aria-labelledby="hy-w8-title">
       <header className="hy-w8__head">
         <div>
-          <h1 id="hy-w8-title">Corridor</h1>
+          <h3 id="hy-w8-title" className="hy-w8__title">By chainage</h3>
+          <p className="hy-s2-purpose">{PURPOSE.byChainage}</p>
           <p className="hy-w8__sub">
             {corridor?.project ?? snapshot?.project ?? 'Project'} · Km {fmt(A)} – {fmt(B)} · {(B - A).toFixed(1)} km
             {corridor ? <> · Source: {shortDoc(corridor.doc)}</> : <> · Corridor data not loaded</>}
@@ -107,7 +110,7 @@ export function CorridorW8({snapshot, corridor}: {snapshot: Snapshot | null; cor
         </section>
 
         <section className="hy-w8__card" aria-labelledby="hy-w8-list">
-          <h2 id="hy-w8-list">By chainage</h2>
+          <h2 id="hy-w8-list">Findings in chainage order</h2>
           <ol className="hy-w8__list">
             {placed.map(p => <FindingItem key={p.finding.id} p={p} decided={decisionText(review.log.get(p.finding.id))} onGo={() => go(p)} onOpen={() => setOpen(p.finding.id)} />)}
             {!placed.length ? <li className="hy-w8__placeholder">No findings with a chainage.</li> : null}

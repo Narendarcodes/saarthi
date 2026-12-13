@@ -9,7 +9,7 @@
  *  - Lifecycle: only Draft is backed by data. Issued / Replied / Closed exist only after the letter (W6) and the
  *    consultant's reply, so they are empty-state placeholders, never fake rows.
  *  - R1 re-check: no R1 exists, every row says "Awaiting R1".
- *  - The Schedule B row citing the bare id "TCS-13" is flagged "Owner?" until the owner decides it.
+ *  - A row citing a bare TCS id while lettered ids of that family exist (TCS-13 vs 13A / 13B) is flagged "Owner?" until the owner decides it.
  */
 import type {Check} from './areas.ts';
 import {observations, type Observation} from './projectHome.ts';
@@ -50,10 +50,24 @@ const SEVERITY_RULES: {test: RegExp; severity: Severity; basis: string}[] = [
   {test: /^TCS-/, severity: 'Minor', basis: 'Schedule B and TCS schedule chainages disagree; no IRC clause cited'},
 ];
 
-export function proposedSeverity(ruleId: string): {severity: Severity; basis: string} {
+/** Rule id -> the rule card's severity_on_fail, from the engine catalogue (audit 13 Dec 2026). */
+export type CardSeverities = Map<string, string>;
+export const cardSeverities = (rules: {id: string; severity_on_fail?: string | null}[] | null | undefined): CardSeverities =>
+  new Map((rules ?? []).filter(r => r.severity_on_fail).map(r => [r.id.toUpperCase(), String(r.severity_on_fail)]));
+
+/**
+ * Proposed severity: the reviewed table above first; a rule it does not list (a new card such as XDOC-SCH-01) takes
+ * the severity its own card states (severity_on_fail, first word Critical / Major / Minor / Advisory), so a rule added
+ * to the engine needs no UI edit. Neither -> Advisory, officer to set.
+ */
+export function proposedSeverity(ruleId: string, cards?: CardSeverities | null): {severity: Severity; basis: string} {
   const id = ruleId.toUpperCase();
   const hit = SEVERITY_RULES.find(r => r.test.test(id));
-  return hit ? {severity: hit.severity, basis: hit.basis} : {severity: 'Advisory', basis: 'No severity rule for this check; officer to set'};
+  if (hit) return {severity: hit.severity, basis: hit.basis};
+  const card = cards?.get(id);
+  const m = card ? /^\s*(Critical|Major|Minor|Advisory)\b\s*(?:\((.*)\))?/i.exec(card) : null;
+  if (m) return {severity: (m[1][0].toUpperCase() + m[1].slice(1).toLowerCase()) as Severity, basis: `Rule card: ${m[2]?.trim() || card!.trim()}`};
+  return {severity: 'Advisory', basis: 'No severity rule for this check; officer to set'};
 }
 
 const clean = (doc: string) => doc.replace(/\s+\(R\d+\)$/, '');
@@ -65,9 +79,32 @@ export function whereOf(o: Observation): RegisterRow['where'] {
   return {primary, secondary};
 }
 
-/** The Schedule B row that cites the bare id "TCS-13" (no A/B suffix). */
-export function isTcs13Label(c: Check): boolean {
-  return /\bTCS-13(?![A-Z0-9])/.test(c.message) || c.values.some(v => /"tcs_id":\s*"TCS-13"/.test(v.value));
+/** TCS ids a check cites, from its values ({"tcs_id": ...}) and its message. */
+const tcsIds = (c: Check): string[] => {
+  const out = new Set<string>();
+  for (const m of c.message.matchAll(/\bTCS-\d+[A-Z]?(?![A-Z0-9])/g)) out.add(m[0]);
+  for (const v of c.values) for (const m of v.value.matchAll(/"tcs_id":\s*"(TCS-\d+[A-Z]?)"/g)) out.add(m[1]);
+  return [...out];
+};
+
+/**
+ * Owner question (data-driven; was a typed "TCS-13" before 13 Dec 2026): a check cites a bare TCS id (no letter
+ * suffix) while the checks also cite lettered ids of that family (TCS-13 vs TCS-13A / TCS-13B), so which one is meant
+ * is for the owner to decide. Null when no cited id is ambiguous.
+ */
+export function bareTcsQuestion(c: Check, all: Check[]): string | null {
+  const known = new Set(all.flatMap(tcsIds));
+  for (const id of tcsIds(c)) {
+    if (/[A-Z]$/.test(id)) continue;
+    const variants = [...known].filter(k => k.length === id.length + 1 && k.startsWith(id) && /[A-Z]$/.test(k)).sort();
+    if (variants.length) return `Owner? The Schedule cites "${id}", which is not in the TCS schedule (${variants.map(v => v.slice(id.length - id.replace(/^TCS-/, '').length)).join(' / ')} are)`;
+  }
+  return null;
+}
+
+/** Kept for callers of the old name: true when the check cites an ambiguous bare TCS id. */
+export function isTcs13Label(c: Check, all: Check[] = [c]): boolean {
+  return bareTcsQuestion(c, all) !== null;
 }
 
 /** Officer decision for a row: one label when every merged check agrees, "Mixed" otherwise; null log = offline. */
@@ -77,10 +114,10 @@ export function rowDecision(o: Observation, log: Map<string, LogEntry[]> | null)
   return labels.length === 1 ? labels[0] : 'Mixed';
 }
 
-export function buildRegister(checks: Check[], log: Map<string, LogEntry[]> | null): RegisterRow[] {
+export function buildRegister(checks: Check[], log: Map<string, LogEntry[]> | null, cards?: CardSeverities | null): RegisterRow[] {
   const engine = checks.filter(c => !c.proposed);
   return observations(engine).map((o, i) => {
-    const sev = o.checks.map(c => proposedSeverity(c.ruleId));
+    const sev = o.checks.map(c => proposedSeverity(c.ruleId, cards));
     const order: Severity[] = ['Critical', 'Major', 'Minor', 'Advisory'];
     const top = sev.sort((a, b) => order.indexOf(a.severity) - order.indexOf(b.severity))[0];
     return {
@@ -94,7 +131,7 @@ export function buildRegister(checks: Check[], log: Map<string, LogEntry[]> | nu
       severityBasis: top.basis,
       status: 'Draft',
       decision: rowDecision(o, log),
-      ownerQuestion: o.checks.some(isTcs13Label) ? 'Owner? Schedule B cites "TCS-13", which is not in the TCS schedule (13A / 13B are)' : null,
+      ownerQuestion: o.checks.map(c => bareTcsQuestion(c, engine)).find(Boolean) ?? null,
       r1: R1_PLACEHOLDER,
     };
   });
