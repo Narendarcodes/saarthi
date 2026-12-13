@@ -33,6 +33,17 @@ Reply with JSON only:
 
 const NUM = /\d+(?:[.,+]\d+)*/g;
 const norm = t => String(t).replace(/,/g, '');
+/** ID-like tokens (a word that starts with a letter and carries a digit: O3, F1, S2, T2P-12, TCS-C7, NH-753B) are names, not claims. */
+const ID_TOKEN = /\b[A-Za-z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*\b/g;
+const dropIds = t => t.replace(ID_TOKEN, w => (/\d/.test(w) ? ' ' : w));
+/**
+ * R4 (owner 13 Dec 2026): every number in the text, single digits included ("3 VUPs"), ID tokens excluded.
+ * Matched as whole numbers, so "3" is not found inside "134".
+ */
+export function claimNumbers(text) {
+  return norm(dropIds(String(text))).match(NUM) ?? [];
+}
+const sameNumber = (a, b) => a === b || (/^\d+(?:\.\d+)?$/.test(a) && /^\d+(?:\.\d+)?$/.test(b) && Number(a) === Number(b));
 
 /** No-source-no-claim guard for one sentence. corpus: id -> the text the model was given for that id. */
 export function checkSentence(sent, corpus) {
@@ -42,9 +53,8 @@ export function checkSentence(sent, corpus) {
   if (!refs.length) return {text, refs, verified: false, reason: 'no source cited'};
   const bad = refs.filter(r => !(r in corpus));
   if (bad.length) return {text, refs, verified: false, reason: `unknown source ${bad.join(', ')}`};
-  const hay = norm(refs.map(r => corpus[r]).join(' \n '));
-  const nums = (norm(text).match(NUM) ?? []).filter(n => !/^O?\d$/.test(n) || Number(n) > 9);
-  const missing = nums.filter(n => !hay.includes(n));
+  const have = claimNumbers(refs.map(r => corpus[r]).join(' \n '));
+  const missing = claimNumbers(text).filter(n => !have.some(h => sameNumber(n, h)));
   if (missing.length) return {text, refs, verified: false, reason: `number not in cited source: ${missing.slice(0, 3).join(', ')}`};
   return {text, refs, verified: true};
 }

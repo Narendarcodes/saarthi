@@ -1,7 +1,7 @@
 // node --test tests/letter-llm.test.mjs  (Spec 06: LLM letter narrative + No-source-no-claim guard; fake chat endpoint, synthetic data)
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {checkSentence, draftLetter, guardDraft, letterPrompt, LETTER_SYSTEM} from '../server/letter-llm.mjs';
+import {checkSentence, claimNumbers, draftLetter, guardDraft, letterPrompt, LETTER_SYSTEM} from '../server/letter-llm.mjs';
 
 const input = {
   project: 'SYN', counts: '2 observations: 1 Critical, 1 Major',
@@ -57,4 +57,14 @@ test('draftLetter: one chat call, temperature 0, JSON mode, tokens and model ret
   assert.equal(out.observations.O1[0].verified, true);
   await assert.rejects(draftLetter(input, {cfg: {baseUrl: 'http://fake', model: 'm', apiKey: 'k'}, fetchImpl: async () => ({ok: false, status: 401, text: async () => 'Unauthorized'})}), /LLM HTTP 401/);
   await assert.rejects(draftLetter(input, {cfg: null}), /no LLM configured/);
+});
+
+test('R4 (owner 13 Dec 2026): single digits are checked, ID tokens are not, and a number is matched whole', () => {
+  const corpus = {O3: 'VUP count: Schedule B states 2 VUPs; Main Report p. 134 states 2.', F1: 'NH number NH-753B'};
+  const bad = checkSentence({text: '3 VUPs are missing.', refs: ['O3']}, corpus);
+  assert.equal(bad.verified, false);
+  assert.match(bad.reason, /number not in cited source: 3/);           // not found inside "134"
+  assert.equal(checkSentence({text: '2 VUPs are missing.', refs: ['O3']}, corpus).verified, true);
+  assert.equal(checkSentence({text: 'O3: NH-753B shows 2 VUPs (see T2P-12, S2, TCS-C7).', refs: ['O3', 'F1']}, corpus).verified, true);
+  assert.deepEqual(claimNumbers('O3 says 3 VUPs at p. 134; T2P-12 and S2 cite 4.2 and 172+900'), ['3', '134', '4.2', '172+900']);
 });
