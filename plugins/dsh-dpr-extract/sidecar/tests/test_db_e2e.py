@@ -438,3 +438,30 @@ def test_search_rows_carry_openable_doc_ids(conn, world):
     for r in rows:
         assert r.get("doc_id"), r
         assert T.document_path(conn, r["doc_id"])
+
+
+def test_r1_rerun_keeps_cross_document_results(conn, world, tmp_path):
+    """R1 (owner 13 Dec 2026): the workbench re-run (dpr_validate) supersedes all old results, so it must re-run XDOC /
+    TCS-C7 too; "VUP count: Schedule B 3 vs Main Report 4" stays Failed after a second re-run."""
+    pid = "R1-PRJ"
+    sched = [{"sr": 1, "from": "0+000", "to": "1+000", "length": "1000", "tcs_id": "TCS-1"}]
+    r = registry.register_document(conn, pid, make_tcs(tmp_path / "r1.pdf", sched), "tcs_schedule", "R0")
+    registry.ingest_revision(conn, r["revision_id"], embedder=world["emb"])
+    for k, code, v in (("s1", "tcs.row", sched[0]),
+                       ("t1", "xdoc.structure_total", {"type": "VUP", "count": "3", "doc": "schedule_b"}),
+                       ("t2", "xdoc.structure_total", {"type": "VUP", "count": "4", "doc": "main_report"}),
+                       ("r1", "xdoc.tcs_ref_row", {"table": "drain", "from": "0+000", "to": "1+000", "tcs_id": "TCS-1"})):
+        add_manual_fact(conn, pid, r["revision_id"], 0, k, k, code, json.dumps(v))
+    conn.commit()
+
+    def live():
+        return {(f["rule_id"], f["state"]) for f in T.run_tool(conn, "dpr_findings", {"project": pid})["findings"]}
+    T.run_tool(conn, "dpr_validate", {"project": pid})
+    first = live()
+    T.run_tool(conn, "dpr_validate", {"project": pid})
+    second = live()
+    assert ("XDOC-01", "Failed") in first and ("XDOC-01", "Failed") in second
+    assert {rule for rule, _ in second} >= {"TCS-01", "XDOC-01", "TCS-C7"}
+    msgs = [f["message"] for f in T.run_tool(conn, "dpr_findings", {"project": pid})["findings"] if f["rule_id"] == "XDOC-01"]
+    assert len(msgs) == len(set(msgs)) and any("3" in m and "4" in m for m in msgs)
+    conn.commit()

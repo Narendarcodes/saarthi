@@ -16,7 +16,7 @@ from urllib.parse import urlparse
 
 from psycopg.conninfo import conninfo_to_dict
 
-from . import activity, applicability, boq, jobs, kb_import, project_setup, facts, findings, project_facts, rag, registry, standards, t2p, tcs
+from . import activity, applicability, boq, jobs, kb_import, project_setup, facts, findings, project_facts, rag, registry, standards, t2p, tcs, xdoc
 from .embed import get_embedder
 
 LOCAL_HOSTS = {"", "localhost", "127.0.0.1", "::1"}
@@ -111,7 +111,8 @@ def dpr_validate(conn, args, emb):
         "JOIN validation.validation_runs v ON v.id=f.validation_run_id "
         "WHERE v.project_id=%s AND v.superseded_at IS NULL AND f.review_status<>'open'", (project,)).fetchall()}
     conn.execute("UPDATE validation.validation_runs SET superseded_at=now() WHERE project_id=%s AND superseded_at IS NULL", (project,))
-    res = t2p.run(conn, project) + tcs.run(conn, project, tuple(cov) if cov else None)
+    # R1 (owner 13 Dec 2026): the re-run supersedes every group, so it runs every group (T2P, TCS, XDOC incl. TCS-C7), same as CLI validate.
+    res = t2p.run(conn, project) + tcs.run(conn, project, tuple(cov) if cov else None) + xdoc.run(conn, project)
     for (rid, rver, msg), status in prior.items():
         conn.execute("UPDATE validation.findings f SET review_status=%s FROM validation.validation_runs v "
                      "WHERE v.id=f.validation_run_id AND v.project_id=%s AND v.superseded_at IS NULL "
