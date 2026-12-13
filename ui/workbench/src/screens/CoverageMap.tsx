@@ -1,14 +1,15 @@
 /**
  * W2 Coverage map (wireframes/doc.md W2; UI brief 6 Dec, slice 2). Shown before the findings.
  * Rows = RFP volumes and EPC Schedules A–H; columns = six check families. Real checks only (review/coverage.ts).
- * Not checked = hatched + the words "Not checked", never hidden and never colour alone.
+ * Item 5 (owner 13 Dec 2026): only rows with at least one automated check are drawn; an empty cell there is plain and
+ * neutral (en dash, accessible name "Not checked"); rows with no automated check are one line "N documents for manual review".
  * A cell with one engine finding opens W4 (FindingDecision); any other checked cell lists its checks here,
  * each opening W4, with a link to its area list. Decided / locked badges come from the sidecar review log.
  */
 import {useMemo, useState} from 'react';
 import type {Area, Check} from '../review/areas';
 import {AREAS} from '../review/areas';
-import {FAMILIES, buildCoverage, cellKey, cellSummary, isProposedCheck, type CoverageCell} from '../review/coverage';
+import {FAMILIES, buildCoverage, cellKey, cellSummary, isProposedCheck, manualReviewLine, type CoverageCell} from '../review/coverage';
 import {currentState, decisionLabel, type LogEntry} from '../review/decisions';
 import {Icon, StatusMark} from '../review/StatusMark';
 import '../review/w4.css';
@@ -42,7 +43,7 @@ export function CoverageMap({checks, saved, decidable, onOpen, onArea}: Props) {
     <section className="hy-w4 hy-w2" aria-labelledby="hy-w2-title">
       <header>
         <h2 id="hy-w2-title">What was checked, and what was not</h2>
-        <p className="hy-w2__lede">Hatched cells were not checked automatically and need manual review.</p>
+        <p className="hy-w2__lede">Documents with at least one automated check. The rest are listed for manual review.</p>
       </header>
 
       <div className="hy-w2__bar">
@@ -52,7 +53,7 @@ export function CoverageMap({checks, saved, decidable, onOpen, onArea}: Props) {
           <span className="hy-w2__hint">Awaiting expert approval</span>
         </label>
         <p className="hy-w2__count" aria-live="polite">
-          <b>{cov.rowsWithoutCoverage.length} of {cov.rows.length}</b> rows have no automated coverage · {cov.counted} checks counted
+          <b>{manualReviewLine(cov.manualReview)}</b> · {cov.counted} checks counted
           {cov.excludedProposed ? ` · ${cov.excludedProposed} proposed left out` : ''}
         </p>
       </div>
@@ -66,17 +67,17 @@ export function CoverageMap({checks, saved, decidable, onOpen, onArea}: Props) {
               {FAMILIES.map(f => <th key={f.id} scope="col" title={f.blurb}>{f.label}</th>)}
             </tr>
           </thead>
-          {groups.map(g => (
+          {groups.filter(g => cov.checkedRows.some(r => r.group === g)).map(g => (
             <tbody key={g}>
               <tr className="hy-w2-grid__group"><th scope="rowgroup" colSpan={FAMILIES.length + 1}>{g === 'Volumes' ? 'RFP volumes' : 'EPC schedules'}</th></tr>
-              {cov.rows.filter(r => r.group === g).map(r => (
+              {cov.checkedRows.filter(r => r.group === g).map(r => (
                 <tr key={r.id}>
                   <th scope="row">{r.label}{r.note ? <em>{r.note}</em> : null}</th>
                   {FAMILIES.map(f => {
                     const k = cellKey(r.id, f.id);
                     const cell = cov.cells.get(k)!;
                     if (cell.status === 'Not checked') {
-                      return <td key={f.id} className="hy-w2-cell" data-s="none"><span className="hy-w2-cell__none">Not checked</span></td>;
+                      return <td key={f.id} className="hy-w2-cell" data-s="none"><span className="hy-w2-cell__none"><span aria-hidden="true">–</span><span className="hy-visually-hidden">Not checked</span></span></td>;
                     }
                     const decided = cell.checks.filter(c => currentState(saved.get(c.key)).decision).length;
                     const locked = cell.checks.filter(c => currentState(saved.get(c.key)).locked).length;
@@ -97,13 +98,13 @@ export function CoverageMap({checks, saved, decidable, onOpen, onArea}: Props) {
           ))}
         </table>
       </div>
+      {cov.checkedRows.length === 0 ? <p className="hy-w2__hint">No document has an automated check yet.</p> : null}
 
       <ul className="hy-w2__legend" aria-label="Legend">
         <li><StatusMark state="Failed" /> at least one check failed</li>
         <li><StatusMark state="Needs review" /> waiting for review</li>
         <li><StatusMark state="Couldn't confirm" /> could not be confirmed</li>
         <li><StatusMark state="Passed" /> all checks passed</li>
-        <li><span className="hy-w2-swatch" aria-hidden="true" /> Not checked: manual review</li>
       </ul>
 
       {selCell ? <CellDetail cell={selCell} rowLabel={rowLabel(selCell.rowId)} famLabel={famLabel(selCell.family)} saved={saved} decidable={decidable}

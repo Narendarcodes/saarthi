@@ -1,5 +1,4 @@
-/* W2 Coverage map. Reuses the W4 tokens (--hy-ink, --hy-line, --hy-accent, Geist). Flat, no gradients (the hatch is an
-   inline SVG stripe). Text >= 12px. Status = icon + word; Not checked = hatch + words. */
+/* W2 Coverage map. Reuses the W4 tokens (--hy-ink, --hy-line, --hy-accent, Geist). Flat, no gradients. Text >= 12px. Status = icon + word; Not checked = plain neutral cell (item 5). */
 .hy-w2 header p { margin: 4px 0 0; }
 .hy-w2__lede { font-size: 13px; color: var(--sa-muted); }
 .hy-w2__bar { display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: center; justify-content: space-between; }
@@ -19,10 +18,8 @@
 
 .hy-w2-cell { padding: 4px; border-top: 1px solid var(--hy-line); height: 52px; width: 15%; }
 .hy-w2-cell > button, .hy-w2-cell__none { box-sizing: border-box; width: 100%; height: 100%; min-height: 44px; border-radius: 6px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 4px; text-align: center; }
-.hy-w2-cell__none { /* hatch + words: never colour alone */
-  background-color: var(--sa-sunk);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8'%3E%3Cpath d='M-2 2l4-4M0 8l8-8M6 10l4-4' stroke='%23c9c3b7' stroke-width='1.5'/%3E%3C/svg%3E");
-  color: var(--sa-ink-2); font-size: 12px; font-weight: 500; border: 1px dashed var(--sa-line-strong);
+.hy-w2-cell__none { /* item 5 (owner 13 Dec 2026): plain neutral, no hatch; the accessible name says Not checked */
+  background: transparent; color: var(--sa-faint, var(--sa-muted)); font-size: 12px; border: 1px solid transparent;
 }
 .hy-w2-cell > button { font: inherit; cursor: pointer; background: var(--sa-surface); border: 1px solid var(--sa-line); color: var(--hy-ink); }
 .hy-w2-cell > button:hover { border-color: var(--sa-faint); }
@@ -36,7 +33,6 @@
 
 .hy-w2__legend { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 12px; color: var(--sa-ink-2); }
 .hy-w2__legend li { display: inline-flex; align-items: center; gap: 6px; }
-.hy-w2-swatch { display: inline-block; width: 18px; height: 14px; border-radius: 3px; border: 1px dashed var(--sa-line-strong); background-color: var(--sa-sunk); background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8'%3E%3Cpath d='M-2 2l4-4M0 8l8-8M6 10l4-4' stroke='%23c9c3b7' stroke-width='1.5'/%3E%3C/svg%3E"); }
 
 .hy-w2__detail, .hy-w2__unplaced { border: 1px solid var(--hy-line); border-radius: 12px; padding: 12px 14px; background: var(--sa-surface); display: flex; flex-direction: column; gap: 8px; }
 .hy-w2__detail-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }

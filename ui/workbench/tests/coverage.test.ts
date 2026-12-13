@@ -1,9 +1,10 @@
 // node --experimental-strip-types --test tests/coverage.test.ts  (synthetic data only)
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import type {Check} from '../src/review/areas.ts';
 import {categoryOf, resultOf} from '../src/review/areas.ts';
-import {FAMILIES, ROWS, buildCoverage, cellKey, cellSummary, isProposedRule, rowsOfDoc} from '../src/review/coverage.ts';
+import {FAMILIES, ROWS, buildCoverage, cellKey, cellSummary, isProposedRule, manualReviewLine, rowsOfDoc} from '../src/review/coverage.ts';
 
 let n = 0;
 function chk(ruleId: string, state: string, docs: string[], proposed = false): Check {
@@ -78,4 +79,19 @@ test('Sch E/F/G labels carry "label unverified"; no row or cell says N/A', () =>
 test('a check whose documents match no row is listed as unplaced', () => {
   const cov = buildCoverage([chk('T2P-02', 'Passed', ['Unrelated memo.pdf'])], {includeProposed: false});
   assert.deepEqual(cov.unplaced.map(u => u.reason), ['no-row']);
+});
+
+test('item 5 (owner 13 Dec 2026): grid rows = documents with an automated check; the rest is one counted manual-review line', () => {
+  const cov = buildCoverage([chk('T2P-01', 'Failed', [PAVE, TRAFFIC]), chk('TCS-01', 'Passed', [TCS])], {includeProposed: false});
+  assert.deepEqual(cov.checkedRows.map(r => r.id), ['traffic', 'pavement', 'sch-b']);
+  assert.equal(cov.manualReview, ROWS.length - 3);
+  assert.equal(cov.manualReview, cov.rowsWithoutCoverage.length);
+  assert.ok(cov.checkedRows.every(r => FAMILIES.some(f => cov.cells.get(cellKey(r.id, f.id))!.status !== 'Not checked')));
+  assert.equal(manualReviewLine(cov.manualReview), `${ROWS.length - 3} documents for manual review`);
+  assert.equal(manualReviewLine(1), '1 document for manual review');
+  const view = readFileSync(new URL('../src/screens/CoverageMap.tsx', import.meta.url), 'utf8');
+  assert.ok(!view.includes('hy-w2-swatch') && !/Hatched/i.test(view), 'no hatched legend item or copy');
+  assert.ok(view.includes('cov.checkedRows'), 'grid draws checkedRows only');
+  const css = readFileSync(new URL('../src/review/w2.css', import.meta.url), 'utf8');
+  assert.ok(!/\.hy-w2-cell__none\s*\{[^}]*background-image/.test(css), 'empty cells are not hatched');
 });
