@@ -117,6 +117,21 @@ def test_card_without_source_phrase_is_rejected(conn, world, tmp_path):
     conn.rollback()
 
 
+def test_ensure_cards_loads_only_new_cards(conn, world, tmp_path):
+    """A card added to schemas/rules after `rules load` is loaded by the next validate (ensure_cards); a loaded card is
+    left alone, and a clause card without its source phrase is skipped, not loaded."""
+    good = {"id": "XDOC-ENS-01", "version": "1", "module": "XDOC", "title": "new card", "code_ref": "x", "internal_consistency": True}
+    bad = {"id": "T2P-98", "version": "1", "module": "T2P", "title": "invented", "code_ref": "x", "internal_consistency": False,
+           "standard_id": "IRC:37", "edition": "IRC:37-2018", "clause_no": "4.2.2", "evidence_phrases": ["a minimum annual growth rate of 7 per cent"]}
+    (tmp_path / "XDOC-ENS-01.json").write_text(json.dumps(good))
+    (tmp_path / "T2P-98.json").write_text(json.dumps(bad))
+    assert rules.ensure_cards(conn, tmp_path) == ["XDOC-ENS-01"]
+    assert rules.ensure_cards(conn, tmp_path) == []
+    ids = {r["id"] for r in conn.execute("SELECT id FROM validation.rules WHERE id IN ('XDOC-ENS-01','T2P-98')").fetchall()}
+    assert ids == {"XDOC-ENS-01"}
+    conn.rollback()
+
+
 def test_t2p_and_lineage(conn, world):
     res = t2p.run(conn, PID)
     tcs_res = tcs.run(conn, PID)

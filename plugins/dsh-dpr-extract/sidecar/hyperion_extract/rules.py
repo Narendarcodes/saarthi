@@ -23,6 +23,35 @@ def load_cards(conn, cards_dir: Path = CARDS) -> list[dict]:
     loaded = []
     for f in sorted(cards_dir.glob("*.json")):
         card = json.loads(f.read_text(encoding="utf-8"))
+        _upsert_card(conn, card)
+        loaded.append(card)
+    conn.commit()
+    return loaded
+
+
+def ensure_cards(conn, cards_dir: Path = CARDS) -> list[str]:
+    """Load every card in ``cards_dir`` that validation.rules does not hold yet (same id and version), so a rule
+    added to the repo runs on the next validate without a separate ``rules load``. Cards already loaded are left
+    as they are (approval kept). A clause card whose clause or evidence phrase is missing from the Standards Corpus
+    is skipped, exactly as ``load_cards`` would refuse it. No commit: it joins the caller's transaction.
+    Returns the ids loaded."""
+    have = {(r["id"], r["version"]) for r in conn.execute("SELECT id, version FROM validation.rules").fetchall()}
+    added = []
+    for f in sorted(cards_dir.glob("*.json")):
+        card = json.loads(f.read_text(encoding="utf-8"))
+        if (card["id"], card["version"]) in have:
+            continue
+        try:
+            with conn.transaction():
+                _upsert_card(conn, card)
+        except ValueError:
+            continue
+        added.append(card["id"])
+    return added
+
+
+def _upsert_card(conn, card: dict) -> None:
+    if True:
         clause_id = None
         if not card["internal_consistency"]:
             row = conn.execute(
@@ -43,9 +72,6 @@ def load_cards(conn, cards_dir: Path = CARDS) -> list[dict]:
             "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT (id, version) DO UPDATE SET card=EXCLUDED.card, card_sha256=EXCLUDED.card_sha256, clause_id=EXCLUDED.clause_id",
             (card["id"], card["version"], card["module"], card["title"], json.dumps(card), sha, card["code_ref"], card["internal_consistency"],
              clause_id, card.get("standard_id"), card.get("edition")))
-        loaded.append(card)
-    conn.commit()
-    return loaded
 
 
 def approve(conn, rule_id, version, reviewer, reason):

@@ -16,7 +16,7 @@ from urllib.parse import urlparse
 
 from psycopg.conninfo import conninfo_to_dict
 
-from . import activity, applicability, boq, jobs, kb_import, project_setup, facts, findings, project_facts, rag, registry, standards, t2p, tcs, xdoc
+from . import activity, applicability, boq, jobs, kb_import, project_setup, facts, findings, project_facts, rag, registry, rules, standards, t2p, tcs, xdoc
 from .embed import get_embedder
 
 LOCAL_HOSTS = {"", "localhost", "127.0.0.1", "::1"}
@@ -105,6 +105,7 @@ def dpr_validate(conn, args, emb):
     cov = args.get("coverage")
     if cov is not None and (not isinstance(cov, list) or len(cov) != 2):
         raise ToolError("coverage must be [from_chainage, to_chainage]")
+    rules.ensure_cards(conn)  # a rule card added to the repo (e.g. XDOC-SCH-01) runs without a separate `rules load`
     # P0-1: this pass replaces the previous one. Remember officer decisions so an unchanged finding keeps them.
     prior = {(r["rule_id"], r["rule_version"], r["message"]): r["review_status"] for r in conn.execute(
         "SELECT v.rule_id, v.rule_version, f.message, f.review_status FROM validation.findings f "

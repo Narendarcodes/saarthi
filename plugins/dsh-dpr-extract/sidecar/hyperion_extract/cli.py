@@ -90,6 +90,7 @@ def main(argv=None):
     elif args.cmd == "load-rules":
         out = [c["id"] for c in rules.load_cards(conn)]
     elif args.cmd == "validate":
+        rules.ensure_cards(conn)
         out = [r["state"] for r in t2p.run(conn, args.project) + tcs.run(conn, args.project, tuple(args.coverage) if args.coverage else None)
                + xdoc.run(conn, args.project)]
         conn.commit()
