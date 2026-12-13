@@ -352,3 +352,92 @@ def locate(llm, describe: str, query: str, doc_label: str, page_texts: list[str]
             excluded.add(att["page"] - 1)
         feedback = why + (f"; p.{att['page']} is excluded" if att["page"] else "")
     return out
+
+
+# ------------------------------------------------------------------ workbook sheets (BOQ)
+SHEET_PROMPT = """You help an auditor find one sheet in an Excel workbook. You get each sheet's name and its first rows
+(cells separated by " | ", each row starting with its row number). Say WHERE the data is: which sheet, which row is
+the header row, and which header names each wanted column. Never compute or state any number from the cells.
+Return JSON only: {"found": true|false, "sheet": exact sheet name, "header_row": N,
+ "columns": {%(keys)s}} where each value is the header text exactly as printed in the header row.
+If no sheet holds the data, return {"found": false}."""
+
+
+def sheet_preview(book, rows: int = 12, cols: int = 12) -> dict[str, list[str]]:
+    """{sheet: ["r: a | b | c", ...]} from the cached values of the first rows (what the model sees)."""
+    out = {}
+    for name in book.sheets:
+        w = book.v[name]
+        lines = []
+        for r in range(1, min(w.max_row or 0, rows) + 1):
+            cells = [str(w.cell(r, c).value).strip() if w.cell(r, c).value is not None else "" for c in range(1, min(w.max_column or 0, cols) + 1)]
+            if any(cells):
+                lines.append(f"{r}: " + " | ".join(cells))
+        out[name] = lines
+    return out
+
+
+def locate_sheet(llm, describe: str, columns: dict[str, str], book, *, check=None, retries: int = 1, target: str = "") -> dict:
+    """The model names sheet, header row and the header of each wanted column (``columns``: {key: meaning});
+    code validates: the sheet exists, the header row is within the previewed rows, every header text is printed in
+    that row (gives the column index), and ``check(sheet, header_row, cols)`` (deterministic content sanity, e.g.
+    chainages in metres) returns None. Values are then read by code. Returns {location|None, reason, attempts, model}."""
+    prev = sheet_preview(book)
+    out = {"location": None, "reason": None, "attempts": [], "model": model_name()}
+    excluded: set[str] = set()
+    feedback = None
+    for n in range(1 + max(0, retries)):
+        names = [s for s in book.sheets if s not in excluded]
+        body = "\n\n".join(f"[sheet] {s}\n" + "\n".join(prev[s]) for s in names)
+        user = f"Find: {describe}\nWanted columns: {json.dumps(columns)}\n\n{body}"
+        if feedback:
+            user += f"\n\nYour previous answer was rejected: {feedback}. Choose again, or return {{\"found\": false}}."
+        msg = [{"role": "system", "content": SHEET_PROMPT % {"keys": ", ".join(f'"{k}": header text' for k in columns)}},
+               {"role": "user", "content": user[:24000]}]
+        att = {"n": n + 1, "candidates": names, "prompt_hash": hashlib.sha256(json.dumps(msg, sort_keys=True).encode()).hexdigest()[:16], "sheet": None}
+        try:
+            ans, why = coerce(llm(msg))
+        except Exception as e:
+            att.update(accepted=False, reason=f"model call failed: {type(e).__name__}")
+            out["attempts"].append(att); audit({"target": target, **att}); out["reason"] = att["reason"]
+            break
+        loc = None
+        if ans is not None:
+            if not ans.get("found"):
+                why = "model found no such sheet"
+            elif ans.get("sheet") not in names:
+                why = f"sheet {ans.get('sheet')!r} is not in the workbook"
+            else:
+                att["sheet"] = sh = ans["sheet"]
+                try:
+                    hr = int(ans.get("header_row"))
+                except (TypeError, ValueError):
+                    hr = None
+                cols_ans = ans.get("columns") if isinstance(ans.get("columns"), dict) else {}
+                w = book.v[sh]
+                if hr is None or not (1 <= hr <= 12):
+                    why = f"header row {ans.get('header_row')!r} is not one of the first 12 rows"
+                else:
+                    cells = {c: ws(w.cell(hr, c).value) for c in range(1, min(w.max_column or 0, 40) + 1)}
+                    found, missing = {}, []
+                    for k in columns:
+                        h = ws(cols_ans.get(k))
+                        c = next((c for c, v in cells.items() if h and v == h), None) or next((c for c, v in cells.items() if h and v and h in v), None)
+                        (found.__setitem__(k, c) if c else missing.append(k))
+                    if missing:
+                        why = f"header for {', '.join(missing)} not printed in row {hr} of {sh!r}"
+                    else:
+                        why = check(sh, hr, found) if check else None
+                        if why is None:
+                            loc = {"sheet": sh, "header_row": hr, "cols": found}
+        att.update(accepted=loc is not None, reason=why)
+        out["attempts"].append(att)
+        audit({"target": target, **att})
+        out["location"] = loc
+        out["reason"] = why if n == 0 or why is None else f"{out['reason']}; retry: {why}"
+        if loc is not None or (ans is not None and not ans.get("found")):
+            break
+        if att["sheet"]:
+            excluded.add(att["sheet"])
+        feedback = why
+    return out

@@ -156,33 +156,89 @@ def abs_sheet(book: Book, name: str) -> dict:
     return out
 
 
-def tcs_rows(book: Book, sheet="TCS Schedule") -> list[dict]:
+TCS_COLS = {"from": 2, "to": 3, "length": 4, "tcs_id": 5}  # the NH753B layout (columns B-E)
+
+
+def tcs_rows(book: Book, sheet="TCS Schedule", cols: dict | None = None) -> list[dict]:
+    """TCS rows. ``cols`` ({from, to, length, tcs_id}: 1-based column numbers) come from the sheet locator when
+    the workbook uses another layout; the default is the NH753B one."""
     if sheet not in book.sheets:
         return []
+    k = {**TCS_COLS, **(cols or {})}
     wf, wv = book.f[sheet], book.v[sheet]
     rows = []
     for r in range(1, wf.max_row + 1):
-        b, c = D(wv.cell(r, 2).value), D(wv.cell(r, 3).value)
+        b, c = D(wv.cell(r, k["from"]).value), D(wv.cell(r, k["to"]).value)
         if b is None or c is None or b < 1000:
             continue
-        ln = D(wv.cell(r, 4).value)
+        ln = D(wv.cell(r, k["length"]).value)
+        lf = wf.cell(r, k["length"]).value
         rows.append({"row": r, "from_m": str(b), "to_m": str(c), "length": None if ln is None else str(ln),
-                     "length_formula": wf.cell(r, 4).value if isinstance(wf.cell(r, 4).value, str) else None,
-                     "tcs_id": str(wv.cell(r, 5).value or "")[:20], "ref": ref(sheet, "B", r)})
+                     "length_formula": lf if isinstance(lf, str) else None,
+                     "tcs_id": str(wv.cell(r, k["tcs_id"]).value or "")[:20], "ref": ref(sheet, col_letter(k["from"]), r)})
     return rows
 
 
-def recap(book: Book, sheet: str) -> dict:
+def _tcs_check(book: Book):
+    """Deterministic sanity for a located TCS sheet: at least 3 rows below the header with from/to chainages in
+    metres (>= 1000) and to > from."""
+    def check(sheet, hr, cols):
+        w = book.v[sheet]
+        ok = 0
+        for r in range(hr + 1, (w.max_row or 0) + 1):
+            b, c = D(w.cell(r, cols["from"]).value), D(w.cell(r, cols["to"]).value)
+            ok += bool(b is not None and c is not None and b >= 1000 and c > b)
+        return None if ok >= 3 else f"fewer than 3 rows under the headers in {sheet!r} have from/to chainages in metres with to > from"
+    return check
+
+
+def _recap_check(book: Book):
+    def check(sheet, hr, cols):
+        w = book.v[sheet]
+        for r in range(hr + 1, (w.max_row or 0) + 1):
+            if str(w.cell(r, cols["label"]).value or "").strip().lower().startswith("total civil cost"):
+                return None
+        return f"no 'Total Civil Cost' line under the label column of {sheet!r}"
+    return check
+
+
+def locate_sheets(book: Book, llm, recap_sheet: str = "RECAP (EPC)") -> dict:
+    """Fixed NH753B sheet names first (no model); the sheet locator only for a sheet that is not there under that
+    name and only when a model is allowed. Returns {"tcs": {...}, "recap": {...}} with located_by and provenance."""
+    from . import locator
+    out = {}
+    targets = (("tcs", "TCS Schedule", "the TCS (typical cross-section) schedule: one row per stretch with from and to chainage in metres, length and TCS type",
+                {"from": "from chainage (m)", "to": "to chainage (m)", "length": "length (m)", "tcs_id": "TCS type / id"}, _tcs_check(book)),
+               ("recap", recap_sheet, "the recapitulation / abstract of cost sheet listing each bill and the Total Civil Cost line",
+                {"label": "description of each bill / cost line", "amount": "amount (current estimate)"}, _recap_check(book)))
+    for key, fixed, describe, columns, check in targets:
+        if fixed in book.sheets:
+            out[key] = {"located_by": "name", "sheet": fixed}
+        elif llm is None:
+            out[key] = {"located_by": None, "reason": f"sheet {fixed!r} not found and no model allowed"}
+        else:
+            r = locator.locate_sheet(llm, describe, columns, book, check=check, target=f"BOQ/{key}")
+            loc = r["location"]
+            out[key] = ({"located_by": "llm", **loc, "model": r["model"], "attempts": r["attempts"]} if loc else
+                        {"located_by": None, "reason": f"locator: {r['reason']}", "model": r["model"], "attempts": r["attempts"]})
+    return out
+
+
+def recap(book: Book, sheet: str, label_col: int = 2, amount_col: int = 3) -> dict:
+    """Recap lines. Label/amount columns default to the NH753B layout (B, C); the old-estimate / difference columns
+    (F, G) are read only in that layout."""
     wf, wv = book.f[sheet], book.v[sheet]
     lines, total = [], None
+    A = col_letter(amount_col)
+    std = (label_col, amount_col) == (2, 3)
     for r in range(1, wf.max_row + 1):
-        lab = str(wv.cell(r, 2).value or "").strip()
-        cf = wf[f"C{r}"].value
+        lab = str(wv.cell(r, label_col).value or "").strip()
+        cf = wf[f"{A}{r}"].value
         if cf is None:
             continue
-        line = {"row": r, "label": lab[:90], "ref": ref(sheet, "C", r), "formula": cf if isinstance(cf, str) else None,
-                "value": str(D(wv[f"C{r}"].value)), "old": str(D(wv[f"F{r}"].value)) if wv[f"F{r}"].value is not None else None,
-                "diff_formula": wf[f"G{r}"].value if isinstance(wf[f"G{r}"].value, str) else None}
+        line = {"row": r, "label": lab[:90], "ref": ref(sheet, A, r), "formula": cf if isinstance(cf, str) else None,
+                "value": str(D(wv[f"{A}{r}"].value)), "old": str(D(wv[f"F{r}"].value)) if std and wv[f"F{r}"].value is not None else None,
+                "diff_formula": wf[f"G{r}"].value if std and isinstance(wf[f"G{r}"].value, str) else None}
         if total is None and lab.lower().startswith("total civil cost:"):
             total = line
         lines.append(line)
@@ -354,24 +410,28 @@ def check_recap(book: Book, rc: dict):
     return out
 
 
-def run(path: str, *, design_m=None, pdf_rows=None, coverage=None, recap_sheet="RECAP (EPC)") -> dict:
+def run(path: str, *, design_m=None, pdf_rows=None, coverage=None, recap_sheet="RECAP (EPC)", llm=None) -> dict:
     book = open_book(path)
     abs_names = [s for s in book.sheets if ABS_RE.match(s)]
     abs_sheets = [abs_sheet(book, s) for s in abs_names]
-    rows = tcs_rows(book)
+    located = locate_sheets(book, llm, recap_sheet)
+    lt, lr = located["tcs"], located["recap"]
+    tcs_sheet = lt.get("sheet") or "TCS Schedule"
+    rows = tcs_rows(book, tcs_sheet, lt.get("cols"))
     checks = check_lengths(rows, D(design_m) if design_m is not None else None, pdf_rows, coverage)
-    deps = tcs_dependents(book)
+    deps = tcs_dependents(book, tcs_sheet)
     checks.append(_res("BOQ-L4", "Review required" if deps else "Passed",
-                       f"{len(deps)} sheets take values from 'TCS Schedule' ({sum(deps.values())} formula references)",
-                       "count formulas referencing 'TCS Schedule'!", [{"ref": k, "value": v} for k, v in deps.items()], {"dependents": deps},
+                       f"{len(deps)} sheets take values from '{tcs_sheet}' ({sum(deps.values())} formula references)",
+                       f"count formulas referencing '{tcs_sheet}'!", [{"ref": k, "value": v} for k, v in deps.items()], {"dependents": deps},
                        "Major" if deps else None))
     a, items, sheet_rows = check_arith(abs_sheets)
     checks += a
-    rc = recap(book, recap_sheet) if recap_sheet in book.sheets else None
+    rc = (recap(book, lr["sheet"], lr["cols"]["label"], lr["cols"]["amount"]) if lr.get("cols") else
+          recap(book, lr["sheet"]) if lr.get("sheet") else None)
     if rc:
         checks += check_recap(book, rc)
     return {"spec": "14", "engine": "python-decimal", "workbook": {"path": Path(path).name, "sha256": book.sha256, "sheets": len(book.sheets),
-            "abs_sheets": abs_names}, "tcs": rows, "items": items, "sheet_totals": sheet_rows, "recap": rc, "checks": checks}
+            "abs_sheets": abs_names}, "located": located, "tcs": rows, "items": items, "sheet_totals": sheet_rows, "recap": rc, "checks": checks}
 
 
 def store_dir() -> Path:

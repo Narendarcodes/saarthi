@@ -497,7 +497,8 @@ def dpr_boq_check(conn, args, emb):
             raise ToolError(str(e))
     src, _doc = _boq_workbook(conn, project, args.get("path"))
     pdf_rows, design, cov = _boq_refs(conn, project)
-    snap = boq.run(str(src), design_m=design, pdf_rows=pdf_rows, coverage=cov)
+    from .locator import default_llm
+    snap = boq.run(str(src), design_m=design, pdf_rows=pdf_rows, coverage=cov, llm=default_llm()[0])
     d = boq.store_dir()
     chk = boq.build_checks_xlsx(snap, str(d / f"{project}-checks.xlsx"))
     rc = _dsoffice_recalc(chk, str(d / f"{project}-checks-recalc.xlsx"))
