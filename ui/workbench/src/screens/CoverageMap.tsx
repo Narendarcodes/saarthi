@@ -25,7 +25,8 @@ type Props = {
 };
 
 export function CoverageMap({checks, saved, decidable, onOpen, onArea}: Props) {
-  const [includeProposed, setIncludeProposed] = useState(false);
+  // Owner 13 Dec 2026: on by default so this count matches the project Overview (which counts proposed checks too).
+  const [includeProposed, setIncludeProposed] = useState(true);
   const [sel, setSel] = useState<string | null>(null);
   const cov = useMemo(() => buildCoverage(checks, {includeProposed}), [checks, includeProposed]);
   const selCell = sel ? cov.cells.get(sel) ?? null : null;
@@ -49,12 +50,11 @@ export function CoverageMap({checks, saved, decidable, onOpen, onArea}: Props) {
       <div className="hy-w2__bar">
         <label className="hy-w2__toggle">
           <input type="checkbox" checked={includeProposed} onChange={e => { setIncludeProposed(e.target.checked); setSel(null); }} />
-          <span>Include proposed checks</span>
-          <span className="hy-w2__hint">Awaiting expert approval</span>
+          <span>Include checks awaiting expert approval</span>
         </label>
         <p className="hy-w2__count" aria-live="polite">
           <b>{manualReviewLine(cov.manualReview)}</b> · {cov.counted} checks counted
-          {cov.excludedProposed ? ` · ${cov.excludedProposed} proposed left out` : ''}
+          {cov.excludedProposed ? ` · ${cov.excludedProposed} awaiting expert approval not shown` : ''}
         </p>
       </div>
 
