@@ -427,6 +427,16 @@ img, svg, canvas { max-width: 100%; }
 .hy-irc__card[data-tone="bad"] { border-left-color: var(--sa-sev-critical); } .hy-irc__card[data-tone="warn"] { border-left-color: var(--sa-accent); } .hy-irc__card[data-tone="ok"] { border-left-color: var(--sa-ok); }
 .hy-irc__top { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; }
 .hy-irc__state { font-weight: 600; }
+/* One line per clause (owner 13 Dec 2026): the summary row expands for the clause text, values and decisions. */
+.hy-irc__fold > summary { cursor: pointer; list-style: none; align-items: center; }
+.hy-irc__fold > summary::-webkit-details-marker { display: none; }
+.hy-irc__fold > summary::before { content: "\25B8"; color: var(--color-text-secondary); margin-right: 2px; transition: transform .15s; }
+.hy-irc__fold[open] > summary::before { transform: rotate(90deg); }
+.hy-irc__fold[open] > summary { margin-bottom: 8px; }
+.hy-irc__what { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-text-secondary); }
+.hy-irc__fold[open] .hy-irc__what { white-space: normal; }
+.hy-irc__tally { font-variant-numeric: tabular-nums; color: var(--color-text-secondary); white-space: nowrap; }
+.hy-irc__card { padding: 10px 14px; }
 .hy-irc__quote { margin: 8px 0; padding: 6px 10px; border-left: 3px solid var(--color-border); font-style: italic; font-size: 14px; }
 .hy-irc__plain { margin: 4px 0; }
 .hy-irc__tbl { width: 100%; border-collapse: collapse; font-size: 13px; margin: 6px 0; display: block; overflow-x: auto; }

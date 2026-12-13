@@ -3,6 +3,7 @@ import '../review/w1.css';
 import {dprUrl} from '../data/api';
 import {IRC_COLUMNS as COL} from '../review/sideLabels';
 import {EvidenceChip} from '../evidence/EvidenceChip';
+import {plainParam} from '../../server/plain-names.mjs';
 
 /**
  * IRC checks (owner decision 10 Dec 03:03 IST): dynamic requirements drafted from IRC clause text, one card per
@@ -20,6 +21,8 @@ const TONE: Record<string, string> = {Failed: 'bad', Deviation: 'warn', 'Needs o
 const LABEL: Record<string, string> = {'Draft rejected': 'Needs expert', Deviation: 'Deviation (should)'};
 const DECIDED: Record<string, string> = {accept: 'Confirmed', reject: 'Rejected', modify: 'Edited'};
 const short = (doc?: string) => (doc ?? '').replace(/^.*__/, '').replace(/\.pdf$/i, '');
+/** "6 of 6 OK": a plain count of the rows code already marked OK (no model involved). */
+export const okTally = (checks: {ok: boolean}[]) => `${checks.filter(c => c.ok).length} of ${checks.length} OK`;
 const fmt = (n: number) => (Number.isInteger(n) ? String(n) : String(Math.round(n * 10000) / 10000));
 
 export function IrcChecks() {
@@ -64,19 +67,22 @@ export function IrcChecks() {
           const d = dec[r.req_id];
           return (
             <li key={r.req_id} className="hy-irc__card" data-tone={TONE[r.state]}>
-              <div className="hy-irc__top">
+              <details className="hy-irc__fold">
+              <summary className="hy-irc__top">
                 <span className="hy-mono">IRC:37 cl. {r.clause_no}</span>
+                <span className="hy-irc__what">{r.plain}</span>
                 <span className="hy-irc__state">{LABEL[r.state] ?? r.state}</span>
-              </div>
+                {r.checks?.length ? <span className="hy-irc__tally">{okTally(r.checks)}</span> : null}
+              </summary>
               <blockquote className="hy-irc__quote">“{r.verbatim}”</blockquote>
               <p className="hy-irc__plain"><b>Saarthi checks:</b> {r.plain}</p>
               <p className="hy-w1__muted">Applies to: {r.applies_to ?? 'all roads'} · Strength: {r.strength} · Type: {r.kind}</p>
               {r.checks?.length ? (
                 <table className="hy-irc__tbl hy-stack"><thead><tr><th>{COL.value}</th><th>{COL.requires}</th><th>{COL.result}</th><th>{COL.page}</th></tr></thead>
                   <tbody>{r.checks.map((c, i) => (
-                    <tr key={i}><td data-label={COL.value}><span className="hy-mono">{fmt(c.dpr)}</span> <span className="hy-w1__muted">{c.fact.replace(/^pavement\./, '')}</span></td>
+                    <tr key={i}><td data-label={COL.value}><span className="hy-mono">{fmt(c.dpr)}</span> <span className="hy-w1__muted">{plainParam(c.fact)}</span></td>
                       <td data-label={COL.requires}><span className="hy-mono">{c.op} {fmt(c.irc)}</span> <span className="hy-w1__muted">IRC:37 cl. {r.clause_no}</span></td><td data-label={COL.result}>{c.ok ? 'OK' : 'Off'}</td>
-                      <td data-label={COL.page}>{c.page && c.doc ? <span title={c.quote ?? ''}><EvidenceChip source={{doc: c.doc, page: c.page, cell: c.fact}} /></span> : c.page ? `p. ${c.page}` : '—'}</td></tr>
+                      <td data-label={COL.page}>{c.page && c.doc ? <span title={c.quote ?? ''}><EvidenceChip source={{doc: c.doc, page: c.page, cell: plainParam(c.fact)}} /></span> : c.page ? `p. ${c.page}` : '—'}</td></tr>
                   ))}</tbody></table>
               ) : null}
               {r.checks?.[0]?.inputs ? <p className="hy-w1__muted">Inputs: {Object.entries(r.checks[0].inputs).map(([k, v]) => `${k} = ${fmt(v.value)}`).join(', ')}</p> : null}
@@ -87,6 +93,7 @@ export function IrcChecks() {
                 <button type="button" className="hy-w1-btn" onClick={() => decide(r.req_id, 'accept')}>Confirm rule</button>
                 <button type="button" className="hy-w1-btn" onClick={() => decide(r.req_id, 'reject')}>Reject</button>
               </div>
+              </details>
             </li>
           );
         })}
