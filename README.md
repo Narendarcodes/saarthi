@@ -1,3 +1,7 @@
+
+
+
+
 <p align="center"><img src="docs/brand/saarthi-logo.png" alt="SAARTHI" width="480"></p>
 
 # Saarthi — a sovereign, on-premise review workbench for National Highway DPRs
@@ -10,8 +14,7 @@ Saarthi reads a project's DPR documents on the reviewer's own machine. It extrac
 ---
 
 ## Demo video
-
-[![Saarthi demo video: click to play](https://img.youtube.com/vi/CSEthDCPwQA/maxresdefault.jpg)](https://youtu.be/CSEthDCPwQA)
+https://github.com/user-attachments/assets/53fef054-0183-4c2d-a790-fb1d651ec71b
 
 ▶ **[Play the demo on YouTube](https://youtu.be/CSEthDCPwQA)** (6:53)
 
