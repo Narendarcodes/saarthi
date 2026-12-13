@@ -78,7 +78,7 @@ export function KnowledgeBase() {
                 <input value={form.edition} onChange={e => setForm({...form, edition: e.target.value})} placeholder={form.issuer === 'IRC' ? 'IRC:58-2015' : 'MoRTH:SRBW-2013'} />
               </label>
               <label className="hy-np__field hy-np__field--grow"><span>PDF path</span>
-                <input value={form.pdf} onChange={e => setForm({...form, pdf: e.target.value})} placeholder="/data/home/saarthi/src/inputs/IRC58-2015.pdf" />
+                <input value={form.pdf} onChange={e => setForm({...form, pdf: e.target.value})} placeholder="Path of the standard PDF on the server" />
               </label>
             </div>
             {admin ? <button type="button" className="hy-hw__btn hy-hw__btn--primary" onClick={doImport} disabled={!!busy}>Import and read</button>
