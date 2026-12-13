@@ -8,7 +8,7 @@ from pathlib import Path
 import psycopg
 import pytest
 
-from dbfixtures import make_dpr, make_standard, make_tcs
+from dbfixtures import make_dpr, make_standard, make_structure_table, make_tcs
 from hyperion_extract import db, registry, rules, rag, t2p, tcs, xdoc, findings, standards
 from hyperion_extract.adapters import GraniteDocling2BAdapter, XiaomiOCR0Adapter, LiveInferenceUnavailable
 from hyperion_extract.embed import HashingEmbedder
@@ -161,12 +161,38 @@ def test_xdoc_rules_on_synthetic_project(conn, world, tmp_path):
     st = {}
     for x in res:
         st.setdefault(conn.execute("SELECT rule_id FROM validation.validation_runs WHERE id=%s", (x["run_id"],)).fetchone()["rule_id"], []).append(x["state"])
-    assert st == {"TCS-C7": ["Failed"], "XDOC-01": ["Failed"], "XDOC-02": ["Failed", "Passed"]}
+    assert st == {"TCS-C7": ["Failed"], "XDOC-01": ["Failed"], "XDOC-02": ["Failed", "Passed"], "XDOC-SCH-01": ["Not evaluated"]}
     assert findings.lineage_violations(conn, pid) == []
     e = registry.register_document(conn, "XDOC-EMPTY", make_tcs(tmp_path / "e.pdf", sched[:1]), "tcs_schedule", "R0")
     empty = xdoc.run(conn, "XDOC-EMPTY")
     assert e["revision_id"] and {x["state"] for x in empty} == {"Not evaluated"} and all(x["finding_id"] is None for x in empty)
     conn.rollback()
+
+
+def test_xdoc_sch01_dpr_vs_schedule_from_text_layer(conn, world, tmp_path):
+    """XDOC-SCH-01 (owner 13 Dec 2026): the structure tables are read from the PDFs on a normal validate, one finding
+    per structure type, the DPR fact first and the Schedule fact second (page + bbox), and a re-run reads nothing twice."""
+    pid = "SCH-PRJ"
+    mr = make_structure_table(tmp_path / "mr.pdf", "dpr", [(1, "Box Culvert", "95 Nos."), (2, "Flyover", "02 Nos.")])
+    sb = make_structure_table(tmp_path / "sb.pdf", "schedule", [(1, "Flyover", "02"), (2, "Box Culverts", "92"), (3, "ROB", "-")])
+    for path, dt in ((mr, "main_report"), (sb, "schedule_b")):
+        r = registry.register_document(conn, pid, path, dt, "R0")
+        registry.ingest_revision(conn, r["revision_id"], embedder=world["emb"])
+    conn.commit()
+    T.run_tool(conn, "dpr_validate", {"project": pid})
+    got = [f for f in T.run_tool(conn, "dpr_findings", {"project": pid})["findings"] if f["rule_id"] == "XDOC-SCH-01"]
+    by_state = sorted((f["state"], f["message"]) for f in got)
+    assert by_state == [("Failed", "Box Culvert: DPR Main Report Table 9-9 states 95 Nos.; Schedule B para 1.1 states 92"),
+                        ("Passed", "Flyover: DPR Main Report Table 9-9 states 02 Nos.; Schedule B para 1.1 states 02")]
+    box = next(f for f in got if f["state"] == "Failed")
+    assert [e["document"] for e in box["evidence"]] == ["mr.pdf", "sb.pdf"]
+    assert all(e["pdf_page_index"] == 0 and e["bbox"] and e["fact_status"] == "verified" and e["extraction_mode"] == "live" for e in box["evidence"])
+    assert box["lineage_problem"] is None
+    n = conn.execute("SELECT count(*) n FROM core.fact_current WHERE project_id=%s AND parameter_code='xdoc.structure_count'", (pid,)).fetchone()["n"]
+    T.run_tool(conn, "dpr_validate", {"project": pid})
+    assert conn.execute("SELECT count(*) n FROM core.fact_current WHERE project_id=%s AND parameter_code='xdoc.structure_count'", (pid,)).fetchone()["n"] == n == 5
+    assert len([f for f in T.run_tool(conn, "dpr_findings", {"project": pid})["findings"] if f["rule_id"] == "XDOC-SCH-01"]) == 2
+    conn.commit()
 
 
 def test_finding_without_fact_link_is_rejected(conn, world):

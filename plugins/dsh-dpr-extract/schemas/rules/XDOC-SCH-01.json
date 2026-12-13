@@ -1,0 +1,14 @@
+{
+  "id": "XDOC-SCH-01",
+  "version": "1",
+  "module": "XDOC",
+  "title": "Structure counts in the DPR match the Schedule",
+  "code_ref": "xdoc.run_counts_vs_schedule",
+  "internal_consistency": true,
+  "inputs": [
+    "xdoc.structure_count"
+  ],
+  "method": "per structure type, the total the DPR Main Report states in its structures table (captioned \"Proposed improvement to structures\") equals the total the Schedule states in its structure summary (\"A summary of Culverts, Bridges and Structures\"); the table and page are located from the caption in each PDF, counts are read from the PDF text layer and compared as printed integers; a type listed on one side only is reported; one finding per structure type",
+  "severity_on_fail": "Major (the Schedule is the contract scope)",
+  "proposed_by": "owner request 2026-12-13"
+}
