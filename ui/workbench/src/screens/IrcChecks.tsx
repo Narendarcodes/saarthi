@@ -2,6 +2,7 @@ import {useCallback, useEffect, useMemo, useState} from 'react';
 import '../review/w1.css';
 import {dprUrl} from '../data/api';
 import {IRC_COLUMNS as COL} from '../review/sideLabels';
+import {EvidenceChip} from '../evidence/EvidenceChip';
 
 /**
  * IRC checks (owner decision 10 Dec 03:03 IST): dynamic requirements drafted from IRC clause text, one card per
@@ -74,8 +75,8 @@ export function IrcChecks() {
                 <table className="hy-irc__tbl hy-stack"><thead><tr><th>{COL.value}</th><th>{COL.requires}</th><th>{COL.result}</th><th>{COL.page}</th></tr></thead>
                   <tbody>{r.checks.map((c, i) => (
                     <tr key={i}><td data-label={COL.value}><span className="hy-mono">{fmt(c.dpr)}</span> <span className="hy-w1__muted">{c.fact.replace(/^pavement\./, '')}</span></td>
-                      <td className="hy-mono" data-label={COL.requires}>{c.op} {fmt(c.irc)}</td><td data-label={COL.result}>{c.ok ? 'OK' : 'Off'}</td>
-                      <td data-label={COL.page}>{c.page ? <span title={c.quote ?? ''}>{short(c.doc)} p. {c.page}</span> : '—'}</td></tr>
+                      <td data-label={COL.requires}><span className="hy-mono">{c.op} {fmt(c.irc)}</span> <span className="hy-w1__muted">IRC:37 cl. {r.clause_no}</span></td><td data-label={COL.result}>{c.ok ? 'OK' : 'Off'}</td>
+                      <td data-label={COL.page}>{c.page && c.doc ? <span title={c.quote ?? ''}><EvidenceChip source={{doc: c.doc, page: c.page, cell: c.fact}} /></span> : c.page ? `p. ${c.page}` : '—'}</td></tr>
                   ))}</tbody></table>
               ) : null}
               {r.checks?.[0]?.inputs ? <p className="hy-w1__muted">Inputs: {Object.entries(r.checks[0].inputs).map(([k, v]) => `${k} = ${fmt(v.value)}`).join(', ')}</p> : null}

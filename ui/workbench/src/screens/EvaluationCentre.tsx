@@ -140,9 +140,9 @@ function CheckRow({c, projectId, query, lib, decided}: {c: Check; projectId: str
           </dd>
         </div>
         <div>
-          <dt>{sides.standard.label}</dt>
+          <dt title={sides.standard.kind === 'compare' ? `${COMPARED_WITH} ${sides.dpr.label}` : undefined}>{sides.standard.label}</dt>
           <dd>
-            {sides.standard.label === COMPARED_WITH ? <>
+            {sides.standard.kind === 'compare' ? <>
               <SideValues items={sides.standard.items} empty="No second DPR value cited" />
               <span className="hy-ec__note">{sides.standard.note}</span>
             </> : <span><span className={c.clause ? 'hy-mono' : undefined}>{sides.standard.text}</span>

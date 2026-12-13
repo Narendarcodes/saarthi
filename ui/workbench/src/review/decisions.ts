@@ -110,7 +110,20 @@ export function paneSources(f: SnapshotFinding): EvidenceSource[] {
  * (sidecar tools.py exports the finding lineage of project documents), so every pane here is a DPR page.
  */
 export function decisionPanes(f: SnapshotFinding): {source: EvidenceSource; caption: string}[] {
-  return paneEvidence(f).map(e => ({source: {...toSource(e), cell: readable(e)}, caption: paneCaption({kind: 'dpr', evidence: e})}));
+  const role = isReportVsIrc(f) ? 'report' : 'document';
+  return paneEvidence(f).map(e => ({source: {...toSource(e), cell: readable(e)}, caption: paneCaption({kind: 'dpr', evidence: e, role})}));
+}
+
+/** Item 1 (owner 13 Dec 2026): a finding judged against a code clause (not an internal-consistency check). */
+export const isReportVsIrc = (f: Pick<SnapshotFinding, 'clause' | 'internal_consistency'>): boolean => !!f.clause && !f.internal_consistency;
+
+/**
+ * The "IRC requires" side of a report-vs-IRC finding: the clause (edition, number, page) and the requirement as the
+ * engine stated it (the finding message carries the limit, e.g. "vs minimum 5 per cent (cl. 4.2.2)"). Null otherwise.
+ */
+export function requirementSide(f: SnapshotFinding): {caption: string; clause: string; requirement: string} | null {
+  if (!isReportVsIrc(f) || !f.clause) return null;
+  return {caption: paneCaption({kind: 'standard', clause: f.clause}), clause: `${f.clause.standard} ${f.clause.edition} cl. ${f.clause.clause_no}`.trim(), requirement: f.message};
 }
 
 export type ValueTable = {columns: {doc: string; page: number; printed: string | null}[]; rows: {label: string; cells: (string | null)[]; current: boolean; state: string; findingId: string}[]};

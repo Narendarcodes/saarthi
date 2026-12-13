@@ -1,15 +1,16 @@
 /**
  * Spec 02 AC2.6 / AC2.7. Pure, Node-testable.
- *  - checkSides: every check row names its two sides from sideLabels.ts (spec 12): "DPR" (the values read from
- *    the DPR, with page) and "Standard" (the IRC/MoRTH clause or governing code it is judged against), or, for a
- *    consistency check (no clause, no code), "Compared with" (the other DPR value, with page). Never "A" / "B".
+ *  - checkSides: every check row names its two sides from sideLabels.ts (spec 12, item 1 owner 13 Dec 2026):
+ *    "Report says" (the values read from the DPR, with page) and "IRC requires" (the IRC/MoRTH clause or governing
+ *    code it is judged against), or, for a cross-document check (no clause, no code), each side named by its document
+ *    ("Compared with" when both values come from one document). Never "A" / "B".
  *  - missingStandards: codes cited in the check's clause, title or message that the Knowledge Base does not hold.
  *    A code with an edition (IRC:58-2015) must match an edition in the library; a bare code (IRC:58) matches any
  *    edition of that standard.
  */
 import type {Check} from './areas.ts';
 import type {EvidenceSource} from '../evidence/source.ts';
-import {COMPARED_WITH, DPR, MUST_AGREE, STANDARD} from './sideLabels.ts';
+import {COMPARED_WITH, DPR, MUST_AGREE, docSide, requiresLabel} from './sideLabels.ts';
 
 const CODE = /\b(IRC|MoRTH|MORTH)\s*:\s*((?:SP\s*:\s*)?\d+)(?:\s*[-–]\s*(\d{4}))?/gi;
 
@@ -66,24 +67,34 @@ export function valueText(label: string, value: string): string {
   return `${name}: ${parts.filter(Boolean).join(' · ')}`;
 }
 
-export type DprSide = {label: typeof DPR; items: SideItem[]};
+export type DprSide = {label: string; items: SideItem[]};
 type SideItem = {text: string; source: EvidenceSource};
-/** Second column: the standard the check is judged against, or, for a consistency check, the DPR value it must agree with. */
+/**
+ * Second column: the standard the check is judged against ("IRC requires"), or, for a cross-document / consistency
+ * check, the value it must agree with, labelled by its document (item 1, owner 13 Dec 2026).
+ */
 export type StandardSide =
-  | {label: typeof STANDARD; text: string; note?: string}
-  | {label: typeof COMPARED_WITH; items: SideItem[]; note: string};
+  | {kind: 'standard'; label: string; text: string; note?: string}
+  | {kind: 'compare'; label: string; items: SideItem[]; note: string};
 
 /**
- * The two sides of a check. DPR: the values read from the DPR (up to two, each with its page).
- * Standard: the code clause, or the governing code when no clause is linked yet.
- * A check with neither is a consistency check: the first DPR value on the left, "Compared with" the second.
+ * The two sides of a check. Report says: the values read from the DPR (up to two, each with its page).
+ * IRC requires: the code clause, or the governing code when no clause is linked yet (single-document checks).
+ * A cross-document check (two documents, no clause) names each side by its document; a single-document check
+ * with no clause or code keeps "Compared with" for the second value.
  */
 export function checkSides(c: Pick<Check, 'values' | 'clause'>, basis = '', max = 2): {dpr: DprSide; standard: StandardSide} {
   const items = c.values.slice(0, max).map(v => ({text: valueText(v.label, v.value), source: v.source}));
   const codes = citedCodes(basis);
   const agree = c.values.length > 1 ? 'the DPR values must agree with each other' : 'consistency check within the DPR';
-  if (c.clause) return {dpr: {label: DPR, items}, standard: {label: STANDARD, text: c.clause}};
-  if (codes.length) return {dpr: {label: DPR, items}, standard: {label: STANDARD, text: codes.join(' / '), note: `governing code, no clause linked yet; ${agree}`}};
-  return {dpr: {label: DPR, items: items.slice(0, 1)},
-    standard: {label: COMPARED_WITH, items: items.slice(1), note: c.values.length > 1 ? MUST_AGREE : 'consistency check within the DPR'}};
+  if (c.clause) return {dpr: {label: DPR, items}, standard: {kind: 'standard', label: requiresLabel(c.clause), text: c.clause}};
+  const [a, b] = items;
+  const crossDoc = !!a && !!b && docSide(a.source.doc) !== docSide(b.source.doc);
+  if (codes.length && !crossDoc) return {dpr: {label: DPR, items}, standard: {kind: 'standard', label: requiresLabel(codes[0]), text: codes.join(' / '), note: `governing code, no clause linked yet; ${agree}`}};
+  // Cross-document / consistency check: each side is named by its document; same document twice keeps "Compared with".
+  const first = docSide(a?.source.doc);
+  const second = b ? (docSide(b.source.doc) === first ? COMPARED_WITH : docSide(b.source.doc)) : COMPARED_WITH;
+  return {dpr: {label: a ? first : DPR, items: items.slice(0, 1)},
+    standard: {kind: 'compare', label: second, items: items.slice(1),
+      note: `${c.values.length > 1 ? MUST_AGREE : 'consistency check within the DPR'}${codes.length ? ` (governing code ${codes.join(' / ')})` : ''}`}};
 }
