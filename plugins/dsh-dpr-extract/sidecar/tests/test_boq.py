@@ -85,6 +85,30 @@ def test_engine2_workbook_has_formulas(tmp_path, monkeypatch):
     assert w["Items"]["E2"].value == "=B2*C2" and w["Lengths"]["G1"].value.startswith("=SUM(")
 
 
+def test_r2_second_check_not_run_is_provisional(tmp_path, monkeypatch):
+    """R2 (owner 13 Dec 2026): without engine 2 (LibreOffice missing or failed) no BOQ-A*/L1 result reads as final."""
+    import copy
+    s = _run(tmp_path, monkeypatch, design_m=1000)
+    before = {c["check"]: c["state"] for c in s["checks"]}
+    assert before["BOQ-A1"] == "Failed" and before["BOQ-A4"] == "Passed"
+    for e2 in (None, {"agree": None, "error": "HYPERION_DSOFFICE_DIR not set; engine 2 not run"}):
+        t = copy.deepcopy(s)
+        t["engine2"] = e2
+        boq.apply_engine2(t)
+        boq.apply_engine2(t)  # idempotent (dpr_boq_findings applies it on every read)
+        for cid in ("BOQ-A1", "BOQ-A4", "BOQ-L1"):
+            c = by(t, cid)
+            assert c["state"] == boq.PROVISIONAL and c["computed"]["deterministic_outcome"] == before[cid]
+            assert c["message"].count("[SECOND_CHECK_NOT_RUN]") == 1
+        assert by(t, "BOQ-L4")["state"] == before["BOQ-L4"]  # engine 2 does not recompute L4
+    ok = copy.deepcopy(s)
+    ok["engine2"] = {"agree": True, "numbers_compared": 5, "mismatch_count": 0}
+    assert {c["check"]: c["state"] for c in boq.apply_engine2(ok)["checks"]} == before
+    bad = copy.deepcopy(s)
+    bad["engine2"] = {"agree": False, "numbers_compared": 5, "mismatch_count": 1}
+    assert by(boq.apply_engine2(bad), "BOQ-A4")["state"] == "Review required"
+
+
 def test_rejects_non_xlsx(tmp_path):
     p = tmp_path / "x.xlsm"
     p.write_bytes(b"x")

@@ -473,6 +473,33 @@ def read_engine2(snap: dict, recalculated: str) -> dict:
     return {"engine": "dsh-office-kit (LibreOffice)", "numbers_compared": n, "mismatch_count": len(mism), "mismatches": mism[:50], "agree": not mism}
 
 
+PROVISIONAL = "Second check not run — provisional"
+
+
+def _engine2_check(cid: str) -> bool:
+    """Checks whose numbers engine 2 recomputes: item / sheet / RECAP arithmetic (BOQ-A*) and the TCS length sum (BOQ-L1)."""
+    return cid.startswith("BOQ-A") or cid == "BOQ-L1"
+
+
+def apply_engine2(snap: dict) -> dict:
+    """R2 (owner 13 Dec 2026): a Passed/Failed is final only when both engines ran and agree.
+    Engine 2 missing or failed -> PROVISIONAL; engines disagree -> Review required [ENGINE_MISMATCH].
+    The Python outcome is kept in ``computed.deterministic_outcome``. Idempotent."""
+    e2 = snap.get("engine2") or {}
+    agree = e2.get("agree")
+    if agree is True:
+        return snap
+    for c in snap.get("checks", []):
+        if c["state"] not in ("Passed", "Failed") or not _engine2_check(c["check"]):
+            continue
+        c["computed"] = {**(c["computed"] or {}), "deterministic_outcome": c["state"]}
+        if agree is False:
+            c["state"], c["message"] = "Review required", c["message"] + " [ENGINE_MISMATCH]"
+        else:
+            c["state"], c["message"] = PROVISIONAL, c["message"] + " [SECOND_CHECK_NOT_RUN]"
+    return snap
+
+
 # ---------- G2: cell evidence (office-kit render of a Sheet!range) ----------
 
 CELL_REF_RE = re.compile(r"^(?:'((?:[^']|'')+)'|([A-Za-z0-9_.\- ()]+))!\$?([A-Z]{1,3})\$?(\d+)(?::\$?([A-Z]{1,3})\$?(\d+))?$")

@@ -462,11 +462,7 @@ def dpr_boq_check(conn, args, emb):
         snap["engine2"] = boq.read_engine2(snap, str(d / f"{project}-checks-recalc.xlsx"))
     else:
         snap["engine2"] = {"agree": None, "error": rc["error"], "engine": "dsh-office-kit (LibreOffice)"}
-    if snap["engine2"].get("agree") is False:
-        for c in snap["checks"]:
-            if c["state"] in ("Passed", "Failed") and c["check"].startswith("BOQ-A"):
-                c["computed"] = {**(c["computed"] or {}), "deterministic_outcome": c["state"]}
-                c["state"], c["message"] = "Review required", c["message"] + " [ENGINE_MISMATCH]"
+    boq.apply_engine2(snap)  # R2: final only when both engines ran and agree
     from datetime import datetime, timezone
     snap["project"], snap["run_at"] = project, datetime.now(timezone.utc).isoformat(timespec="seconds")
     boq.save(project, snap)
@@ -479,6 +475,7 @@ def dpr_boq_findings(conn, args, emb):
     snap = boq.load(project)
     if not snap:
         return {"project": project, "workbook": None, "checks": [], "note": "no cost workbook checked yet"}
+    boq.apply_engine2(snap)  # R2: snapshots saved before the rule (or without engine2) never read as final
     return {"project": project, "workbook": snap["workbook"], "run_at": snap.get("run_at"), "engine2": snap.get("engine2"),
             "checks": snap["checks"], "note": "numbers are tool output: quote them exactly, never recompute"}
 
