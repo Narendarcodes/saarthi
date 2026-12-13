@@ -1,10 +1,10 @@
-import {useEffect, useMemo, useState} from 'react';
-import {dprUrl} from '../data/api';
+import {useMemo, useState} from 'react';
+import {useBoqFallback} from '../data/useBoqFallback';
 import {buildChecks} from '../review/areas';
 import {currentState} from '../review/decisions';
 import {buildProjectHome} from '../review/projectHome';
 import {buildSummary, type Summary} from '../review/summary';
-import {groupSources, type SourceDoc} from '../review/sources';
+import {boqFallbackDoc, groupSources, openHref, sourceTotals, totalsText, withFallback, type SourceDoc} from '../review/sources';
 import {buildActions, mainResults} from '../review/overview';
 import {PURPOSE} from '../review/purpose';
 import {StatusMark} from '../review/StatusMark';
@@ -38,13 +38,22 @@ function SummaryBlock({summary}: {summary: Summary}) {
   );
 }
 
-function DocRow({d, onOpen}: {d: SourceDoc; onOpen: (d: SourceDoc) => void}) {
+function DocRow({d, projectId, onOpen}: {d: SourceDoc; projectId: string; onOpen: (d: SourceDoc) => void}) {
+  // Owner 13 Dec 2026: a workbook (xlsx) has no PDF page viewer; it opens on the Evaluation Centre BOQ tab.
+  const href = openHref(projectId, d);
   return (
-    <li className="hy-s2-doc">
-      <button type="button" className="hy-s2-doc__open" title={`${d.filename}: open the document`} onClick={() => onOpen(d)}>
-        <span aria-hidden="true">▤</span> <span className="hy-s2-doc__name">{d.name}</span>
-      </button>
-      <span className="hy-s2-doc__meta"><span className="hy-mono">{d.pages}</span> pages · {d.revision} · <span data-ok={d.ok ? 'true' : 'false'} className="hy-s2-doc__status">{d.status}</span></span>
+    <li className="hy-s2-doc" data-kind={d.kind}>
+      {href ? (
+        <a className="hy-s2-doc__open" href={href} title={`${d.filename}: open on the BOQ tab`}>
+          <span aria-hidden="true">▦</span> <span className="hy-s2-doc__name">{d.name}</span>
+        </a>
+      ) : (
+        <button type="button" className="hy-s2-doc__open" title={`${d.filename}: open the document`} onClick={() => onOpen(d)}>
+          <span aria-hidden="true">▤</span> <span className="hy-s2-doc__name">{d.name}</span>
+        </button>
+      )}
+      <span className="hy-s2-doc__meta">{d.kind === 'xlsx' ? 'Excel workbook · ' : ''}<span className="hy-mono">{d.pages}</span> {d.unit}
+        {d.fallback ? ' · read by the BOQ checks, not in the document register' : ` · ${d.revision}`} · <span data-ok={d.ok ? 'true' : 'false'} className="hy-s2-doc__status">{d.status}</span></span>
     </li>
   );
 }
@@ -57,22 +66,16 @@ export function ProjectHome({projectId}: {projectId: string}) {
   const {irc} = useIrcState();
   const review = useReviewLog(snapshot?.project ?? null);
   const [openDoc, setOpenDoc] = useState<SourceDoc | null>(null);
-  // Owner 13 Dec 2026: the BOQ workbook is read by the BOQ tools, not registered as a PDF, so the Cost group shows it from /boq.
-  const [boqBook, setBoqBook] = useState<{path: string; sheets?: number; runAt?: string} | null>(null);
-  useEffect(() => {
-    let live = true;
-    fetch(dprUrl('/boq', projectId)).then(r => (r.ok ? r.json() : null)).then(j => {
-      const w = j?.findings?.workbook;
-      if (live && w?.path) setBoqBook({path: String(w.path), sheets: w.sheets, runAt: j?.findings?.run_at});
-    }).catch(() => {});
-    return () => { live = false; };
-  }, [projectId]);
 
   const checks = useMemo(() => buildChecks(snapshot, corridor), [snapshot, corridor]);
   const home = useMemo(() => buildProjectHome(checks, null, {extracted: !!snapshot}), [checks, snapshot]);
   const results = useMemo(() => mainResults(checks, projectId, home.notChecked), [checks, projectId, home.notChecked]);
   const summary = useMemo(() => (facts ? buildSummary(facts) : null), [facts]);
-  const groups = useMemo(() => (catalog ? groupSources(catalog.documents) : null), [catalog]);
+  // Owner 13 Dec 2026: the Cost group comes from the catalogue (the BOQ workbook is a registered document); GET /boq is the
+  // fallback only when the catalogue has no cost document.
+  const baseGroups = useMemo(() => (catalog ? groupSources(catalog.documents) : null), [catalog]);
+  const boqFb = useBoqFallback(projectId, !!baseGroups && !baseGroups.find(g => g.id === 'cost')?.docs.length);
+  const groups = useMemo(() => (baseGroups ? withFallback(baseGroups, boqFallbackDoc(baseGroups, boqFb)) : null), [baseGroups, boqFb]);
 
   const online = review.status === 'online';
   const engineFindings = snapshot?.findings ?? [];
@@ -159,18 +162,13 @@ export function ProjectHome({projectId}: {projectId: string}) {
         <h3 id="hy-s2-src">Sources</h3>
         {groups ? (
           <>
-            <p className="hy-w1__muted">{catalog!.documents.length} documents registered, {catalog!.documents.reduce((n, d) => n + (d.page_count || 0), 0).toLocaleString('en-IN')} pages. Open one to read it.</p>
+            <p className="hy-w1__muted">{totalsText(sourceTotals(baseGroups ?? []))}. Open one to read it.</p>
             <div className="hy-s2-groups">
               {groups.map(g => (
-                <div key={g.id} className="hy-s2-group" data-empty={g.docs.length || (g.id === 'cost' && boqBook) ? undefined : 'true'}>
+                <div key={g.id} className="hy-s2-group" data-empty={g.docs.length ? undefined : 'true'}>
                   <h4>{g.label}</h4>
-                  {g.docs.length ? <ul>{g.docs.map(d => <DocRow key={d.id} d={d} onOpen={setOpenDoc} />)}</ul>
-                    : g.id === 'cost' && boqBook ? (
-                      <ul><li>
-                        <a href={`#/p/${projectId}/evaluation-centre/boq`} title={boqBook.path}>▦ {boqBook.path.replace(/\.xls[xm]?$/i, '')}</a>
-                        <p className="hy-w1__muted">Excel workbook{boqBook.sheets ? ` · ${boqBook.sheets} sheets` : ''} · checked on the BOQ tab</p>
-                      </li></ul>
-                    ) : <p className="hy-w1__muted">No document of this type registered.</p>}
+                  {g.docs.length ? <ul>{g.docs.map(d => <DocRow key={d.id} d={d} projectId={projectId} onOpen={setOpenDoc} />)}</ul>
+                    : <p className="hy-w1__muted">No document of this type registered.</p>}
                 </div>
               ))}
             </div>

@@ -32,7 +32,7 @@ export type CatalogStandard = {standard_id: string; title: string; issuer: strin
 export type CatalogRule = {id: string; version: string; module: string; title: string; approval_status: string; internal_consistency: boolean;
   standard_id: string | null; edition: string | null; clause_no: string | null; last_state: string | null; runs: number};
 export type CatalogDocument = {id: string; filename: string; doc_type: string; revision_label: string; sha256: string; bytes: number;
-  page_count: number; processing_status: string; registered_at: string | null; pages_classified: number; pages_text: number; facts: number; chunks: number};
+  page_count: number; processing_status: string; registered_at: string | null; format?: string; pages_classified: number; pages_text: number; facts: number; chunks: number};
 export type CatalogRun = {engine: string; mode: string; vram_check: string; status: string; n: number};
 export type Catalog = {project: string; standards: CatalogStandard[]; rules: CatalogRule[]; documents: CatalogDocument[];
   extraction: {runs: CatalogRun[]; live_runs: number}; embedding_models: {id: string; name: string; revision: string; dims: number; is_mock: boolean}[]};
