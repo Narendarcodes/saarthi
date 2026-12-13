@@ -30,7 +30,9 @@ export function loadSnapshot(): Promise<{snapshot: Snapshot | null; source: Data
 export type CatalogStandard = {standard_id: string; title: string; issuer: string; edition: string; status: string; page_count: number;
   revision_sha256: string; clauses: number; chunks: number; clauses_verified: number; rules: number};
 export type CatalogRule = {id: string; version: string; module: string; title: string; approval_status: string; internal_consistency: boolean;
-  standard_id: string | null; edition: string | null; clause_no: string | null; last_state: string | null; runs: number};
+  standard_id: string | null; edition: string | null; clause_no: string | null; last_state: string | null; runs: number;
+  /** The rule card's severity_on_fail (e.g. "Major (the Schedule is the contract scope)"); absent from older engines. */
+  severity_on_fail?: string | null};
 export type CatalogDocument = {id: string; filename: string; doc_type: string; revision_label: string; sha256: string; bytes: number;
   page_count: number; processing_status: string; registered_at: string | null; format?: string; pages_classified: number; pages_text: number; facts: number; chunks: number};
 export type CatalogRun = {engine: string; mode: string; vram_check: string; status: string; n: number};

@@ -3,7 +3,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import type {Check} from '../src/review/areas.ts';
 import {categoryOf, resultOf} from '../src/review/areas.ts';
-import {LIFECYCLE, bareTcsQuestion, R1_PLACEHOLDER, buildRegister, exportMatrix, exportSheet, proposedSeverity, rowsFor} from '../src/review/register.ts';
+import {LIFECYCLE, bareTcsQuestion, cardSeverities, R1_PLACEHOLDER, buildRegister, exportMatrix, exportSheet, proposedSeverity, rowsFor} from '../src/review/register.ts';
 import {crc32, xlsxBytes} from '../src/register/xlsx.ts';
 import type {LogEntry} from '../src/review/decisions.ts';
 
@@ -98,4 +98,12 @@ test('xlsx: valid stored zip with the six parts and correct CRCs', () => {
   assert.equal(dv.getUint16(end + 10, true), 6);
   const text = new TextDecoder().decode(z);
   assert.ok(text.includes('xl/worksheets/sheet1.xml') && text.includes('Syn Traffic.pdf · p. 134'));
+});
+
+test('a rule the severity table does not list takes its card severity from the catalogue (audit 13 Dec 2026)', () => {
+  const cards = cardSeverities([{id: 'XDOC-SCH-01', severity_on_fail: 'Major (the Schedule is the contract scope)'}, {id: 'X-9', severity_on_fail: null}]);
+  assert.deepEqual(proposedSeverity('XDOC-SCH-01', cards), {severity: 'Major', basis: 'Rule card: the Schedule is the contract scope'});
+  assert.equal(proposedSeverity('XDOC-SCH-01').severity, 'Advisory');
+  assert.equal(proposedSeverity('X-9', cards).severity, 'Advisory');
+  assert.equal(proposedSeverity('T2P-01', cards).severity, 'Critical');
 });

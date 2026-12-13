@@ -8,7 +8,7 @@ import {documentsReceived} from '../review/projectHome';
 import {checkSides, libraryOf, missingStandards, reportVsScheduleRules, type Library} from '../review/standards';
 import {COMPARED_WITH} from '../review/sideLabels';
 import {PURPOSE} from '../review/purpose';
-import {proposedSeverity} from '../review/register';
+import {cardSeverities, proposedSeverity, type CardSeverities} from '../review/register';
 import {StatusMark} from '../review/StatusMark';
 import {useReviewLog} from '../review/useReviewLog';
 import {EvidenceChip} from '../evidence/EvidenceChip';
@@ -75,7 +75,7 @@ export function EvaluationCentre({projectId, tab = 'by-check', query = {}}: {pro
         <ByDocument checks={checks} projectId={projectId} decidable={new Set((snapshot?.findings ?? []).map(f => f.id))}
           saved={review.log} onOpen={k => go(evalHref(projectId, 'by-check', {result: 'All', check: k}))} />
       ) : (
-        <ByCheck checks={checks} query={query} projectId={projectId} lib={lib} log={review.log} />
+        <ByCheck checks={checks} query={query} projectId={projectId} lib={lib} log={review.log} cards={cardSeverities(catalog?.rules)} />
       )}
 
       {open && open.proposed ? <Drawer check={open} onClose={back} /> : null}
@@ -83,8 +83,8 @@ export function EvaluationCentre({projectId, tab = 'by-check', query = {}}: {pro
   );
 }
 
-function ByCheck({checks, query, projectId, lib, log}: {checks: Check[]; query: EvalQuery; projectId: string; lib: Library;
-  log: ReturnType<typeof useReviewLog>['log']}) {
+function ByCheck({checks, query, projectId, lib, log, cards}: {checks: Check[]; query: EvalQuery; projectId: string; lib: Library;
+  log: ReturnType<typeof useReviewLog>['log']; cards: CardSeverities}) {
   const result: Filter = isFilter(query.result) ? query.result : 'Open';
   const scoped = checks.filter(c => (!query.area || c.area === query.area) && (!query.doc || citesDoc(c, query.doc)));
   const t = tally(scoped);
@@ -114,15 +114,15 @@ function ByCheck({checks, query, projectId, lib, log}: {checks: Check[]; query: 
       ) : null}
       {shown.length ? (
         <ol className="hy-ec__list">
-          {shown.map(c => <CheckRow key={c.key} c={c} projectId={projectId} query={query} lib={lib} decided={currentState(log.get(c.key))} vsSchedule={vsSchedule} />)}
+          {shown.map(c => <CheckRow key={c.key} c={c} projectId={projectId} query={query} lib={lib} decided={currentState(log.get(c.key))} vsSchedule={vsSchedule} cards={cards} />)}
         </ol>
       ) : <p className="hy-w1__muted">No checks match this filter.</p>}
     </section>
   );
 }
 
-function CheckRow({c, projectId, query, lib, decided, vsSchedule}: {c: Check; projectId: string; query: EvalQuery; lib: Library; decided: ReturnType<typeof currentState>; vsSchedule: Set<string>}) {
-  const basis = proposedSeverity(c.ruleId).basis;
+function CheckRow({c, projectId, query, lib, decided, vsSchedule, cards}: {c: Check; projectId: string; query: EvalQuery; lib: Library; decided: ReturnType<typeof currentState>; vsSchedule: Set<string>; cards: CardSeverities}) {
+  const basis = proposedSeverity(c.ruleId, cards).basis;
   const sides = checkSides(c, basis, 2, vsSchedule);
   const missing = missingStandards(c, lib, basis);
   return (

@@ -84,7 +84,7 @@ export const shortDoc = (doc: string) => doc.replace(/\s+\(R\d+\)$/, '').replace
 
 /** Severity: the engine's own per-row severity (computed.severity Major/Minor) wins over the rule-family default. */
 function severityOf(fs: SnapshotFinding[], ruleIds: string[]): {severity: Severity; basis: string} {
-  const prop = ruleIds.map(proposedSeverity).sort((a, b) => SEV_ORDER.indexOf(a.severity) - SEV_ORDER.indexOf(b.severity))[0];
+  const prop = ruleIds.map(id => proposedSeverity(id)).sort((a, b) => SEV_ORDER.indexOf(a.severity) - SEV_ORDER.indexOf(b.severity))[0];
   const own = fs.map(f => String((f as unknown as {computed?: {severity?: unknown}}).computed?.severity ?? '')).filter(s => s === 'Major' || s === 'Minor' || s === 'Critical') as Severity[];
   if (own.length && prop.severity !== 'Critical') {
     const top = own.sort((a, b) => SEV_ORDER.indexOf(a) - SEV_ORDER.indexOf(b))[0];

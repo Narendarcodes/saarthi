@@ -50,10 +50,24 @@ const SEVERITY_RULES: {test: RegExp; severity: Severity; basis: string}[] = [
   {test: /^TCS-/, severity: 'Minor', basis: 'Schedule B and TCS schedule chainages disagree; no IRC clause cited'},
 ];
 
-export function proposedSeverity(ruleId: string): {severity: Severity; basis: string} {
+/** Rule id -> the rule card's severity_on_fail, from the engine catalogue (audit 13 Dec 2026). */
+export type CardSeverities = Map<string, string>;
+export const cardSeverities = (rules: {id: string; severity_on_fail?: string | null}[] | null | undefined): CardSeverities =>
+  new Map((rules ?? []).filter(r => r.severity_on_fail).map(r => [r.id.toUpperCase(), String(r.severity_on_fail)]));
+
+/**
+ * Proposed severity: the reviewed table above first; a rule it does not list (a new card such as XDOC-SCH-01) takes
+ * the severity its own card states (severity_on_fail, first word Critical / Major / Minor / Advisory), so a rule added
+ * to the engine needs no UI edit. Neither -> Advisory, officer to set.
+ */
+export function proposedSeverity(ruleId: string, cards?: CardSeverities | null): {severity: Severity; basis: string} {
   const id = ruleId.toUpperCase();
   const hit = SEVERITY_RULES.find(r => r.test.test(id));
-  return hit ? {severity: hit.severity, basis: hit.basis} : {severity: 'Advisory', basis: 'No severity rule for this check; officer to set'};
+  if (hit) return {severity: hit.severity, basis: hit.basis};
+  const card = cards?.get(id);
+  const m = card ? /^\s*(Critical|Major|Minor|Advisory)\b\s*(?:\((.*)\))?/i.exec(card) : null;
+  if (m) return {severity: (m[1][0].toUpperCase() + m[1].slice(1).toLowerCase()) as Severity, basis: `Rule card: ${m[2]?.trim() || card!.trim()}`};
+  return {severity: 'Advisory', basis: 'No severity rule for this check; officer to set'};
 }
 
 const clean = (doc: string) => doc.replace(/\s+\(R\d+\)$/, '');
@@ -100,10 +114,10 @@ export function rowDecision(o: Observation, log: Map<string, LogEntry[]> | null)
   return labels.length === 1 ? labels[0] : 'Mixed';
 }
 
-export function buildRegister(checks: Check[], log: Map<string, LogEntry[]> | null): RegisterRow[] {
+export function buildRegister(checks: Check[], log: Map<string, LogEntry[]> | null, cards?: CardSeverities | null): RegisterRow[] {
   const engine = checks.filter(c => !c.proposed);
   return observations(engine).map((o, i) => {
-    const sev = o.checks.map(c => proposedSeverity(c.ruleId));
+    const sev = o.checks.map(c => proposedSeverity(c.ruleId, cards));
     const order: Severity[] = ['Critical', 'Major', 'Minor', 'Advisory'];
     const top = sev.sort((a, b) => order.indexOf(a.severity) - order.indexOf(b.severity))[0];
     return {

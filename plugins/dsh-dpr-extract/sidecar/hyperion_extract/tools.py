@@ -237,7 +237,7 @@ def dpr_catalog(conn, args, emb):
         "(SELECT count(DISTINCT r.id) FROM validation.rules r WHERE r.edition=e.edition) rules "
         "FROM standards.editions e JOIN standards.documents d ON d.id=e.document_id ORDER BY d.standard_id, e.edition").fetchall()
     rules = conn.execute(
-        "SELECT r.id, r.version, r.module, r.title, r.approval_status, r.internal_consistency, r.standard_id, r.edition, "
+        "SELECT r.id, r.version, r.module, r.title, r.approval_status, r.internal_consistency, r.standard_id, r.edition, r.card->>'severity_on_fail' severity_on_fail, "
         "c.clause_no, (SELECT vr.result_state FROM validation.validation_runs vr WHERE vr.rule_id=r.id AND vr.rule_version=r.version "
         "AND vr.project_id=%s AND vr.superseded_at IS NULL ORDER BY vr.started_at DESC LIMIT 1) last_state, "
         "(SELECT count(*) FROM validation.validation_runs vr WHERE vr.rule_id=r.id AND vr.rule_version=r.version AND vr.project_id=%s AND vr.superseded_at IS NULL) runs "
