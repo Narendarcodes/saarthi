@@ -436,7 +436,9 @@ img, svg, canvas { max-width: 100%; }
 .hy-irc__what { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-text-secondary); }
 .hy-irc__fold[open] .hy-irc__what { white-space: normal; }
 .hy-irc__tally { font-variant-numeric: tabular-nums; color: var(--color-text-secondary); white-space: nowrap; }
-.hy-irc__card { padding: 10px 14px; }
+.hy-irc__card { padding: 10px 14px; min-width: 0; max-width: 100%; overflow: hidden; }
+.hy-irc, .hy-irc__list, .hy-irc__fold, .hy-irc__fold > summary { min-width: 0; max-width: 100%; }
+.hy-irc__fold .hy-irc__quote { white-space: normal; overflow-wrap: anywhere; }
 .hy-irc__quote { margin: 8px 0; padding: 6px 10px; border-left: 3px solid var(--color-border); font-style: italic; font-size: 14px; }
 .hy-irc__plain { margin: 4px 0; }
 .hy-irc__tbl { width: 100%; border-collapse: collapse; font-size: 13px; margin: 6px 0; display: block; overflow-x: auto; }
