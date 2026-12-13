@@ -9,7 +9,7 @@
  *  - Lifecycle: only Draft is backed by data. Issued / Replied / Closed exist only after the letter (W6) and the
  *    consultant's reply, so they are empty-state placeholders, never fake rows.
  *  - R1 re-check: no R1 exists, every row says "Awaiting R1".
- *  - The Schedule B row citing the bare id "TCS-13" is flagged "Owner?" until the owner decides it.
+ *  - A row citing a bare TCS id while lettered ids of that family exist (TCS-13 vs 13A / 13B) is flagged "Owner?" until the owner decides it.
  */
 import type {Check} from './areas.ts';
 import {observations, type Observation} from './projectHome.ts';
@@ -65,9 +65,32 @@ export function whereOf(o: Observation): RegisterRow['where'] {
   return {primary, secondary};
 }
 
-/** The Schedule B row that cites the bare id "TCS-13" (no A/B suffix). */
-export function isTcs13Label(c: Check): boolean {
-  return /\bTCS-13(?![A-Z0-9])/.test(c.message) || c.values.some(v => /"tcs_id":\s*"TCS-13"/.test(v.value));
+/** TCS ids a check cites, from its values ({"tcs_id": ...}) and its message. */
+const tcsIds = (c: Check): string[] => {
+  const out = new Set<string>();
+  for (const m of c.message.matchAll(/\bTCS-\d+[A-Z]?(?![A-Z0-9])/g)) out.add(m[0]);
+  for (const v of c.values) for (const m of v.value.matchAll(/"tcs_id":\s*"(TCS-\d+[A-Z]?)"/g)) out.add(m[1]);
+  return [...out];
+};
+
+/**
+ * Owner question (data-driven; was a typed "TCS-13" before 13 Dec 2026): a check cites a bare TCS id (no letter
+ * suffix) while the checks also cite lettered ids of that family (TCS-13 vs TCS-13A / TCS-13B), so which one is meant
+ * is for the owner to decide. Null when no cited id is ambiguous.
+ */
+export function bareTcsQuestion(c: Check, all: Check[]): string | null {
+  const known = new Set(all.flatMap(tcsIds));
+  for (const id of tcsIds(c)) {
+    if (/[A-Z]$/.test(id)) continue;
+    const variants = [...known].filter(k => k.length === id.length + 1 && k.startsWith(id) && /[A-Z]$/.test(k)).sort();
+    if (variants.length) return `Owner? The Schedule cites "${id}", which is not in the TCS schedule (${variants.map(v => v.slice(id.length - id.replace(/^TCS-/, '').length)).join(' / ')} are)`;
+  }
+  return null;
+}
+
+/** Kept for callers of the old name: true when the check cites an ambiguous bare TCS id. */
+export function isTcs13Label(c: Check, all: Check[] = [c]): boolean {
+  return bareTcsQuestion(c, all) !== null;
 }
 
 /** Officer decision for a row: one label when every merged check agrees, "Mixed" otherwise; null log = offline. */
@@ -94,7 +117,7 @@ export function buildRegister(checks: Check[], log: Map<string, LogEntry[]> | nu
       severityBasis: top.basis,
       status: 'Draft',
       decision: rowDecision(o, log),
-      ownerQuestion: o.checks.some(isTcs13Label) ? 'Owner? Schedule B cites "TCS-13", which is not in the TCS schedule (13A / 13B are)' : null,
+      ownerQuestion: o.checks.map(c => bareTcsQuestion(c, engine)).find(Boolean) ?? null,
       r1: R1_PLACEHOLDER,
     };
   });
