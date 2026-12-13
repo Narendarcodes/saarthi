@@ -22,6 +22,7 @@ import {proposedSeverity, type Severity} from './register.ts';
 import type {SnapshotFinding} from '../data/lineage.ts';
 import type {DocxPara} from '../register/docx.ts';
 import {readable} from '../corridor/brief.ts';
+import {docRole, referenceName} from './sideLabels.ts';
 
 export const PLACEHOLDER = {
   reference: '[Placeholder: letter reference number]',
@@ -131,6 +132,13 @@ export function actionFor(ruleIds: string[], fs: SnapshotFinding[], swap: boolea
   if (id === 'T2P-01') return 'Reconcile the VDF between the Traffic Survey Report and the Pavement Design Report, state which value is adopted and its axle-load survey basis, and recompute the design traffic (msa) if it changes.';
   if (/^T2P-0[2-9]$/.test(id)) return 'Use the traffic data of the count location adopted for projection consistently in the Pavement Design Report, cite the source table, and revise the design traffic if it changes.';
   if (id === 'XDOC-01') return `Reconcile the number of ${String(c.type ?? 'structures')} across the Main Report tables and Schedule B, and furnish one consistent list by chainage.`;
+  if (id === 'XDOC-SCH-01') {
+    // the Schedule's name and the structure come from the finding's own facts (audit 13 Dec 2026)
+    const ev = fs.flatMap(f => f.evidence);
+    const sched = ev.map(e => referenceName(docRole(e.raw_value))).find(Boolean) ?? 'the Schedule';
+    const type = (() => { for (const e of ev) { try { const t = JSON.parse(e.raw_value ?? '').type; if (t) return String(t); } catch { /* not JSON */ } } return String(c.type ?? 'structures'); })();
+    return `Make the number of ${type} in the DPR structures table agree with ${sched} (the contract scope), or state the change of scope and revise ${sched}.`;
+  }
   if (id === 'XDOC-02') return `Make the ${String(c.type ?? 'structure')} count in the ${String(c.group ?? 'summary')} equal to the structures listed, or list every structure the summary counts.`;
   if (/^TCS-C\d/.test(id)) return 'Align the Schedule B stretch with the typical cross-section (TCS) schedule: correct the TCS id cited or the chainages, so both documents give the same start and end.';
   if (id === 'XDOC-03') return 'Confirm the design chainage end and correct the document that differs, so the cover, the Main Report and the tables state the same chainage.';

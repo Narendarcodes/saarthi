@@ -147,3 +147,12 @@ test('AC6.7 real PDF and Word files from the document model (bold labels, A4, pa
   assert.ok(docx.startsWith('PK'));
   assert.match(docx, /<w:b\/><w:sz w:val="20"\/><\/w:rPr><w:t xml:space="preserve">Required action: <\/w:t>/);
 });
+
+test('letter action for DPR vs Schedule names the structure and the Schedule from the facts (audit 13 Dec 2026)', async () => {
+  const {actionFor} = await import('../src/review/letterDoc.ts');
+  const e = (raw: object) => ({document: 'x.pdf', revision: 'R0', revision_sha256: 'a', pdf_page_index: 0, printed_page: null, label: 'xdoc.structure_count', raw_value: JSON.stringify(raw),
+    normalized_value: null, unit: null, fact_status: 'verified', engine: null, extraction_mode: null, applicability: null});
+  const f = {id: 'f', state: 'Failed', severity: 'error', message: 'm', review_status: 'open', rule_id: 'XDOC-SCH-01', rule_version: '1', title: 't', module: 'T2P', approval_status: 'p',
+    internal_consistency: true, clause: null, lineage_problem: null, evidence: [e({type: 'Minor Bridge', count: '9', doc: 'main_report'}), e({type: 'Minor Bridges', count: '8', doc: 'schedule_c'})]};
+  assert.equal(actionFor(['XDOC-SCH-01'], [f as never], false), 'Make the number of Minor Bridge in the DPR structures table agree with Schedule C (the contract scope), or state the change of scope and revise Schedule C.');
+});
