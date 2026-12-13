@@ -123,7 +123,7 @@ export function NewProject() {
           <div className="hy-np__row">
             <label className="hy-np__field hy-np__field--grow">
               <span>Folder with the DPR PDFs (on this machine)</span>
-              <input value={folder} onChange={e => setFolder(e.target.value)} placeholder="/data/home/saarthi/src/inputs/NH-753B" />
+              <input value={folder} onChange={e => setFolder(e.target.value)} placeholder="Folder on the server that holds the DPR files" />
             </label>
             <button type="button" className="hy-hw__btn hy-hw__btn--primary" onClick={doImport} disabled={!!busy || running}>Import and classify</button>
           </div>

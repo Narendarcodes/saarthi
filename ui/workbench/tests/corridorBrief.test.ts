@@ -85,3 +85,11 @@ test('chips read in words, never raw JSON', async () => {
   const c = chipsFor(range)[0];
   assert.deepEqual([c.doc, c.page, c.docId], ['Syn B', 5, 'rev-b']);
 });
+
+test('shortDoc drops any highway number, not only NH-753B (audit 13 Dec 2026)', async () => {
+  const {shortDoc} = await import('../src/corridor/brief.ts');
+  assert.equal(shortDoc('NH 753B - Pavement Design Report.pdf'), 'Pavement Design Report');
+  assert.equal(shortDoc('NH-48 Traffic Survey Report.pdf'), 'Traffic Survey Report');
+  assert.equal(shortDoc('Schedule B (NH-16).pdf'), 'Schedule B');
+  assert.equal(shortDoc('NH 7.pdf'), 'NH 7');
+});

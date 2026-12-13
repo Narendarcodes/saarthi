@@ -91,7 +91,9 @@ export function tally(placed: Placed[]): {fail: number; review: number; pass: nu
   return t;
 }
 
-export const shortDoc = (d: string) => d.replace(/\.pdf$/i, '').replace(/^NH ?753B ?-? ?/i, '').replace(/\s*\(NH-753B\)/i, '').trim();
+/** Short name: drops .pdf, a leading highway number and a bracketed one, for any NH (was typed for NH-753B before the 13 Dec 2026 audit). */
+export const shortDoc = (d: string) => shortOf(d.replace(/\.pdf$/i, ''));
+const shortOf = (b: string) => b.replace(/^NH[\s-]*\d+[A-Z]?\s*-?\s*/i, '').replace(/\s*\(NH[\s-]*\d+[A-Z]?\)/i, '').trim() || b;
 
 /**
  * Sidecar revision id for chips drawn from corridor.json. corridor.json carries the id it was extracted with;
