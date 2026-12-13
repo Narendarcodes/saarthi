@@ -175,12 +175,33 @@ def _is_local(url: str) -> bool:
     return any(ip in ipaddress.ip_network(n) for n in nets)
 
 
+def _settings_file() -> Path:
+    """Same file as the workbench settings service (settings.mjs settingsFile): HYPERION_SETTINGS_FILE, else ~/.saarthi-settings.json."""
+    return Path(os.environ.get("HYPERION_SETTINGS_FILE") or Path.home() / ".saarthi-settings.json")
+
+
+def _admin_allows_remote() -> bool:
+    """The Admin half of the remote-LLM opt-in: llm.allowRemote in the workbench settings document
+    ({"llm": {"revision": n, "user": {"allowRemote": true}}}). Missing or unreadable file = not allowed."""
+    try:
+        doc = json.loads(_settings_file().read_text())
+        return (doc.get("llm") or {}).get("user", {}).get("allowRemote") is True
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
+def remote_allowed() -> bool:
+    """R5 (owner 13 Dec 2026): same rule as the workbench (llm-providers.mjs remoteAllowed): BOTH the Admin setting
+    "Allow models outside this network" (llm.allowRemote) AND SAARTHI_ALLOW_REMOTE_LLM=1."""
+    return _admin_allows_remote() and os.environ.get("SAARTHI_ALLOW_REMOTE_LLM") == "1"
+
+
 def _llm(messages: list[dict]) -> str:
     base, model, key = os.environ.get("HYPERION_LLM_BASE_URL"), os.environ.get("HYPERION_LLM_MODEL"), os.environ.get("HYPERION_LLM_API_KEY", "")
     if not (base and model):
         raise RuntimeError("no LLM configured (HYPERION_LLM_BASE_URL / HYPERION_LLM_MODEL)")
-    if not _is_local(base) and os.environ.get("SAARTHI_ALLOW_REMOTE_LLM") != "1":
-        raise RuntimeError(f"REMOTE_LLM_BLOCKED: {base} is not a local model; set SAARTHI_ALLOW_REMOTE_LLM=1 to allow it")
+    if not _is_local(base) and not remote_allowed():
+        raise RuntimeError(f"REMOTE_LLM_BLOCKED: {base} is not a local model; set llm.allowRemote (Admin) and SAARTHI_ALLOW_REMOTE_LLM=1 to allow it")
     headers = {"content-type": "application/json"}
     if key:
         headers["authorization"] = f"Bearer {key}"

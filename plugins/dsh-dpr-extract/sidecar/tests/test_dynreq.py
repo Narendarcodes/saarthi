@@ -53,3 +53,37 @@ def test_formula_row_recompute():
     assert r["state"] == "Passed" and abs(r["checks"][0]["irc"] - 0.7253) < 1e-3
     assert D.evaluate(fm, {**f, "msa": {"value": 0.80}}, {})["state"] == "Deviation"
     assert "formula needs formula and target" in " ".join(D.validate_spec({**fm, "formula": None, "verbatim": ""}, ""))
+
+
+def test_r5_remote_llm_needs_admin_setting_and_env(tmp_path, monkeypatch):
+    """R5 (owner 13 Dec 2026): IRC drafting reaches a remote model only with BOTH llm.allowRemote (Admin) and
+    SAARTHI_ALLOW_REMOTE_LLM=1, like the workbench. No network: the blocked cases raise before any request."""
+    import json
+    settings = tmp_path / "settings.json"
+    monkeypatch.setenv("HYPERION_SETTINGS_FILE", str(settings))
+    monkeypatch.setenv("HYPERION_LLM_BASE_URL", "https://api.example.invalid/v1")
+    monkeypatch.setenv("HYPERION_LLM_MODEL", "m")
+    calls = []
+    monkeypatch.setattr(D.urllib.request, "urlopen", lambda *a, **k: calls.append(a) or (_ for _ in ()).throw(OSError("net")))
+    for admin, env in ((False, "1"), (True, None), (False, None)):
+        settings.write_text(json.dumps({"llm": {"revision": 1, "user": {"allowRemote": admin}}}))
+        if env:
+            monkeypatch.setenv("SAARTHI_ALLOW_REMOTE_LLM", env)
+        else:
+            monkeypatch.delenv("SAARTHI_ALLOW_REMOTE_LLM", raising=False)
+        assert D.remote_allowed() is False
+        with pytest.raises(RuntimeError, match="REMOTE_LLM_BLOCKED"):
+            D._llm([{"role": "user", "content": "x"}])
+    settings.unlink()
+    monkeypatch.setenv("SAARTHI_ALLOW_REMOTE_LLM", "1")
+    assert D.remote_allowed() is False  # no settings file = Admin half off
+    settings.write_text(json.dumps({"llm": {"revision": 2, "user": {"allowRemote": True}}}))
+    assert D.remote_allowed() is True
+    with pytest.raises(OSError):  # both halves on: the request is attempted
+        D._llm([{"role": "user", "content": "x"}])
+    assert len(calls) == 1
+    monkeypatch.setenv("HYPERION_LLM_BASE_URL", "http://127.0.0.1:8080/v1")
+    settings.unlink()
+    monkeypatch.delenv("SAARTHI_ALLOW_REMOTE_LLM")
+    with pytest.raises(OSError):  # a local model needs neither half
+        D._llm([{"role": "user", "content": "x"}])
