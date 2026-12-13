@@ -12,6 +12,8 @@ from pathlib import Path
 
 import pymupdf
 
+from psycopg.types.json import Json
+
 from .db import lineage_event, sha256_file
 from .router import route
 from .textlayer import check_health, load_pdf_page
@@ -84,6 +86,74 @@ def register_document(conn, project_id: str, pdf_path: Path, doc_type: str, revi
     if commit:  # T8.4: a job commits once per document, after its classification is saved
         conn.commit()
     return {"revision_id": rev["id"], "sha256": sha, "new": True, "supersedes": prev["id"] if prev else None}
+
+
+# Spec 14 (owner 13 Dec 2026): the BOQ cost workbook is a project document like the PDFs: one row in
+# core.source_documents (doc_type cost_estimate, format xlsx) and one revision keyed on its sha256 (page_count = sheets).
+COST_DOC_TYPE = "cost_estimate"
+_SHA_CACHE: dict = {}
+
+
+def _sha_cached(path: Path) -> str:
+    """sha256 of a file, cached per (path, size, mtime) in this process (the tool server lives long; the workbook is MBs)."""
+    st = path.stat()
+    key = (str(path), st.st_size, st.st_mtime_ns)
+    if key not in _SHA_CACHE:
+        if len(_SHA_CACHE) > 64:
+            _SHA_CACHE.clear()
+        _SHA_CACHE[key] = sha256_file(path)
+    return _SHA_CACHE[key]
+
+
+_COST_COLS = ("SELECT dr.id, sd.filename, sd.doc_type, sd.format, dr.revision_label, dr.sha256, dr.bytes, dr.page_count, "
+              "dr.processing_status, dr.storage_uri, dr.registered_at FROM core.document_revisions dr "
+              "JOIN core.source_documents sd ON sd.id=dr.source_document_id ")
+
+
+def cost_workbook(conn, project_id: str) -> dict | None:
+    """The project's current cost / BOQ workbook from the document catalog: the newest active .xlsx revision of type
+    cost_estimate, or None. The BOQ tools read the workbook through this entry."""
+    return conn.execute(_COST_COLS + "WHERE sd.project_id=%s AND sd.doc_type=%s AND sd.format='xlsx' AND dr.superseded_by IS NULL "
+                        "ORDER BY dr.registered_at DESC LIMIT 1", (project_id, COST_DOC_TYPE)).fetchone()
+
+
+def register_cost_workbook(conn, project_id: str, path, checked_sha: str | None = None) -> dict:
+    """Register the BOQ cost workbook as a project document (type cost_estimate, format xlsx, sheets as page_count).
+
+    Keyed on the file's sha256, so it is idempotent: a restart, a DB restore or a re-ingest finds the same revision and
+    changes nothing. A new workbook (other bytes) becomes a new revision (same file name: R0 -> R1 supersedes it).
+    An officer's type decision is kept. ``checked_sha`` = sha256 of the workbook the BOQ checks last read; when it is
+    this file, the revision is marked ingested (read by Saarthi). Does not commit. ValueError for a non-xlsx file or a
+    workbook already registered in another project."""
+    path = Path(path).resolve()
+    info = office_info(path)
+    if info["format"] != "xlsx":
+        raise ValueError(f"a cost workbook must be .xlsx: {path.name}")
+    sha = _sha_cached(path)
+    cls = {"doc_type": COST_DOC_TYPE, "status": "confirmed", "by": "saarthi",
+           "basis": "BOQ cost workbook (.xlsx) read by the BOQ checks", "sheets": info["page_count"]}
+    row = conn.execute("SELECT dr.id, dr.storage_uri, sd.id sd_id, sd.project_id, sd.doc_type, sd.classification "
+                       "FROM core.document_revisions dr JOIN core.source_documents sd ON sd.id=dr.source_document_id "
+                       "WHERE dr.sha256=%s", (sha,)).fetchone()
+    if row and row["project_id"] != project_id:
+        raise ValueError(f"this workbook is already registered in project {row['project_id']}")
+    new = row is None
+    if new:
+        n = conn.execute("SELECT count(*) n FROM core.document_revisions dr JOIN core.source_documents sd ON sd.id=dr.source_document_id "
+                         "WHERE sd.project_id=%s AND sd.filename=%s", (project_id, path.name)).fetchone()["n"]
+        rev_id = register_document(conn, project_id, path, COST_DOC_TYPE, f"R{n}", commit=False)["revision_id"]
+        conn.execute("UPDATE core.source_documents SET classification=%s "
+                     "WHERE id=(SELECT source_document_id FROM core.document_revisions WHERE id=%s)", (Json(cls), rev_id))
+    else:
+        rev_id = row["id"]
+        if row["doc_type"] != COST_DOC_TYPE and (row["classification"] or {}).get("by") != "officer":
+            conn.execute("UPDATE core.source_documents SET doc_type=%s, classification=%s WHERE id=%s", (COST_DOC_TYPE, Json(cls), row["sd_id"]))
+        if row["storage_uri"] != str(path):  # same bytes, moved file: point the entry at the file that exists
+            conn.execute("UPDATE core.document_revisions SET storage_uri=%s WHERE id=%s", (str(path), rev_id))
+    if checked_sha and checked_sha == sha:
+        conn.execute("UPDATE core.document_revisions SET processing_status='ingested' WHERE id=%s AND processing_status<>'ingested'", (rev_id,))
+    out = dict(conn.execute(_COST_COLS + "WHERE dr.id=%s", (rev_id,)).fetchone())
+    return {**out, "new": new}
 
 
 def _chunks(text: str, max_chars: int = 1200):

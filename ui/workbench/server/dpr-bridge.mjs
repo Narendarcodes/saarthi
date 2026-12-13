@@ -10,7 +10,7 @@ import {join} from 'node:path';
 import {askLlm, llmConfig, llmState, probeLlm} from './llm-ask.mjs';
 import {askDsh, dshConfig, DSH_PRESET} from './dsh-ask.mjs';
 import {startUpload, uploadStatus, MAX_UPLOAD_BYTES} from './upload.mjs';
-import {handleBoq} from './boq.mjs';
+import {handleBoq, registerBoqWorkbook} from './boq.mjs';
 import {handleReview} from './review.mjs';
 import {askLogArgs} from './asklog.mjs';
 import {draftLetter} from './letter-llm.mjs';
@@ -101,6 +101,10 @@ function sidecarDocPath(cwd, id, project = null) {
   });
 }
 
+const DOC_TYPES = {'.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', '.pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation'};
+/** Content type of a registered source by its extension (PDF unless it is an Office source). */
+export const docContentType = path => DOC_TYPES[String(path).toLowerCase().match(/\.[a-z]+$/)?.[0] ?? ''] ?? 'application/pdf';
+
 /** GET /doc/<id>: stream the registered PDF. 404 for a malformed id (incl. any path), unknown id or missing file. */
 export async function serveDoc(url, res, resolvePath) {
   const id = decodeURIComponent(String(url).slice('/doc/'.length).split('?')[0]);
@@ -110,7 +114,9 @@ export async function serveDoc(url, res, resolvePath) {
   try { const st = path ? statSync(path) : null; size = st?.isFile() ? st.size : undefined; } catch { size = undefined; }
   if (size === undefined) return send(res, 404, {ok: false, error: 'unknown document'});
   res.statusCode = 200;
-  res.setHeader('content-type', 'application/pdf');
+  const type = docContentType(path);
+  res.setHeader('content-type', type);
+  if (type !== 'application/pdf') res.setHeader('content-disposition', 'attachment');  // a workbook downloads; it has no page viewer
   res.setHeader('content-length', String(size));
   res.setHeader('cache-control', 'no-store');
   createReadStream(path).pipe(res);
@@ -191,6 +197,8 @@ export function actorFrom(headers, authOn = authEnabled()) {
  */
 export function createApi({cwd = process.env.HYPERION_SIDECAR_DIR} = {}) {
   const known = makeProjectCheck(() => runTool(cwd, 'dpr_setup_projects', {}));
+  // Owner 13 Dec 2026: the BOQ workbook is registered in the project's document catalog at start-up (hash-keyed, idempotent).
+  if (cwd && process.env.HYPERION_PROJECT) void registerBoqWorkbook(process.env.HYPERION_PROJECT, (n, a) => runTool(cwd, n, a)).catch(() => null);
   // Spec 08 T8.5: /p/:project/<route> is checked against the registry and handled with that project; the old
   // unscoped routes use HYPERION_PROJECT and carry a Deprecation header. Job routes check their project themselves.
   const api = async (req, res) => {
@@ -306,7 +314,9 @@ export function createApi({cwd = process.env.HYPERION_SIDECAR_DIR} = {}) {
     const project = scope.project;
     if (req.method === 'GET' && (req.url === '/snapshot' || req.url === '/catalog')) {
       if (!project) return send(res, 404, {ok: false, error: 'HYPERION_PROJECT not set'});
-      if (req.url === '/catalog') return void runTool(cwd, 'dpr_catalog', {project}).then(env => send(res, env.ok ? 200 : 502, env));
+      // Project load: (re)register the configured BOQ workbook first (no-op when its hash is in the catalog), so a DB restore never loses it.
+      if (req.url === '/catalog') return void registerBoqWorkbook(project, (n, a) => runTool(cwd, n, a)).catch(() => null)
+        .then(() => runTool(cwd, 'dpr_catalog', {project})).then(env => send(res, env.ok ? 200 : 502, env));
       return void liveSnapshot(cwd, project).then(snap => (snap ? send(res, 200, snap) : send(res, 502, {ok: false, error: 'export failed'})));
     }
     // Spec 02: project identity facts (AC2.1) and the activity/telemetry log (AC2.10), read-only.

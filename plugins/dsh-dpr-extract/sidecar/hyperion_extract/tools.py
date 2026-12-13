@@ -243,7 +243,7 @@ def dpr_catalog(conn, args, emb):
         "FROM validation.rules r LEFT JOIN standards.clauses c ON c.id=r.clause_id ORDER BY r.module, r.id, r.version",
         (project, project)).fetchall()
     documents = conn.execute(
-        "SELECT dr.id, sd.filename, sd.doc_type, dr.revision_label, dr.sha256, dr.bytes, dr.page_count, dr.processing_status, "
+        "SELECT dr.id, sd.filename, sd.doc_type, sd.format, dr.revision_label, dr.sha256, dr.bytes, dr.page_count, dr.processing_status, "
         "dr.registered_at, "
         "(SELECT count(*) FROM core.page_classifications pc WHERE pc.revision_id=dr.id) pages_classified, "
         "(SELECT count(*) FROM core.page_classifications pc WHERE pc.revision_id=dr.id AND pc.text_layer_usable) pages_text, "
@@ -452,11 +452,49 @@ def _dsoffice_recalc(src: str, out: str) -> dict:
     return {"ok": r.returncode == 0 and Path(out).exists(), "error": (r.stdout + r.stderr)[-300:] if r.returncode else None}
 
 
+def _doc_public(d: dict | None) -> dict | None:
+    """Catalog entry of the cost workbook as the UI and Ask see it (no local path)."""
+    if not d:
+        return None
+    return {"id": str(d["id"]), "filename": d["filename"], "doc_type": d["doc_type"], "format": d["format"],
+            "revision_label": d["revision_label"], "sha256": d["sha256"], "sheets": d["page_count"],
+            "processing_status": d["processing_status"]}
+
+
+def _boq_workbook(conn, project: str, path: str | None = None) -> tuple[Path, dict | None]:
+    """Spec 14 (owner 13 Dec 2026): the workbook the BOQ tools read is the project's cost_estimate document in the
+    catalog (its registered file); a `path` (HYPERION_BOQ_WORKBOOK) is the fallback when the catalog has none on disk."""
+    doc = registry.cost_workbook(conn, project)
+    if doc and Path(doc["storage_uri"]).is_file():
+        return Path(doc["storage_uri"]), doc
+    if path:
+        return _existing_file(path), None
+    raise ToolError("no cost workbook: none registered in this project's documents and no path given")
+
+
+def dpr_boq_register(conn, args, emb):
+    """Register the BOQ cost workbook (.xlsx) as a project document (cost_estimate, sheets as pages), keyed on its sha256.
+    Idempotent: the workbench calls it at start-up and on project load, dpr_boq_check calls it on every run."""
+    project, path = _req(args, "project", "path")
+    snap = boq.load(project) or {}
+    try:
+        doc = registry.register_cost_workbook(conn, project, _existing_file(path), checked_sha=(snap.get("workbook") or {}).get("sha256"))
+    except ValueError as e:
+        raise ToolError(str(e))
+    return {"project": project, "new": doc["new"], "document": _doc_public(doc)}
+
+
 def dpr_boq_check(conn, args, emb):
     """Run every BOQ check on a cost workbook (.xlsx) and keep the snapshot. Engine 1 = Python Decimal,
-    engine 2 = DSH office-kit LibreOffice recalculation of the checks workbook; results only count when both agree."""
-    (project, path) = _req(args, "project", "path")
-    src = _existing_file(path)
+    engine 2 = DSH office-kit LibreOffice recalculation of the checks workbook; results only count when both agree.
+    The workbook is the project's cost document in the catalog; a given `path` is registered first (ingest path)."""
+    (project,) = _req(args, "project")
+    if args.get("path"):
+        try:
+            registry.register_cost_workbook(conn, project, _existing_file(args["path"]))
+        except ValueError as e:
+            raise ToolError(str(e))
+    src, _doc = _boq_workbook(conn, project, args.get("path"))
     pdf_rows, design, cov = _boq_refs(conn, project)
     snap = boq.run(str(src), design_m=design, pdf_rows=pdf_rows, coverage=cov)
     d = boq.store_dir()
@@ -469,6 +507,8 @@ def dpr_boq_check(conn, args, emb):
     boq.apply_engine2(snap)  # R2: final only when both engines ran and agree
     from datetime import datetime, timezone
     snap["project"], snap["run_at"] = project, datetime.now(timezone.utc).isoformat(timespec="seconds")
+    doc = registry.register_cost_workbook(conn, project, src, checked_sha=snap["workbook"]["sha256"])  # read by Saarthi -> ingested
+    snap["workbook"]["document_id"] = str(doc["id"])
     boq.save(project, snap)
     return dpr_boq_findings(conn, {"project": project}, emb)
 
@@ -477,10 +517,13 @@ def dpr_boq_findings(conn, args, emb):
     """BOQ check results for a project (formula, cited inputs, computed values). Quote numbers exactly; never recompute."""
     (project,) = _req(args, "project")
     snap = boq.load(project)
+    doc = _doc_public(registry.cost_workbook(conn, project))  # the catalog entry the checks belong to
+    if doc and snap:
+        doc["checked"] = doc["sha256"] == (snap.get("workbook") or {}).get("sha256")  # False: results are for another revision
     if not snap:
-        return {"project": project, "workbook": None, "checks": [], "note": "no cost workbook checked yet"}
+        return {"project": project, "workbook": None, "document": doc, "checks": [], "note": "no cost workbook checked yet"}
     boq.apply_engine2(snap)  # R2: snapshots saved before the rule (or without engine2) never read as final
-    return {"project": project, "workbook": snap["workbook"], "run_at": snap.get("run_at"), "engine2": snap.get("engine2"),
+    return {"project": project, "workbook": snap["workbook"], "document": doc, "run_at": snap.get("run_at"), "engine2": snap.get("engine2"),
             "checks": snap["checks"], "note": "numbers are tool output: quote them exactly, never recompute"}
 
 
@@ -516,8 +559,8 @@ def dpr_boq_cell(conn, args, emb):
     """Picture of a cited BOQ cell: DSH office-kit (LibreOffice) renders the range around `ref` from the consultant
     workbook, with the cited cell's box. Display only; the numbers come from dpr_boq_findings / dpr_boq_items."""
     import hashlib as _h
-    project, path, ref = _req(args, "project", "path", "ref")
-    src = _existing_file(path)
+    project, ref = _req(args, "project", "ref")
+    src, _doc = _boq_workbook(conn, project, args.get("path"))
     try:
         w = boq.cell_window(str(ref))
     except ValueError as e:
@@ -541,8 +584,8 @@ TOOLS = {f.__name__: f for f in (dpr_job_create, dpr_job_get, dpr_job_cancel, dp
                                  dpr_extract_status, dpr_catalog, dpr_requirement_review, dpr_requirement_decisions,
                                  dpr_ask_log, dpr_activity, dpr_project_facts, dpr_setup_projects, dpr_setup_create,
                                  dpr_setup_import, dpr_setup_doc_type, dpr_setup_documents, dpr_kb_import,
-                                 dpr_kb_rule_review, dpr_kb_overview, dpr_boq_check, dpr_boq_findings, dpr_boq_items, dpr_boq_cell)}
-WRITES = {"dpr_boq_check", "dpr_job_create", "dpr_job_cancel", "dpr_kb_import", "dpr_kb_rule_review", "dpr_setup_create", "dpr_setup_import", "dpr_setup_doc_type", "dpr_ask_log", "dpr_project_facts", "dpr_register", "dpr_ingest", "std_ingest", "dpr_applicability", "dpr_validate", "dpr_review", "dpr_requirement_review",
+                                 dpr_kb_rule_review, dpr_kb_overview, dpr_boq_register, dpr_boq_check, dpr_boq_findings, dpr_boq_items, dpr_boq_cell)}
+WRITES = {"dpr_boq_register", "dpr_boq_check", "dpr_job_create", "dpr_job_cancel", "dpr_kb_import", "dpr_kb_rule_review", "dpr_setup_create", "dpr_setup_import", "dpr_setup_doc_type", "dpr_ask_log", "dpr_project_facts", "dpr_register", "dpr_ingest", "std_ingest", "dpr_applicability", "dpr_validate", "dpr_review", "dpr_requirement_review",
           "dpr_evidence_search", "dpr_standards_search"}  # searches log a retrieval_run row
 
 

@@ -80,8 +80,13 @@ def import_folder(conn, args: dict, progress=None) -> dict:
             progress(i, len(pdfs), pdf.name)
         try:
             if pdf.suffix.lower() in office:  # Spec 14 B2a: registered as a source; the officer sets its type
-                registry.office_info(pdf)
-                c = {"doc_type": "other", "status": "needs_review", "basis": "Office source (.xlsx/.pptx): set its type"}
+                info = registry.office_info(pdf)
+                named = doc_classify.classify_text(pdf.name, []) if info["format"] == "xlsx" else {}
+                if named.get("doc_type") == registry.COST_DOC_TYPE:  # owner 13 Dec 2026: the BOQ workbook is a cost document
+                    c = {"doc_type": registry.COST_DOC_TYPE, "status": "confirmed", "by": "saarthi", "sheets": info["page_count"],
+                         "basis": "Excel workbook named as a cost estimate / BOQ: checked on the BOQ tab"}
+                else:
+                    c = {"doc_type": "other", "status": "needs_review", "basis": "Office source (.xlsx/.pptx): set its type"}
             else:
                 c = doc_classify.classify(pdf)
         except Exception as e:  # unreadable or rejected file: still listed, the officer decides
