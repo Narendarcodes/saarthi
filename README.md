@@ -11,7 +11,7 @@ Saarthi reads a project's DPR documents on the reviewer's own machine. It extrac
 
 ## Demo video
 
-▶ **Watch on YouTube:** <!-- YOUTUBE_LINK -->
+▶ **Watch on YouTube:** [youtu.be/CSEthDCPwQA](https://youtu.be/CSEthDCPwQA)
 ▶ **Google Drive copy:** https://drive.google.com/file/d/1du1jSjYqfYfm7ylsuJY5R1igFiYaVUw9/view
 
 | Time | Chapter |
