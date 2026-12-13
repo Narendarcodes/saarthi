@@ -69,7 +69,7 @@ export function IrcChecks() {
             <li key={r.req_id} className="hy-irc__card" data-tone={TONE[r.state]}>
               <details className="hy-irc__fold">
               <summary className="hy-irc__top">
-                <span className="hy-mono">IRC:37 cl. {r.clause_no}</span>
+                <span className="hy-mono">{data.edition} cl. {r.clause_no}</span>
                 <span className="hy-irc__what">{r.plain}</span>
                 <span className="hy-irc__state">{LABEL[r.state] ?? r.state}</span>
                 {r.checks?.length ? <span className="hy-irc__tally">{okTally(r.checks)}</span> : null}
@@ -81,7 +81,7 @@ export function IrcChecks() {
                 <table className="hy-irc__tbl hy-stack"><thead><tr><th>{COL.value}</th><th>{COL.requires}</th><th>{COL.result}</th><th>{COL.page}</th></tr></thead>
                   <tbody>{r.checks.map((c, i) => (
                     <tr key={i}><td data-label={COL.value}><span className="hy-mono">{fmt(c.dpr)}</span> <span className="hy-w1__muted">{plainParam(c.fact)}</span></td>
-                      <td data-label={COL.requires}><span className="hy-mono">{c.op} {fmt(c.irc)}</span> <span className="hy-w1__muted">IRC:37 cl. {r.clause_no}</span></td><td data-label={COL.result}>{c.ok ? 'OK' : 'Off'}</td>
+                      <td data-label={COL.requires}><span className="hy-mono">{c.op} {fmt(c.irc)}</span> <span className="hy-w1__muted">{data.edition} cl. {r.clause_no}</span></td><td data-label={COL.result}>{c.ok ? 'OK' : 'Off'}</td>
                       <td data-label={COL.page}>{c.page && c.doc ? <span title={c.quote ?? ''}><EvidenceChip source={{doc: c.doc, page: c.page, cell: plainParam(c.fact)}} /></span> : c.page ? `p. ${c.page}` : '—'}</td></tr>
                   ))}</tbody></table>
               ) : null}
