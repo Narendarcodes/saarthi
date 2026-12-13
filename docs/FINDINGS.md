@@ -1,6 +1,6 @@
 # SAARTHI: preliminary findings on the reference project
 
-Status: **preliminary, testing not complete.** These are early outputs of the rule engine on one reference project. Findings have not been human-reviewed and are not conclusions about the DPR. No NHAI project values are reproduced here; the detailed findings stay private, outside the repository.
+Status: **preliminary, testing not complete.** These are early outputs of the rule engine on one reference project. Findings have not been human-reviewed and are not conclusions about the DPR. A small set of sample findings, with their document, page and value, is published in the README under Sample outputs with source references; the full findings stay outside the repository.
 
 ## Run
 
