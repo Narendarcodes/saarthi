@@ -167,11 +167,20 @@ export function AnswerView({parts, projectId, lead: leadNode}: {parts: AnswerPar
   const findings = parts.flatMap(p => (p.kind === 'FindingCards' ? p.items : []));
   if (findings.length) {
     // Owner 13 Dec 2026 (Gemini/ChatGPT parity): one short line per check, one PDF chip each; detail lives in the Sources sheet.
+    // Owner 13 Dec 2026 (later): the answer must say WHY. The model's own explanation lines (each matched to its finding's
+    // pages, numbers grounded) are the lines; the tool-built check lines are the fallback, limited to the checks the lead names.
+    const explained = parts.filter((p): p is Extract<AnswerPart, {kind: 'EvidenceCard'}> => p.kind === 'EvidenceCard' && !!p.text && p.text !== lead);
+    const ids = new Set([...(lead ?? '').matchAll(/\b[A-Z]{2,5}-[A-Z]?\d+[a-z]?\b/g)].map(m => m[0]));
+    const named = ids.size ? findings.filter(f => ids.has(f.id)) : findings;
     return (
       <div className="hy-answer hy-answer--brief">
         {lead ? <p className={leadSourced ? 'hy-answer__lead' : 'hy-answer__lead hy-claim'}><strong>{leadNode ?? lead}</strong>{leadSourced ? null : <> <UnverifiedChip reason={leadReason} />{leadReason.startsWith('Number') ? <span className="hy-unverified-num"> {leadReason}</span> : null}</>}</p> : null}
         <ul className="hy-brief">
-          {mergeLines(findings).map((l, k) => <li key={`${l.id}-${k}`}><b>{l.id}</b> {l.text} <SrcChip sources={l.srcs} /></li>)}
+          {explained.length
+            ? explained.map((p, k) => (
+              <li key={`m-${k}`} className={isSourced(p.sources) ? undefined : 'hy-claim'}>{p.text}{' '}
+                {isSourced(p.sources) ? <SrcChip sources={(p.sources ?? []) as EvidenceSource[]} /> : <UnverifiedChip reason={unverifiedReason(p)} />}</li>))
+            : mergeLines(named).map((l, k) => <li key={`${l.id}-${k}`}><b>{l.id}</b> {l.text} <SrcChip sources={l.srcs} /></li>)}
         </ul>
       </div>
     );

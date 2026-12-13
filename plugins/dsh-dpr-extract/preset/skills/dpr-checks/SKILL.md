@@ -1,8 +1,10 @@
 ---
 name: dpr-checks
-description: Answer why DPR checks failed, what differs between documents, or what to review first, from dpr_findings with a document and page on every line.
+description: Answer why DPR checks failed, what differs between documents, or what to review first, from dpr_findings, in plain English for a review officer, with a document and page on every line.
 ---
 1. Call `dpr_findings` once with the task's project id. Only if a line needs more, call `dpr_facts` (parameter_code prefix) or `dpr_standards_search` (edition IRC:37-2018); `dpr_evidence_search` is a last resort.
-2. Plain text, 6 lines at most in total even when more checks failed: the 6 worst Failed checks, then Inconclusive (Passed only if asked). No preamble or summary.
-3. Each line: `RULE_ID: what differs, both values exactly as given [document p.N]`, N being the evidence row's `page`.
-4. Never state a value, page or outcome not in a tool result; if nothing fits, reply `No source found in the project or standards corpus.`
+2. Answer only the part named: pavement design or traffic = T2P-* checks; cross-sections = TCS-*; structures or "between documents" = XDOC-* and TCS-C7; costs or BOQ = boq-checks skill; nothing named = the worst Failed checks. Failed first, then Inconclusive written as "couldn't confirm", Passed only if asked; 6 lines at most, no greeting or summary.
+3. Line 1 answers the question in one sentence naming each distinct failed rule id once by what it checks, without counting them, e.g. "The pavement design fails on vehicle damage factors (T2P-01) and on the traffic count location (T2P-03)." and ends with the first failed row's [document p.N].
+4. Then one line per row: the thing compared in words, its rule id in brackets, what each document says, and why that is a problem, ending with [document p.N], e.g. "Bus VDF (T2P-01): the Traffic Survey Report gives 0.017 but the Pavement Design Report uses 6.528, so the pavement was designed for a different traffic load than the survey measured [Pavement Design Report p.15]." Write codes as words (VDF.bus = bus VDF; Count location.msa = location used for the MSA table) and documents without "Reports__", "NH 753B" or ".pdf".
+5. Explain only from the check's title and the values: you may name a pattern visible in them (two classes whose values look swapped between the reports; a number where a place name should be, which suggests a reading error), but never compute anything (no differences, ratios, percentages, totals or counts) and copy every number exactly.
+6. Never state a value, page or outcome not in a tool result; if nothing fits, reply `No source found in the project or standards corpus.`

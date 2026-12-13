@@ -10,6 +10,7 @@ import {dirname, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {componentsFor, mintSources, nextSteps, scopedArgs} from './llm-ask.mjs';
 import {groundParts} from './quoted-numbers.mjs';
+import {plainText} from './plain-names.mjs';
 
 export const DSH_PRESET = 'saarthi';
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -77,6 +78,7 @@ export function sourcesForLine(line, pool) {
   for (const e of pool.filter(x => x.rule)) {
     let s = String(line).includes(e.rule) ? 5 : 0;
     for (const n of new Set(String(e.text).match(/\d+(?:\.\d+)?/g) ?? [])) if (nums.has(n)) s += 1;
+    for (const w of e.words ?? []) if (String(line).toLowerCase().includes(w)) s += 2;
     if (s > bestScore) { best = e; bestScore = s; }
   }
   const out = best && bestScore >= 3 ? [...best.sources] : [];
@@ -95,6 +97,7 @@ export function poolFor(name, args, result) {
   if (name === 'dpr_findings') {
     return (result?.findings ?? []).filter(f => !f.lineage_problem).map(f => ({rule: String(f.rule_id ?? ''),
       text: `${f.message ?? ''} ${(f.evidence ?? []).map(e => `${e.raw_value ?? ''} ${(e.pdf_page_index ?? -2) + 1}`).join(' ')}`,
+      words: [...new Set((f.evidence ?? []).map(e => String(e.raw_value ?? '').trim().toLowerCase()).filter(v => v.length >= 4 && !/\d/.test(v) && !/^[\[{]/.test(v)))],
       sources: (f.evidence ?? []).filter(e => e.pdf_page_index != null).map(e => Object.fromEntries(Object.entries({doc: `${e.document}${e.revision ? ` (${e.revision})` : ''}`,
         page: e.pdf_page_index + 1, printed: e.printed_page ?? null, cell: f.rule_id, docId: e.doc_id ?? null, bbox: e.bbox ?? null}).filter(([, v]) => v != null)))}))
       .filter(e => e.sources.length);
@@ -113,7 +116,7 @@ export function toDshParts(text, pool) {
     // A workbook has no pages: a "[<file>.xlsx p.N]" the model appends to a BOQ line is dropped (its [Sheet!Cell] stays).
     const noXlsxPage = line.replace(/\s*\[[^\]]*\.xls[xm]?\b[^\]]*\bp\.?\s?\d+[^\]]*\]/gi, '').trim() || line;
     const shown = src.length ? noXlsxPage.replace(/(?:\s*\[[^\]]*\bp\.?\s?\d[^\]]*\])+(\s*[.;]?)\s*$/i, '$1').trim() || noXlsxPage : noXlsxPage;
-    const part = {kind: 'EvidenceCard', title: 'Answer', text: shown};
+    const part = {kind: 'EvidenceCard', title: 'Answer', text: plainText(shown)};
     return src.length ? {...part, sources: src} : part;
   });
 }

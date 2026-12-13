@@ -41,8 +41,16 @@ test('each DSH answer line gets the sources of the finding it names', () => {
   const parts = toDshParts('- T2P-01: VDF.bus 0.017 vs 6.528 [Traffic p134, Pavement p15]\nSomething with no source', pool);
   assert.equal(parts.length, 2);
   assert.deepEqual(parts[0].sources.map(s => s.page), [134, 15]);
-  assert.equal(parts[0].text, 'T2P-01: VDF.bus 0.017 vs 6.528');
+  // Owner 13 Dec 2026: parameter codes read as plain names on screen (matched on the code, shown in words).
+  assert.equal(parts[0].text, 'T2P-01: Bus VDF 0.017 vs 6.528');
   assert.equal(parts[1].sources, undefined);
+});
+
+test('a line that names a finding by its quoted place name and number, without the rule id, still gets its pages', () => {
+  const pool = poolFor('dpr_findings', {project: 'P'}, {findings: [{rule_id: 'T2P-03', state: 'Failed', message: 'Count location.msa: A p154 = Sagbara vs B p21 = 25.55',
+    evidence: [{document: 'Traffic.pdf', pdf_page_index: 153, raw_value: 'Sagbara'}, {document: 'Pavement.pdf', pdf_page_index: 20, raw_value: '25.55'}]}]});
+  const [part] = toDshParts('Location used for the MSA table: the Traffic Survey Report says Sagbara but the Pavement Design Report says 25.55.', pool);
+  assert.deepEqual(part.sources.map(s => s.page), [154, 21]);
 });
 
 function fakeChild(lines, code = 0) {

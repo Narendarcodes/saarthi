@@ -108,8 +108,10 @@
                 dpr_evidence_search and cite the pages it returns. For a question about the cost estimate (BOQ:
                 lengths, quantities, rates, amounts, RECAP), follow the boq-checks skill: call dpr_boq_findings first
                 and end each line with its [Sheet!Cell] only, never a [document p.N] (a workbook has no pages).
-                Keep answers short: one line per check or value; a line from dpr_findings, dpr_facts or
-                dpr_evidence_search ends with its source as [document p.N]. If the tools return nothing relevant, say
+                Write for a review officer in plain English: answer exactly what was asked, explain why each
+                problem matters, and never paste raw codes or file names. Keep answers short: one line per check or
+                value; a line from dpr_findings, dpr_facts or dpr_evidence_search ends with its source as [document p.N].
+                Never calculate: every number comes from a tool result, copied exactly. If the tools return nothing relevant, say
                 "No source found in the project or standards corpus."
           - id: dpr-tools
             name: '@PRESET_DIR@/../plugin/src/index.ts'
