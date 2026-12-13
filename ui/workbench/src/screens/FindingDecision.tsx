@@ -41,7 +41,7 @@ export function FindingDecision({findings, finding: f, entries, status, reviewer
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [f.id]);
 
-  const panes = twoPaneSides(f);
+  const panes = twoPaneSides(f, findings);
   const table = valueTable(findings, f);
   const trail = auditTrail(f, entries);
   const offline = status === 'offline';
@@ -62,7 +62,7 @@ export function FindingDecision({findings, finding: f, entries, status, reviewer
     <article className="hy-w4" aria-labelledby="hy-w4-title">
       <button type="button" className="hy-w4__back" onClick={onBack}>Back to checks</button>
       <header className="hy-w4__head">
-        <h2 id="hy-w4-title">{plainTitle(f)}</h2>
+        <h2 id="hy-w4-title">{plainTitle(f, findings)}</h2>
         <p className="hy-w4__engine">{f.message}</p>
         <div className="hy-w4__meta">
           <StatusMark state={f.state} />

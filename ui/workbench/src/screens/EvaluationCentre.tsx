@@ -5,7 +5,7 @@ import {AREAS, RESULTS, buildChecks, tally, type Check} from '../review/areas';
 import {FILTERS, citesDoc, filterChecks, isFilter, shortDoc as short, type Filter} from '../review/evalFilter';
 import {currentState, decisionLabel} from '../review/decisions';
 import {documentsReceived} from '../review/projectHome';
-import {checkSides, libraryOf, missingStandards, type Library} from '../review/standards';
+import {checkSides, libraryOf, missingStandards, reportVsScheduleRules, type Library} from '../review/standards';
 import {COMPARED_WITH} from '../review/sideLabels';
 import {PURPOSE} from '../review/purpose';
 import {proposedSeverity} from '../review/register';
@@ -91,6 +91,7 @@ function ByCheck({checks, query, projectId, lib, log}: {checks: Check[]; query: 
   const n = (f: Filter) => (f === 'All' ? scoped.length : f === 'Open' ? scoped.length - t.Passed : t[f]);
   const shown = filterChecks(checks, {...query, result});
   const areas = AREAS.filter(a => checks.some(c => c.area === a.id));
+  const vsSchedule = reportVsScheduleRules(checks);
   return (
     <section aria-label="Checks">
       <div className="hy-area__filters hy-ec__filters" role="group" aria-label="Filter by result">
@@ -113,16 +114,16 @@ function ByCheck({checks, query, projectId, lib, log}: {checks: Check[]; query: 
       ) : null}
       {shown.length ? (
         <ol className="hy-ec__list">
-          {shown.map(c => <CheckRow key={c.key} c={c} projectId={projectId} query={query} lib={lib} decided={currentState(log.get(c.key))} />)}
+          {shown.map(c => <CheckRow key={c.key} c={c} projectId={projectId} query={query} lib={lib} decided={currentState(log.get(c.key))} vsSchedule={vsSchedule} />)}
         </ol>
       ) : <p className="hy-w1__muted">No checks match this filter.</p>}
     </section>
   );
 }
 
-function CheckRow({c, projectId, query, lib, decided}: {c: Check; projectId: string; query: EvalQuery; lib: Library; decided: ReturnType<typeof currentState>}) {
+function CheckRow({c, projectId, query, lib, decided, vsSchedule}: {c: Check; projectId: string; query: EvalQuery; lib: Library; decided: ReturnType<typeof currentState>; vsSchedule: Set<string>}) {
   const basis = proposedSeverity(c.ruleId).basis;
-  const sides = checkSides(c, basis);
+  const sides = checkSides(c, basis, 2, vsSchedule);
   const missing = missingStandards(c, lib, basis);
   return (
     <li className="hy-ec__row" data-r={c.result}>
@@ -136,7 +137,7 @@ function CheckRow({c, projectId, query, lib, decided}: {c: Check; projectId: str
         <div>
           <dt>{sides.dpr.label}</dt>
           <dd>
-            <SideValues items={sides.dpr.items} empty="No value read" />
+            <SideValues items={sides.dpr.items} empty={sides.dpr.empty ?? 'No value read'} />
           </dd>
         </div>
         <div>

@@ -20,6 +20,23 @@ export const COMPARED_WITH = 'Compared with';
 /** Note on a consistency check: nothing is judged against a standard. */
 export const MUST_AGREE = 'these DPR values must agree';
 
+/**
+ * Owner rule (13 Dec 2026): left = the report, right = what it is checked against (a schedule or a standard).
+ * A structured fact names the document role it was read from ({"doc": "schedule_b"}); a contract Schedule role
+ * makes that side the reference. From data only, never from the file name.
+ */
+export function docRole(raw: string | null | undefined): string | null {
+  if (!raw || !/^\s*\{/.test(raw)) return null;
+  try { const d = (JSON.parse(raw) as {doc?: unknown}).doc; return typeof d === 'string' && d.trim() ? d.trim() : null; } catch { return null; }
+}
+/** 'schedule_b' -> 'Schedule B' (same words as the sidecar's structures.doc_role_label); null for a report role. */
+export function referenceName(role: string | null | undefined): string | null {
+  const m = /^schedule_([a-z])$/i.exec(role ?? '');
+  return m ? `Schedule ${m[1].toUpperCase()}` : null;
+}
+/** "Schedule B requires": the reference side of a report-vs-schedule check. */
+export const referenceRequires = (name: string): string => `${name} requires`;
+
 /** "IRC requires" for an IRC clause or code; "MoRTH requires" when the code is MoRTH's. */
 export const requiresLabel = (code: string | null | undefined): string => (/\bmorth\b/i.test(code ?? '') ? 'MoRTH requires' : IRC_REQUIRES);
 
@@ -30,7 +47,7 @@ export const docSide = (doc: string | null | undefined): string => (doc ? shortD
 export const IRC_COLUMNS = {value: REPORT_SAYS, requires: IRC_REQUIRES, result: 'Result', page: 'Report page'} as const;
 
 export type PaneSide =
-  | {kind: 'dpr'; evidence: Pick<SnapshotEvidence, 'document' | 'revision' | 'pdf_page_index'>; role?: 'report' | 'document'; where?: string | null}
+  | {kind: 'dpr'; evidence: Pick<SnapshotEvidence, 'document' | 'revision' | 'pdf_page_index'>; role?: 'report' | 'document'; where?: string | null; lead?: string}
   | {kind: 'standard'; clause: Pick<NonNullable<SnapshotFinding['clause']>, 'edition' | 'clause_no' | 'page'>};
 
 /**
@@ -46,5 +63,5 @@ export function paneCaption(p: PaneSide): string {
   }
   const e = p.evidence;
   const doc = [shortDoc(e.document) || e.document, e.revision].filter(Boolean).join(' ');
-  return [p.role === 'document' ? null : REPORT_SAYS, doc, p.where || null, `p. ${e.pdf_page_index + 1}`].filter(Boolean).join(' · ');
+  return [p.lead ?? (p.role === 'document' ? null : REPORT_SAYS), doc, p.where || null, `p. ${e.pdf_page_index + 1}`].filter(Boolean).join(' · ');
 }

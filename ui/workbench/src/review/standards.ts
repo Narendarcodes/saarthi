@@ -10,7 +10,7 @@
  */
 import type {Check} from './areas.ts';
 import type {EvidenceSource} from '../evidence/source.ts';
-import {COMPARED_WITH, DPR, MUST_AGREE, docSide, requiresLabel} from './sideLabels.ts';
+import {COMPARED_WITH, DPR, MUST_AGREE, docRole, docSide, referenceName, referenceRequires, requiresLabel} from './sideLabels.ts';
 
 const CODE = /\b(IRC|MoRTH|MORTH)\s*:\s*((?:SP\s*:\s*)?\d+)(?:\s*[-–]\s*(\d{4}))?/gi;
 
@@ -67,7 +67,7 @@ export function valueText(label: string, value: string): string {
   return `${name}: ${parts.filter(Boolean).join(' · ')}`;
 }
 
-export type DprSide = {label: string; items: SideItem[]};
+export type DprSide = {label: string; items: SideItem[]; empty?: string};
 type SideItem = {text: string; source: EvidenceSource};
 /**
  * Second column: the standard the check is judged against ("IRC requires"), or, for a cross-document / consistency
@@ -83,11 +83,30 @@ export type StandardSide =
  * A cross-document check (two documents, no clause) names each side by its document; a single-document check
  * with no clause or code keeps "Compared with" for the second value.
  */
-export function checkSides(c: Pick<Check, 'values' | 'clause'>, basis = '', max = 2): {dpr: DprSide; standard: StandardSide} {
+/**
+ * Rules whose checks compare a report value with a Schedule value (at least one check cites both sides), from data.
+ * A check of such a rule that cites only the Schedule (the report has no row) still reads "Report says / Schedule B
+ * requires"; a rule that only reads the Schedule (a summary inside it) does not.
+ */
+export function reportVsScheduleRules(checks: Pick<Check, 'ruleId' | 'values'>[]): Set<string> {
+  const isRef = (v: Check['values'][number]) => !!referenceName(docRole(v.value));
+  return new Set(checks.filter(c => c.values.some(isRef) && c.values.some(v => !isRef(v))).map(c => c.ruleId));
+}
+
+export function checkSides(c: Pick<Check, 'values' | 'clause'> & {ruleId?: string}, basis = '', max = 2, vsSchedule: Set<string> | null = null): {dpr: DprSide; standard: StandardSide} {
   const items = c.values.slice(0, max).map(v => ({text: valueText(v.label, v.value), source: v.source}));
   const codes = citedCodes(basis);
   const agree = c.values.length > 1 ? 'the DPR values must agree with each other' : 'consistency check within the DPR';
   if (c.clause) return {dpr: {label: DPR, items}, standard: {kind: 'standard', label: requiresLabel(c.clause), text: c.clause}};
+  // Report vs Schedule (owner 13 Dec 2026): the Schedule side is what the report is checked against, so it sits right.
+  const refName = (v: Check['values'][number]) => referenceName(docRole(v.value));
+  const refs = c.values.filter(v => refName(v));
+  if (refs.length && (refs.length < c.values.length || (!!c.ruleId && !!vsSchedule?.has(c.ruleId)))) {
+    const name = refName(refs[0])!;
+    const mk = (v: Check['values'][number]) => ({text: valueText(v.label, v.value), source: v.source});
+    return {dpr: {label: DPR, items: c.values.filter(v => !refName(v)).slice(0, max).map(mk), empty: 'No row in the report'},
+      standard: {kind: 'compare', label: referenceRequires(name), items: refs.slice(0, max).map(mk), note: `the report must match ${name}`}};
+  }
   const [a, b] = items;
   const crossDoc = !!a && !!b && docSide(a.source.doc) !== docSide(b.source.doc);
   if (codes.length && !crossDoc) return {dpr: {label: DPR, items}, standard: {kind: 'standard', label: requiresLabel(codes[0]), text: codes.join(' / '), note: `governing code, no clause linked yet; ${agree}`}};
