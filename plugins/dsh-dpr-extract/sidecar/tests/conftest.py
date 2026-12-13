@@ -10,3 +10,4 @@ def no_remote_llm(monkeypatch):
     """Tests never reach a remote model: the shell's SAARTHI_ALLOW_REMOTE_LLM=1 (saarthi-up.sh) is dropped; a test that
     needs the locator's model mocks it or sets the opt-ins itself."""
     monkeypatch.delenv("SAARTHI_ALLOW_REMOTE_LLM", raising=False)
+    monkeypatch.setenv("HYPERION_LOCATOR_LOG", "/dev/null")  # the locate audit log is not written by tests

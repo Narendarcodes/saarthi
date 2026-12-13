@@ -198,7 +198,7 @@ def test_model_pointing_at_wrong_page_is_rejected_and_caption_is_used(tmp_path):
     doc.save(str(tmp_path / "mr.pdf"))
     wrong = {"found": True, "page": 1, "rows": [{"label": "Box Culvert", "type": "Box Culvert"}]}
     rows, prov = S.locate_and_read(tmp_path / "mr.pdf", "main_report", _fake(wrong))
-    assert prov["located_by"] == "caption" and prov["llm"]["rejected"] == "none of the row labels is printed on p.1"
+    assert prov["located_by"] == "caption" and prov["llm"]["rejected"].startswith("none of the row labels is printed on p.1; retry: ")
     assert [(r["page"], r["table"], r["count"]) for r in rows] == [(1, "Table 9-9", "95 Nos.")]
     rows2, prov2 = S.locate_and_read(tmp_path / "mr.pdf", "main_report", _fake({**wrong, "page": 2}))
     assert prov2["located_by"] == "llm" and [(r["page"], r["table"], r["count"]) for r in rows2] == [(1, "Table 9-9", "95 Nos.")]

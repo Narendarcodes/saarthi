@@ -12,11 +12,26 @@
   "locate": {
     "main_report": {
       "describe": "the structures table of the DPR design chapter: one row per structure type (flyover, bridges, underpasses, culverts, foot over bridge) with the proposed treatment of each (retain, widening, reconstruction, new construction) and a Total column; not a 'project at a glance' or salient-features summary that lists structures among other features",
-      "query": "proposed improvement structures project road flyover bridge underpass culvert total nos"
+      "query": "proposed improvement structures project road flyover bridge underpass culvert total nos",
+      "avoid": [
+        "project at a glance",
+        "salient features"
+      ],
+      "expect_any": [
+        "retain",
+        "widening",
+        "reconstruction",
+        "new construction",
+        "total"
+      ]
     },
     "schedule": {
       "describe": "the Schedule's summary table of culverts, bridges and structures with the total number of each structure type",
-      "query": "summary culverts bridges structures name of the structure total numbers"
+      "query": "summary culverts bridges structures name of the structure total numbers",
+      "avoid": [],
+      "expect_any": [
+        "total"
+      ]
     }
   },
   "severity_on_fail": "Major (the Schedule is the contract scope)",

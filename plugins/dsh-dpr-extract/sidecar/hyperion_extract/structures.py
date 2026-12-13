@@ -174,7 +174,8 @@ def _target(doc_type: str) -> dict:
         loc = {}
     t = loc.get("main_report" if doc_type in DPR_DOC_TYPES else "schedule") or {}
     return {"describe": t.get("describe") or "the table that lists how many structures (bridges, culverts, underpasses) are proposed, with a total per structure type",
-            "query": t.get("query") or "summary structures proposed bridges culverts underpass total numbers"}
+            "query": t.get("query") or "summary structures proposed bridges culverts underpass total numbers",
+            "avoid": list(t.get("avoid") or []), "expect": list(t.get("expect_any") or [])}
 
 
 def _by_locator(doc, doc_type: str, llm, conn=None, revision_id=None) -> tuple[list[dict], dict]:
@@ -184,8 +185,11 @@ def _by_locator(doc, doc_type: str, llm, conn=None, revision_id=None) -> tuple[l
     texts = [doc[i].get_text() for i in range(len(doc))]
     t = _target(doc_type)
     res = locator.locate(llm, t["describe"], t["query"], doc_role_label(doc_type), texts, canonical_types(),
-                         conn=conn, revision_id=revision_id)
-    prov = {"model": res["model"], "retrieval": res["retrieval"]}
+                         conn=conn, revision_id=revision_id, avoid=t["avoid"], expect=t["expect"],
+                         target=f"XDOC-SCH-01/{doc_type}")
+    prov = {"model": res["model"], "retrieval": res["retrieval"], "attempts": res.get("attempts") or []}
+    if res.get("ambiguous"):
+        prov["ambiguous"] = res["ambiguous"]
     loc = res["location"]
     if loc is None:
         return [], {**prov, "rejected": res["reason"]}

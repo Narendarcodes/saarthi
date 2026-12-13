@@ -20,10 +20,12 @@ result and never supplies a value: its answer is provenance (located_by, model, 
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import os
 import re
+import time
 from collections import Counter
 
 _TOK = re.compile(r"[a-z0-9]+")
@@ -166,7 +168,47 @@ Return JSON only:
 List every row of the table, including rows on the continuation page. If no candidate page holds the table, return {"found": false}."""
 
 
-def ask(llm, describe: str, doc_label: str, page_texts: list[str], hits: list[dict], types: list[str]) -> dict:
+def _fence(s: str) -> str:
+    """The JSON object inside a model reply (code fences / prose around it removed)."""
+    s = str(s or "").strip()
+    s = re.sub(r"^```(?:json)?\s*|\s*```$", "", s)
+    i, j = s.find("{"), s.rfind("}")
+    return s[i:j + 1] if i >= 0 and j > i else s
+
+
+def coerce(raw) -> tuple[dict | None, str | None]:
+    """Strict schema with repair-or-reject (hardening c): (answer, None) or (None, reason).
+    Repairs only shape, never content: code fences, "p.32"/"32" page strings, rows given as plain strings,
+    a page given without "found". Anything else that is not the schema is rejected."""
+    try:
+        ans = raw if isinstance(raw, dict) else json.loads(_fence(raw))
+    except (TypeError, ValueError):
+        return None, "model reply is not JSON"
+    if not isinstance(ans, dict):
+        return None, "model reply is not a JSON object"
+    out = dict(ans)
+    pg = out.get("page")
+    if isinstance(pg, str):
+        m = re.fullmatch(r"\s*(?:p(?:age)?\.?\s*)?(\d+)\s*", pg, re.I)
+        out["page"] = int(m.group(1)) if m else pg
+    if "found" not in out and out.get("page") is not None:
+        out["found"] = True
+    rows = out.get("rows")
+    if rows is not None:
+        if not isinstance(rows, list):
+            return None, "rows is not a list"
+        out["rows"] = [{"label": r} if isinstance(r, str) else r for r in rows]
+        if any(not isinstance(r, dict) for r in out["rows"]):
+            return None, "a row is neither an object nor a string"
+    for k in ("table_label", "name_column", "total_column"):
+        if out.get(k) is not None and not isinstance(out[k], (str, int, float)):
+            out[k] = None
+    return out, None
+
+
+def ask(llm, describe: str, doc_label: str, page_texts: list[str], hits: list[dict], types: list[str],
+        feedback: str | None = None) -> tuple[object, str]:
+    """(raw model reply, prompt hash). ``feedback``: why the previous answer was rejected (hardening a)."""
     pages = []
     for h in sorted(hits, key=lambda h: h["page"]):
         p = h["page"]
@@ -174,9 +216,12 @@ def ask(llm, describe: str, doc_label: str, page_texts: list[str], hits: list[di
         nxt = p + 1
         if nxt < len(page_texts) and all(x["page"] != nxt for x in hits):  # continuation context, not a choice
             pages.append(f"[p.{nxt + 1}] (continuation context)\n{(page_texts[nxt] or '')[:1500]}")
-    msg = [{"role": "system", "content": PROMPT % {"types": json.dumps(types)}},
-           {"role": "user", "content": f"Document: {doc_label}\nFind: {describe}\n\n" + "\n\n".join(pages)}]
-    return json.loads(llm(msg))
+    user = f"Document: {doc_label}\nFind: {describe}\n\n" + "\n\n".join(pages)
+    if feedback:
+        user += f"\n\nYour previous answer was rejected: {feedback}. Choose again only among the pages above, or return {{\"found\": false}}."
+    msg = [{"role": "system", "content": PROMPT % {"types": json.dumps(types)}}, {"role": "user", "content": user}]
+    h = hashlib.sha256(json.dumps(msg, sort_keys=True).encode()).hexdigest()[:16]
+    return llm(msg), h
 
 
 def validate(ans: dict, page_texts: list[str], hits: list[dict], types: list[str], span: int = 3) -> tuple[dict | None, str | None]:
@@ -208,18 +253,102 @@ def validate(ans: dict, page_texts: list[str], hits: list[dict], types: list[str
     return {"page": page, "table_label": label, "mapping": mapping, "hints": hints}, None
 
 
+def _fit(page_texts: list[str], p: int, avoid: list[str], expect: list[str], span: int = 2) -> tuple[int, int]:
+    """(avoid terms printed on p, expected terms printed on p..p+span-1): the deterministic disambiguators."""
+    here, win = ws(page_texts[p]), ws(" ".join(page_texts[p:p + span]))
+    return sum(1 for a in avoid if ws(a) in here), sum(1 for e in expect if ws(e) in win)
+
+
+def disambiguate(loc: dict, page_texts: list[str], hits: list[dict], avoid: list[str], expect: list[str],
+                 span: int = 3) -> tuple[dict | None, str | None, list[int]]:
+    """Self-consistency (hardening b). Other candidate pages that also print every row label the model named are
+    rivals. The page that prints no 'avoid' phrase (e.g. "project at a glance") and the most 'expect' phrases
+    (e.g. the treatment columns) wins; the model's page is kept only if no rival beats it. A tie between pages
+    that both fit is ambiguous: no location, and both pages are reported instead of guessing.
+    Returns (location|None, reason|None, rival pages 0-based)."""
+    p0 = loc["page"]
+    labels = list(loc["mapping"])
+    if not (avoid or expect):
+        return loc, None, []
+    # a rival holds the table by itself: every named row label printed on its own page, and it is not one of the
+    # chosen page's continuation pages (live eval 13 Dec 2026: Schedule B p.43 only "held" the rows through p.44)
+    rivals = [h["page"] for h in hits if not (p0 - span < h["page"] < p0 + span) and labels
+              and all(l in ws(page_texts[h["page"]]) for l in labels)]
+    a0, e0 = _fit(page_texts, p0, avoid, expect)
+    if a0 and not rivals:
+        return None, f"p.{p0 + 1} prints a phrase the target excludes ({', '.join(a for a in avoid if ws(a) in ws(page_texts[p0]))})", []
+    score = lambda p: (-_fit(page_texts, p, avoid, expect)[0], _fit(page_texts, p, avoid, expect)[1])
+    best = max([p0] + rivals, key=score)
+    if score(best) > score(p0):
+        return None, f"p.{p0 + 1} fits the description less well than p.{best + 1} (excluded phrase or fewer expected columns)", rivals
+    ties = [p for p in rivals if score(p) == score(p0)]
+    if ties and (avoid or expect):
+        return None, "ambiguous: pp." + ", ".join(str(p + 1) for p in [p0] + ties) + " both hold the rows and fit the description equally", [p0] + ties
+    return loc, None, rivals
+
+
+def audit(entry: dict) -> None:
+    """Append one locate attempt to the audit log (hardening e): HYPERION_LOCATOR_LOG, else
+    ~/.hyperion/locator-audit.jsonl. No page text and no numbers are written, only pages, hashes and reasons."""
+    path = os.environ.get("HYPERION_LOCATOR_LOG") or os.path.join(os.path.expanduser("~"), ".hyperion", "locator-audit.jsonl")
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(json.dumps({"at": time.strftime("%Y-%m-%dT%H:%M:%S%z"), **entry}, default=str) + "\n")
+    except OSError:
+        pass
+
+
 def locate(llm, describe: str, query: str, doc_label: str, page_texts: list[str], types: list[str], *,
-           conn=None, revision_id=None, k: int = 4) -> dict:
-    """Retrieve, ask, validate. Returns {location|None, reason, retrieval, model}; never raises for a model failure."""
+           conn=None, revision_id=None, k: int = 4, avoid: list[str] | None = None, expect: list[str] | None = None,
+           retries: int = 1, target: str = "") -> dict:
+    """Retrieve, ask, coerce, validate, disambiguate; one retry with the rejection fed back and the rejected
+    page excluded. Returns {location|None, reason, retrieval, model, attempts, ambiguous}; never raises for a
+    model failure."""
+    avoid, expect = list(avoid or []), list(expect or [])
     hits = retrieve(conn, revision_id, query, page_texts, k)
-    out = {"location": None, "reason": None, "retrieval": [{**h, "page": h["page"] + 1} for h in hits], "model": model_name()}
+    out = {"location": None, "reason": None, "retrieval": [{**h, "page": h["page"] + 1} for h in hits], "model": model_name(),
+           "attempts": [], "ambiguous": None}
     if not hits:
         out["reason"] = "retrieval found no candidate page"
+        audit({"target": target, "doc": doc_label, "candidates": [], "accepted": False, "reason": out["reason"]})
         return out
-    try:
-        ans = ask(llm, describe, doc_label, page_texts, hits, types)
-    except Exception as e:  # unreachable / bad JSON: the caller falls back to the caption
-        out["reason"] = f"model call failed: {type(e).__name__}"
-        return out
-    out["location"], out["reason"] = validate(ans, page_texts, hits, types)
+    excluded: set[int] = set()
+    feedback = None
+    for n in range(1 + max(0, retries)):
+        cand = [h for h in hits if h["page"] not in excluded]
+        if not cand:
+            out["reason"] = (out["reason"] or "") + "; no candidate page left after exclusions"
+            break
+        att = {"n": n + 1, "candidates": [h["page"] + 1 for h in cand], "prompt_hash": None, "page": None}
+        try:
+            raw, att["prompt_hash"] = ask(llm, describe, doc_label, page_texts, cand, types, feedback)
+        except Exception as e:  # unreachable model: no retry, the caller falls back
+            att.update(accepted=False, reason=f"model call failed: {type(e).__name__}")
+            out["attempts"].append(att)
+            audit({"target": target, "doc": doc_label, **att})
+            out["reason"] = att["reason"]
+            break
+        ans, why = coerce(raw)
+        loc = None
+        if ans is not None:
+            try:
+                att["page"] = int(ans.get("page"))
+            except (TypeError, ValueError):
+                pass
+            loc, why = validate(ans, page_texts, cand, types)
+            if loc is not None:
+                loc, why, rivals = disambiguate(loc, page_texts, cand, avoid, expect)
+                if why and why.startswith("ambiguous"):
+                    out["ambiguous"] = [p + 1 for p in rivals]
+        att.update(accepted=loc is not None, reason=why)
+        out["attempts"].append(att)
+        audit({"target": target, "doc": doc_label, **att})
+        out["location"] = loc
+        out["reason"] = why if n == 0 or why is None else f"{out['reason']}; retry: {why}"
+        if loc is not None or out["ambiguous"] or (ans is not None and not ans.get("found")):
+            break  # accepted, ambiguous (never guessed), or the model says the table is not there
+        if att["page"] is not None:
+            excluded.add(att["page"] - 1)
+        feedback = why + (f"; p.{att['page']} is excluded" if att["page"] else "")
     return out
