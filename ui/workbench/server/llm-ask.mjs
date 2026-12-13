@@ -5,6 +5,7 @@
 // A sentence with no valid source id becomes an unsourced part, which the UI renders as UNVERIFIED.
 
 import {llmFor} from './llm-providers.mjs';
+import {groundParts} from './quoted-numbers.mjs';
 
 /** t11: the Ask model = settings llm.routes.ask (the HYPERION_LLM_* env is the base layer), key from credentials. */
 export function llmConfig(env = process.env, job = 'ask') {
@@ -173,6 +174,7 @@ export async function askLlm(question, ctx, runTool, {cfg = llmConfig(), fetchIm
   const messages = [{role: 'system', content: SYSTEM}, {role: 'user', content: question}];
   const calls = [];
   let sources = {}, n = 0;
+  const results = [question];  // R3: what the model was given (question + tool results) for number grounding
   let tokens = null;   // Spec 02 AC2.10: summed usage.total_tokens when the model reports it, else null
   for (let round = 0; round <= maxRounds; round++) {
     emit({type: 'STEP_STARTED', step: round === 0 ? 'Reading your question and choosing tools' : 'Reading tool results', round});
@@ -185,8 +187,9 @@ export async function askLlm(question, ctx, runTool, {cfg = llmConfig(), fetchIm
     const msg = reply.choices?.[0]?.message ?? {};
     const tcs = msg.tool_calls ?? [];
     if (!tcs.length) {
-      log(`[ask-llm] model=${cfg.model} final answer after ${calls.length} tool call(s)`);
-      const out = {model: cfg.model, tokens, calls, parts: [...toLlmParts(msg.content, sources), ...components], ...nextSteps(calls)};
+      const grounded = groundParts(toLlmParts(msg.content, sources), results);
+      log(`[ask-llm] model=${cfg.model} final answer after ${calls.length} tool call(s), ${grounded.flagged.length} unverified number(s)`);
+      const out = {model: cfg.model, tokens, calls, unverifiedNumbers: grounded.flagged, parts: [...grounded.parts, ...components], ...nextSteps(calls)};
       emit({type: 'STEP_FINISHED', step: 'Writing the answer', round});
       emit({type: 'RUN_FINISHED', ...out});
       return out;
@@ -205,6 +208,7 @@ export async function askLlm(question, ctx, runTool, {cfg = llmConfig(), fetchIm
         const env = await runTool(name, args);
         const minted = env?.ok ? mintSources(name, args, env.result, n) : {sources: {}, digest: `ERROR: ${env?.error ?? 'tool failed'}`, next: n};
         sources = {...sources, ...minted.sources}; n = minted.next; digest = minted.digest;
+        if (env?.ok) results.push(env.result, digest);
         calls.push({name, args, sourced: Object.keys(minted.sources).length, ok: !!env?.ok});
         const made = env?.ok ? componentsFor(name, env.result) : [];
         components.push(...made);

@@ -63,3 +63,24 @@ test('AC14.15 BOQ lines cite only [Sheet!Cell]: persona and skill forbid p.N, an
   assert.equal(parts[2].text, 'TR-3: traffic differs [Main Report (R2) p.15]');
   assert.ok(parts.every(p => !/xlsx p\.\d/i.test(p.text)));
 });
+
+test('R3 (owner 13 Dec 2026): live Ask grounding marks a line Unverified when a number is not in the tool data', async () => {
+  const {groundParts, withoutCitations} = await import('../server/quoted-numbers.mjs');
+  const S2 = {facts: [{parameter_code: 'pavement.vdf.MCV', value: '4.2', pdf_page_index: 11, document: 'Pavement Design Report.pdf'}]};
+  const src = {doc: 'Pavement Design Report.pdf', page: 12};
+  const parts = [
+    {kind: 'EvidenceCard', title: 'Answer', text: 'VDF is 4.5 [S2]', sources: [src]},
+    {kind: 'EvidenceCard', title: 'Answer', text: 'VDF is 4.2 [Pavement Design Report.pdf p. 12]', sources: [src]},
+    {kind: 'FindingCards', items: [], sources: [src]},
+  ];
+  const g = groundParts(parts, [S2, 'Question: what is the VDF?']);
+  assert.deepEqual(g.flagged, ['4.5']);
+  assert.deepEqual(g.parts[0].unverifiedNumbers, ['4.5']);
+  assert.equal(g.parts[0].sources, undefined, 'an ungrounded line loses its sources, so every view renders it Unverified');
+  assert.equal(g.parts[0].text, 'VDF is 4.5 [S2]', 'the claim stays visible');
+  assert.deepEqual(g.parts[1].sources, [src], 'page refs and citation brackets are not numbers to ground');
+  assert.equal(g.parts[2], parts[2], 'components built from tool output pass through');
+  assert.equal(withoutCitations('see p. 12 and pp. 3-4 [S2]').match(/\d/), null);
+  // the number the officer asked about is given data, not a model claim
+  assert.deepEqual(groundParts([{kind: 'EvidenceCard', title: 'Answer', text: 'It is 4.2, not 4.5.', sources: [src]}], [S2, 'Is the VDF 4.5?']).flagged, []);
+});

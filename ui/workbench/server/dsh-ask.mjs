@@ -9,6 +9,7 @@ import {tmpdir} from 'node:os';
 import {dirname, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {componentsFor, mintSources, nextSteps, scopedArgs} from './llm-ask.mjs';
+import {groundParts} from './quoted-numbers.mjs';
 
 export const DSH_PRESET = 'saarthi';
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -132,7 +133,7 @@ export function askDsh(question, ctx, run, {cfg, dsh = dshConfig(), emit = () =>
   return new Promise((resolveRun, reject) => {
     const child = spawnImpl(dsh.node, argv, {cwd: dir, env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true});
     const timer = setTimeout(() => child.kill('SIGKILL'), dsh.timeoutMs);
-    const calls = [], components = [], pending = new Map();
+    const calls = [], components = [], pending = new Map(), results = [];
     let pool = [], tokens = null, sessionId = null, final = null, buf = '', errTail = '', announced = false, n = 0;
     const announce = () => { if (!announced) { announced = true; emit({type: 'RUN_STARTED', model: cfg.model, runtime: 'dsh', preset: DSH_PRESET, sessionId}); } };
     const onEvent = ev => {
@@ -157,6 +158,7 @@ export function askDsh(question, ctx, run, {cfg, dsh = dshConfig(), emit = () =>
           if (p.env && res?.ok) {
             const minted = mintSources(p.name, p.args, res.result, n);
             n = minted.next; sourced = Object.keys(minted.sources).length;
+            results.push(res.result);
             pool = [...pool, ...poolFor(p.name, p.args, res.result)];
             made = componentsFor(p.name, res.result);
             components.push(...made);
@@ -188,9 +190,11 @@ export function askDsh(question, ctx, run, {cfg, dsh = dshConfig(), emit = () =>
         return reject(new Error(`DSH run failed (${why.slice(0, 200)})`));
       }
       const ms = Date.now() - started;
-      log(`[ask-dsh] preset=${DSH_PRESET} model=${cfg.model} session=${sessionId} ${calls.length} tool call(s) ${ms} ms`);
+      // R3: every number in an answer line must be in the tool data (or the question / scope); otherwise Unverified.
+      const grounded = groundParts(toDshParts(final.text, pool), [...results, dshTask(question, ctx)]);
+      log(`[ask-dsh] preset=${DSH_PRESET} model=${cfg.model} session=${sessionId} ${calls.length} tool call(s) ${ms} ms, ${grounded.flagged.length} unverified number(s)`);
       const out = {model: cfg.model, runtime: 'dsh', preset: DSH_PRESET, sessionId, dshMs: ms, tokens, calls,
-        parts: [...toDshParts(final.text, pool), ...components], ...nextSteps(calls)};
+        unverifiedNumbers: grounded.flagged, parts: [...grounded.parts, ...components], ...nextSteps(calls)};
       emit({type: 'STEP_FINISHED', step: 'Writing the answer', round: 0});
       emit({type: 'RUN_FINISHED', ...out});
       resolveRun(out);

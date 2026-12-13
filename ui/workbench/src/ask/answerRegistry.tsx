@@ -25,7 +25,7 @@ import type {FindingSeverity} from '../evidence/severity';
 type Sourced = {sources?: EvidenceSource[]};
 export type AnswerPart =
   | ({kind: 'FindingList'; items: {id: string; severity: FindingSeverity; text: string}[]} & Sourced)
-  | ({kind: 'EvidenceCard'; title: string; text: string} & Sourced)
+  | ({kind: 'EvidenceCard'; title: string; text: string; unverifiedNumbers?: string[]} & Sourced)
   | ({kind: 'ClauseQuote'; clause: string; quote: string} & Sourced)
   | ({kind: 'ValueCompare'; label: string; a: {doc: string; value: string}; b: {doc: string; value: string}} & Sourced)
   | ({kind: 'ObservationDraft'; severity: FindingSeverity; text: string} & Sourced)
@@ -42,6 +42,12 @@ const STATE_WORD: Record<string, string> = {FAIL: 'Failed', MISMATCH: 'Failed', 
 export const stateWord = (s: string) => STATE_WORD[s.toUpperCase()] ?? s;
 
 export const REGISTERED_KINDS = PART_KINDS;
+
+/** R3 (owner 13 Dec 2026): why a part is Unverified. A number the tools never returned is named; else "no source". */
+export function unverifiedReason(part: AnswerPart | undefined): string {
+  const nums = part?.kind === 'EvidenceCard' ? part.unverifiedNumbers ?? [] : [];
+  return nums.length ? `Number not in the tool data: ${nums.join(', ')}` : 'This sentence has no source';
+}
 
 function Body({part, chips = true}: {part: AnswerPart; chips?: boolean}): ReactNode {
   switch (part.kind) {
@@ -139,6 +145,8 @@ export function AnswerPartView({part, bare = false, chips = true}: {part: Answer
     <div className={sourced ? 'hy-answer-part' : 'hy-answer-part hy-unverified-block'} data-kind={part.kind}>
       {bare ? null : <Text type="supporting" color="secondary">{PART_LABEL[part.kind]}</Text>}
       <div className={sourced ? undefined : 'hy-claim'}><Body part={part} chips={chips} /></div>
+      {!sourced && part.kind === 'EvidenceCard' && part.unverifiedNumbers?.length
+        ? <p className="hy-unverified-num"><UnverifiedChip reason={unverifiedReason(part)} /> {unverifiedReason(part)}</p> : null}
       {part.kind === 'FindingCards' || !chips ? null : <EvidenceChips sources={part.sources} />}
     </div>
   );
@@ -155,12 +163,13 @@ export function AnswerView({parts, projectId, lead: leadNode}: {parts: AnswerPar
   const refs = useDocRefs();
   const {cites, bySection} = numberSources(parts, s => (refs ? resolveDocId(s as EvidenceSource, refs) : null));
   const leadSourced = parts.some(p => p.kind === 'EvidenceCard' && p.text === lead && isSourced(p.sources));
+  const leadReason = unverifiedReason(parts.find(p => p.kind === 'EvidenceCard' && p.text === lead));
   const findings = parts.flatMap(p => (p.kind === 'FindingCards' ? p.items : []));
   if (findings.length) {
     // Owner 13 Dec 2026 (Gemini/ChatGPT parity): one short line per check, one PDF chip each; detail lives in the Sources sheet.
     return (
       <div className="hy-answer hy-answer--brief">
-        {lead ? <p className={leadSourced ? 'hy-answer__lead' : 'hy-answer__lead hy-claim'}><strong>{leadNode ?? lead}</strong>{leadSourced ? null : <> <UnverifiedChip reason="This sentence has no source" /></>}</p> : null}
+        {lead ? <p className={leadSourced ? 'hy-answer__lead' : 'hy-answer__lead hy-claim'}><strong>{leadNode ?? lead}</strong>{leadSourced ? null : <> <UnverifiedChip reason={leadReason} />{leadReason.startsWith('Number') ? <span className="hy-unverified-num"> {leadReason}</span> : null}</>}</p> : null}
         <ul className="hy-brief">
           {mergeLines(findings).map((l, k) => <li key={`${l.id}-${k}`}><b>{l.id}</b> {l.text} <SrcChip sources={l.srcs} /></li>)}
         </ul>
@@ -169,7 +178,7 @@ export function AnswerView({parts, projectId, lead: leadNode}: {parts: AnswerPar
   }
   return (
     <div className="hy-answer">
-      {lead ? <p className={leadSourced ? 'hy-answer__lead' : 'hy-answer__lead hy-claim'}><strong>{leadNode ?? lead}</strong>{leadSourced ? null : <> <UnverifiedChip reason="This sentence has no source" /></>}</p> : null}
+      {lead ? <p className={leadSourced ? 'hy-answer__lead' : 'hy-answer__lead hy-claim'}><strong>{leadNode ?? lead}</strong>{leadSourced ? null : <> <UnverifiedChip reason={leadReason} />{leadReason.startsWith('Number') ? <span className="hy-unverified-num"> {leadReason}</span> : null}</>}</p> : null}
       {sections.map((sec, i) => (
         <section key={i} className="hy-answer__sec">
           <h3 className="hy-answer__h">{sec.heading}</h3>

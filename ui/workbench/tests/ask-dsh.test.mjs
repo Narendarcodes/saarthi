@@ -79,6 +79,18 @@ test('askDsh maps DSH run events onto the Ask stream and answers from the saarth
   assert.ok(out.parts.some(p => p.kind === 'FindingCards'));
 });
 
+test('R3: askDsh flags an answer line whose number the tools never returned (VDF 4.5 when the tool says 0.017 / 6.528)', async () => {
+  const lines = [{type: 'session', sessionId: 's1'}, {type: 'tool_call', callId: 'c1', tool: 'dpr_findings', input: {project: 'NH753B'}},
+    {type: 'tool_result', callId: 'c1', status: 'completed', result: '{}'},
+    {type: 'final', sessionId: 's1', reason: {kind: 'completed'}, text: 'T2P-01: VDF.bus 0.017 vs 6.528 [Traffic p134, Pavement p15]\nT2P-01: VDF.bus is 4.5 [Pavement p15]'}];
+  const out = await askDsh('Why did the checks fail?', {project: 'P', edition: 'E'}, async () => ({ok: true, result: FINDINGS}),
+    {cfg: {model: 'm', baseUrl: 'u', apiKey: 'k'}, dsh: {root: '/r', node: 'node', tsx: 't', bin: 'b', timeoutMs: 5000}, log: () => {}, spawnImpl: () => fakeChild(lines)});
+  assert.ok(out.parts[0].sources.length && !out.parts[0].unverifiedNumbers);
+  assert.deepEqual(out.parts[1].unverifiedNumbers, ['4.5']);
+  assert.equal(out.parts[1].sources, undefined);
+  assert.deepEqual(out.unverifiedNumbers, ['4.5']);
+});
+
 test('askAnswer falls back to the direct model loop when the DSH run fails, and says so', async () => {
   const events = [];
   const out = await askAnswer('q', {}, null, {model: 'm'}, e => events.push(e), {dsh: {}, dshAsk: async () => { throw new Error('DSH run failed (boom)'); },
