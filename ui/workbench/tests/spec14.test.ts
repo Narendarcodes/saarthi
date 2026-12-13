@@ -43,9 +43,15 @@ test('AC14.19 the BOQ tab sits in the Evaluation Centre and renders four tiles f
 });
 
 test('AC14.19 header carries the engine-2 proof; numbers are shown exactly as the tool gave them', () => {
-  assert.deepEqual(b.engineProof(findings.engine2), {ok: true, text: '12/12 numbers agree · LibreOffice WASM (DSH office-kit)'});
-  assert.equal(b.engineProof({agree: false, numbers_compared: 12, mismatch_count: 2}).text.startsWith('10/12'), true);
-  assert.equal(b.engineProof({agree: null, error: 'HYPERION_DSOFFICE_DIR not set'}).ok, null);
+  // item 4 (owner 13 Dec 2026): product wording, engine names in the tooltip
+  assert.deepEqual(b.engineProof(findings.engine2), {ok: true, text: 'Totals verified twice: 12 of 12 match', title: `${b.ENGINES_TITLE}: 12/12 numbers agree`});
+  assert.equal(b.engineProof({agree: false, numbers_compared: 12, mismatch_count: 2}).text, 'Totals verified twice: 10 of 12 match');
+  // R2: LibreOffice missing or failed -> provisional, never a final Passed / Failed
+  const np = b.engineProof({agree: null, error: 'HYPERION_DSOFFICE_DIR not set'});
+  assert.equal(np.ok, null);
+  assert.equal(np.text, 'Second check not run — provisional');
+  assert.equal(np.title.includes('Python Decimal + LibreOffice recalculation'), true);
+  assert.equal(b.engineProof(undefined).text, b.PROVISIONAL);
   assert.equal(b.groupDigits('7900795909.508741'), '7,90,07,95,909.508741');
   assert.equal(b.groupDigits('-0.00'), '-0.00');
   assert.equal(b.groupDigits('None'), '—');

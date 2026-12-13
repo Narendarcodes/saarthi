@@ -47,12 +47,23 @@ export function groupDigits(v: string | number | null | undefined): string {
   return `${sign}${rest ? `${rest},${last3}` : last3}${frac}`;
 }
 
-/** Header proof line, e.g. "155/155 numbers agree · LibreOffice WASM (DSH office-kit)". */
-export function engineProof(e: BoqEngine2 | null | undefined): {ok: boolean | null; text: string} {
-  if (!e || e.agree === null || e.agree === undefined) return {ok: null, text: `Engine 2 not run${e?.error ? `: ${e.error.slice(0, 80)}` : ''}`};
+/** R2 (owner 13 Dec 2026): status of a BOQ-A* / BOQ-L1 result when the second check (LibreOffice) did not run. */
+export const PROVISIONAL = 'Second check not run — provisional';
+
+/** Technical detail of the two calculators, shown as the proof line's tooltip. */
+export const ENGINES_TITLE = 'Python Decimal + LibreOffice recalculation (DSH office-kit)';
+
+/**
+ * Header proof line (item 4, owner 13 Dec 2026), e.g. "Totals verified twice: 155 of 155 match"; the engine names live in
+ * `title`. Counts come from the tool (numbers_compared, mismatch_count); only their difference is taken here.
+ */
+export function engineProof(e: BoqEngine2 | null | undefined): {ok: boolean | null; text: string; title: string} {
+  if (!e || e.agree === null || e.agree === undefined) {
+    return {ok: null, text: PROVISIONAL, title: `${ENGINES_TITLE}: the LibreOffice recalculation did not run${e?.error ? ` (${e.error.slice(0, 80)})` : ''}, so Passed / Failed are not final`};
+  }
   const n = e.numbers_compared ?? 0;
   const bad = e.mismatch_count ?? 0;
-  return {ok: e.agree, text: `${n - bad}/${n} numbers agree · LibreOffice WASM (DSH office-kit)`};
+  return {ok: e.agree, text: `Totals verified twice: ${n - bad} of ${n} match`, title: `${ENGINES_TITLE}: ${n - bad}/${n} numbers agree`};
 }
 
 const byId = (checks: BoqCheck[], id: string) => checks.find(c => c.check === id);

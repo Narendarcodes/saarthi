@@ -56,9 +56,9 @@ export function BoqTab({projectId, query}: {projectId: string; query: EvalQuery}
             <span className="hy-mono" title={f.workbook.sha256}>sha {f.workbook.sha256.slice(0, 12)}</span>
             {f.run_at ? <span>Checked {f.run_at}</span> : null}
           </p>
-          <p className="hy-boq__proof" data-ok={proof.ok === null ? 'none' : String(proof.ok)}>
+          <p className="hy-boq__proof" data-ok={proof.ok === null ? 'none' : String(proof.ok)} title={proof.title}>
             <span aria-hidden="true">{proof.ok ? '✓' : proof.ok === false ? '✕' : '–'}</span>
-            Two engines: Python Decimal and {proof.text}
+            {proof.text}
           </p>
         </div>
         <RunButton running={running} onRun={rerun} label="Re-run checks" />
