@@ -1,4 +1,5 @@
-import {useMemo, useState} from 'react';
+import {useEffect, useMemo, useState} from 'react';
+import {dprUrl} from '../data/api';
 import {buildChecks} from '../review/areas';
 import {currentState} from '../review/decisions';
 import {buildProjectHome} from '../review/projectHome';
@@ -56,6 +57,16 @@ export function ProjectHome({projectId}: {projectId: string}) {
   const {irc} = useIrcState();
   const review = useReviewLog(snapshot?.project ?? null);
   const [openDoc, setOpenDoc] = useState<SourceDoc | null>(null);
+  // Owner 13 Dec 2026: the BOQ workbook is read by the BOQ tools, not registered as a PDF, so the Cost group shows it from /boq.
+  const [boqBook, setBoqBook] = useState<{path: string; sheets?: number; runAt?: string} | null>(null);
+  useEffect(() => {
+    let live = true;
+    fetch(dprUrl('/boq', projectId)).then(r => (r.ok ? r.json() : null)).then(j => {
+      const w = j?.findings?.workbook;
+      if (live && w?.path) setBoqBook({path: String(w.path), sheets: w.sheets, runAt: j?.findings?.run_at});
+    }).catch(() => {});
+    return () => { live = false; };
+  }, [projectId]);
 
   const checks = useMemo(() => buildChecks(snapshot, corridor), [snapshot, corridor]);
   const home = useMemo(() => buildProjectHome(checks, null, {extracted: !!snapshot}), [checks, snapshot]);
@@ -151,10 +162,15 @@ export function ProjectHome({projectId}: {projectId: string}) {
             <p className="hy-w1__muted">{catalog!.documents.length} documents registered, {catalog!.documents.reduce((n, d) => n + (d.page_count || 0), 0).toLocaleString('en-IN')} pages. Open one to read it.</p>
             <div className="hy-s2-groups">
               {groups.map(g => (
-                <div key={g.id} className="hy-s2-group" data-empty={g.docs.length ? undefined : 'true'}>
+                <div key={g.id} className="hy-s2-group" data-empty={g.docs.length || (g.id === 'cost' && boqBook) ? undefined : 'true'}>
                   <h4>{g.label}</h4>
                   {g.docs.length ? <ul>{g.docs.map(d => <DocRow key={d.id} d={d} onOpen={setOpenDoc} />)}</ul>
-                    : <p className="hy-w1__muted">No document of this type registered.</p>}
+                    : g.id === 'cost' && boqBook ? (
+                      <ul><li>
+                        <a href={`#/p/${projectId}/evaluation-centre/boq`} title={boqBook.path}>▦ {boqBook.path.replace(/\.xls[xm]?$/i, '')}</a>
+                        <p className="hy-w1__muted">Excel workbook{boqBook.sheets ? ` · ${boqBook.sheets} sheets` : ''} · checked on the BOQ tab</p>
+                      </li></ul>
+                    ) : <p className="hy-w1__muted">No document of this type registered.</p>}
                 </div>
               ))}
             </div>
