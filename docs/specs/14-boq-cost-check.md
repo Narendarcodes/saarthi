@@ -9,7 +9,7 @@ Tier: C3, because it includes a schema migration. Timing: after the 14 Dec 11:00
 | `Cost Estimate - Road works (R4) (15.09.2026).xlsx` has 74 sheets, 18 of them `Abs-*`. | The workbook is a real source document, and it needs cell-level citations. |
 | `'TCS Schedule'` has 53 rows covering 136,100 → 170,823 m (Σ 34,723 m). The PDF TCS schedule has 126 rows (Σ 56,230 m). | Plan finding F1: the workbook is 21,507 m short, which puts every TCS-driven quantity in doubt. |
 | The plan's F2–F6 (other-project TCS text, RECAP formula quirks, Abs totals ≠ Σ items) were verified 12 Dec. | Officers need deterministic checks they can trace to `Sheet!Cell`. |
-| Owner rule, 12 Dec 16:54 IST: the LLM never calculates. | Every number must come from a tool or a live formula. |
+| Owner rule, 12 Dec 16:54 IST: the LLM never calculates. | The language model never guesses calculations: it calls Saarthi's deterministic calculators (a tool or a live formula) for every figure, then reads, compares and explains the results. |
 
 ## 2. Scope
 **In (min scope):** B0 (spec + ADR-002), B2a (office formats in registry), B1 (migration 0012), B2 (workbook importer), B4 (length reconciliation, BOQ-L1..L4), B5 (arithmetic, BOQ-A1..A6), B10 (observations), B13 (tests + reviews), plus the DSH glue in tickets G1–G3 below.

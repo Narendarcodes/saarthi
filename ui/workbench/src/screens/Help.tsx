@@ -133,7 +133,7 @@ export function Help() {
 
       <section id="data">
         <h2>Your data</h2>
-        <p>Reports and officer decisions are stored in the review database on the server that runs Saarthi. This development build sends Ask questions to a hosted model; production uses a local model. The assistant answers only from the project's reports and IRC codes, and marks anything without a source as Unverified.</p>
+        <p>Reports and officer decisions are stored in the review database on the server that runs Saarthi. This development build sends Ask questions to a hosted model; production uses a local model. The assistant answers only from the project's reports and IRC codes, and marks anything without a source as Unverified. The language model never guesses calculations: it calls Saarthi’s deterministic calculators for every figure, then reads, compares and explains the results.</p>
       </section>
     </article>
   );

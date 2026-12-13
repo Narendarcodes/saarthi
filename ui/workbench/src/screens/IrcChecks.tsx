@@ -49,7 +49,7 @@ export function IrcChecks() {
         <div>
           <p className="hy-w1__eyebrow">{data.project} · {data.edition} · traffic and design-period clauses</p>
           <h2>IRC checks</h2>
-          <p className="hy-w1__muted">Each rule was drafted from the IRC sentence shown beside it. Saarthi computes the result from DPR values with their page; it never guesses. Rules stay “draft” until an expert confirms them once for this edition.</p>
+          <p className="hy-w1__muted">Each rule was drafted from the IRC sentence shown beside it. Saarthi’s deterministic calculators compute each result from DPR values with their page; the language model never guesses a calculation. Rules stay “draft” until an expert confirms them once for this edition.</p>
         </div>
       </header>
       <p className="hy-irc__summary" role="status">

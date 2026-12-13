@@ -398,7 +398,7 @@ def dpr_kb_overview(conn, args, emb):
 
 
 
-# ---------- Spec 14: BOQ cost check (deterministic; the LLM never calculates) ----------
+# ---------- Spec 14: BOQ cost check (deterministic calculators; the language model never guesses a calculation, it calls these and explains the results) ----------
 
 def _boq_refs(conn, project):
     """PDF-side references for the length checks: TCS rows (tcs.row facts) and the project extent."""
