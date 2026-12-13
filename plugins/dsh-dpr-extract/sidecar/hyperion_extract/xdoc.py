@@ -218,6 +218,18 @@ def structure_type(name: str) -> str:
     return " ".join(w.capitalize() for w in t.split()) or str(name)
 
 
+def canonical_types() -> list[str]:
+    """The canonical structure types (the locator maps a row label to one of these, or "other")."""
+    return [name for _, name in _CANON]
+
+
+def _type_of(s: dict) -> str:
+    """Canonical type of one stated row: the fixed name list first; the locator's validated meaning ("canon")
+    only for a label the list does not know."""
+    t = structure_type(s["type"])
+    return s["canon"] if s.get("canon") in canonical_types() and t not in canonical_types() else t
+
+
 def structure_count(v):
     """Printed count -> int: "95 Nos." -> 95, "02" -> 2, "-" / "Nil" -> 0 (none), anything else -> None."""
     if v is None or str(v).strip().lower().rstrip(".") in _NIL:
@@ -242,7 +254,7 @@ def check_counts_vs_schedule(dpr: list[dict], schedule: list[dict]) -> list[dict
     def index(items):
         out: dict[str, list[int]] = {}
         for i, s in enumerate(items):
-            out.setdefault(structure_type(s["type"]), []).append(i)
+            out.setdefault(_type_of(s), []).append(i)
         return out
     di, si = index(dpr), index(schedule)
     order = list(di) + [t for t in si if t not in di]
@@ -274,24 +286,48 @@ def check_counts_vs_schedule(dpr: list[dict], schedule: list[dict]) -> list[dict
     return res
 
 
+def _located_by(conn, fact_ids: list) -> dict:
+    """Locator provenance of each fact (from its extraction artifact): {fact_id: {located_by, model, page, table, retrieval}}."""
+    if not fact_ids:
+        return {}
+    rows = conn.execute("SELECT f.id, a.payload->'locator' AS loc FROM core.fact_current f JOIN core.extracted_artifacts a ON a.id=f.artifact_id "
+                        "WHERE f.id = ANY(%s)", (list(fact_ids),)).fetchall()
+    out = {}
+    for r in rows:
+        loc = r["loc"] if isinstance(r["loc"], dict) else (json.loads(r["loc"]) if r["loc"] else None)
+        if loc:
+            out[r["id"]] = {k: loc.get(k) for k in ("located_by", "model", "page", "table", "retrieval") if loc.get(k) is not None}
+            if loc.get("llm", {}).get("rejected"):
+                out[r["id"]]["llm_rejected"] = loc["llm"]["rejected"]
+    return out
+
+
 def run_counts_vs_schedule(conn, pid: str) -> list[dict]:
     """XDOC-SCH-01 on the stored facts. Reads the structure-count tables first when they were not read yet
-    (structures.extract is idempotent), then records one finding per structure type with the DPR fact first
-    and the Schedule fact second, so the two-pane viewer shows the DPR left and the Schedule right."""
+    (structures.extract is idempotent; the locator places each table when a model is allowed, else the caption),
+    then records one finding per structure type with the DPR fact first and the Schedule fact second, so the
+    two-pane viewer shows the DPR left and the Schedule right. ``computed.located_by`` says how each side's table
+    was found (provenance only: every count is read from the text layer)."""
     from . import structures
-    structures.extract(conn, pid)
+    summ = structures.extract(conn, pid)
     facts = _facts(conn, pid, structures.CODE)
     dpr = [(fid, d) for fid, d in facts if d.get("doc") in structures.DPR_DOC_TYPES]
     sch = [(fid, d) for fid, d in facts if str(d.get("doc", "")).startswith("schedule_")]
     if not dpr or not sch:
         missing = "the DPR structure table" if not dpr else "a Schedule structure summary"
-        return [record(conn, pid, "XDOC-SCH-01", "Not evaluated", f"no structure counts read from {missing}", [])]
+        why = [u["reason"] for u in summ.get("unlocated", []) if u.get("reason") and
+               ((u["doc_type"] in structures.DPR_DOC_TYPES) == (not dpr))]
+        return [record(conn, pid, "XDOC-SCH-01", "Not evaluated", f"no structure counts read from {missing}" + (f" ({why[0]})" if why else ""), [])]
     if len({d.get("doc") for _, d in sch}) > 1:  # one Schedule is the reference: the first one that lists counts
         first = sorted({d.get("doc") for _, d in sch})[0]
         sch = [(fid, d) for fid, d in sch if d.get("doc") == first]
+    prov = _located_by(conn, [fid for fid, _ in dpr[:1] + sch[:1]])
     out = []
     for r in check_counts_vs_schedule([d for _, d in dpr], [d for _, d in sch]):
         ev = ([dpr[r["dpr"]][0]] if r["dpr"] is not None else []) + ([sch[r["schedule"]][0]] if r["schedule"] is not None else [])
         comp = {"type": r["type"], "counts": r["counts"], "severity": r["severity"]}
+        lb = {side: prov[items[0][0]] for side, items in (("dpr", dpr), ("schedule", sch)) if items[0][0] in prov}
+        if lb:
+            comp["located_by"] = lb
         out.append(record(conn, pid, "XDOC-SCH-01", r["state"], r["message"], ev, computed=comp))
     return out

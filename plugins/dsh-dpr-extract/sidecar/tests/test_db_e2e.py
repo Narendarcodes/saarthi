@@ -184,7 +184,7 @@ def test_xdoc_rules_on_synthetic_project(conn, world, tmp_path):
     conn.rollback()
 
 
-def test_xdoc_sch01_dpr_vs_schedule_from_text_layer(conn, world, tmp_path):
+def test_xdoc_sch01_dpr_vs_schedule_from_text_layer(conn, world, tmp_path, monkeypatch):
     """XDOC-SCH-01 (owner 13 Dec 2026): the structure tables are read from the PDFs on a normal validate, one finding
     per structure type, the DPR fact first and the Schedule fact second (page + bbox), and a re-run reads nothing twice."""
     pid = "SCH-PRJ"
@@ -207,6 +207,51 @@ def test_xdoc_sch01_dpr_vs_schedule_from_text_layer(conn, world, tmp_path):
     T.run_tool(conn, "dpr_validate", {"project": pid})
     assert conn.execute("SELECT count(*) n FROM core.fact_current WHERE project_id=%s AND parameter_code='xdoc.structure_count'", (pid,)).fetchone()["n"] == n == 5
     assert len([f for f in T.run_tool(conn, "dpr_findings", {"project": pid})["findings"] if f["rule_id"] == "XDOC-SCH-01"]) == 2
+    conn.commit()
+
+
+def test_xdoc_sch01_locator_finds_differently_captioned_table(conn, world, tmp_path, monkeypatch):
+    """Locator (owner 13 Dec 2026): with a model allowed (mocked here), a DPR table whose caption the caption path does
+    not know is still read; the model's page/row answer is provenance in computed.located_by, the counts are the
+    printed ones, and the retrieval hits name pages of the document."""
+    import json as _json
+    import pymupdf
+    from hyperion_extract import locator as L
+    pid = "SCH-LOC"
+    doc = pymupdf.open()
+    p = doc.new_page(width=595, height=842)
+    p.insert_text((50, 60), "Table 3-1 Bridges and culverts to be built under the project", fontsize=10)
+    xs, y, h = [60, 120, 300, 400], 80, 18
+    for i, row in enumerate([["Sl.", "Structure", "Total"], ["1", "Box Culvert", "95 Nos."], ["2", "Flyover", "02 Nos."]]):
+        for j, cell in enumerate(row):
+            p.draw_rect(pymupdf.Rect(xs[j], y + i * h, xs[j + 1], y + (i + 1) * h), color=(0, 0, 0), width=0.8)
+            p.insert_text((xs[j] + 3, y + i * h + 12), cell, fontsize=9)
+    doc.save(str(tmp_path / "mr.pdf"))
+    sb = make_structure_table(tmp_path / "sb.pdf", "schedule", [(1, "Flyover", "02"), (2, "Box Culverts", "92")])
+    for path, dt in ((tmp_path / "mr.pdf", "main_report"), (sb, "schedule_b")):
+        r = registry.register_document(conn, pid, path, dt, "R0")
+        registry.ingest_revision(conn, r["revision_id"], embedder=world["emb"])
+    conn.commit()
+
+    def fake(messages):
+        user = messages[-1]["content"]
+        if "Document: DPR Main Report" in user:
+            return _json.dumps({"found": True, "page": 1, "table_label": "Table 3-1",
+                                "rows": [{"label": "Box Culvert", "type": "Box Culvert"}, {"label": "Flyover", "type": "Flyover"}]})
+        return _json.dumps({"found": True, "page": 1, "table_label": "1.1",
+                            "rows": [{"label": "Flyover", "type": "Flyover"}, {"label": "Box Culverts", "type": "Box Culvert"}]})
+    monkeypatch.setattr(L, "default_llm", lambda: (fake, None))
+    monkeypatch.setattr(L, "model_name", lambda: "mock-model")
+    T.run_tool(conn, "dpr_validate", {"project": pid})
+    got = [f for f in T.run_tool(conn, "dpr_findings", {"project": pid})["findings"] if f["rule_id"] == "XDOC-SCH-01"]
+    assert sorted((f["state"], f["message"]) for f in got) == [
+        ("Failed", "Box Culvert: DPR Main Report Table 3-1 states 95 Nos.; Schedule B para 1.1 states 92"),
+        ("Passed", "Flyover: DPR Main Report Table 3-1 states 02 Nos.; Schedule B para 1.1 states 02")]
+    comp = [r["computed"] for r in conn.execute("SELECT computed FROM validation.validation_runs WHERE project_id=%s AND rule_id='XDOC-SCH-01'", (pid,)).fetchall()]
+    lb = comp[0]["located_by"]
+    assert lb["dpr"]["located_by"] == "llm" and lb["schedule"]["located_by"] == "llm" and lb["dpr"]["model"] == "mock-model"
+    assert lb["dpr"]["page"] == 1 and lb["dpr"]["table"] == "Table 3-1" and lb["schedule"]["table"] == "para 1.1"
+    assert lb["dpr"]["retrieval"][0]["page"] == 1 and lb["dpr"]["retrieval"][0]["via"].startswith("postgres-fts")
     conn.commit()
 
 
