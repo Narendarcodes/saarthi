@@ -14,6 +14,7 @@ import {Icon, StatusMark} from '../review/StatusMark';
 import '../review/w4.css';
 import '../review/w8.css';
 import {CorridorDock} from '../corridor/CorridorDock';
+import {shortDocName} from "../review/sources";
 
 type Props = {
   findings: SnapshotFinding[];
@@ -94,7 +95,7 @@ export function FindingDecision({findings, finding: f, entries, status, reviewer
           <thead>
             <tr>
               <th scope="col">Item</th>
-              {table.columns.map(c => <th key={`${c.doc}-${c.page}`} scope="col">{c.doc} <span className="hy-mono">p. {c.page}{c.printed && c.printed !== String(c.page) ? ` (printed ${c.printed})` : ''}</span></th>)}
+              {table.columns.map(c => <th key={`${c.doc}-${c.page}`} scope="col">{shortDocName(c.doc)} <span className="hy-mono">p. {c.page}{c.printed && c.printed !== String(c.page) ? ` (printed ${c.printed})` : ''}</span></th>)}
               <th scope="col">Result</th>
             </tr>
           </thead>

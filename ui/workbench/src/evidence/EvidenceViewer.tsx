@@ -9,6 +9,7 @@ import {bboxToViewport, type Rect} from './geometry';
 import {formatSource, type EvidenceSource} from './source';
 import {dprUrl} from '../data/api';
 import {cellImageUrl, loadCell, outlineBox, refLabel, type BoqCell} from '../review/boq';
+import {shortDocName} from "../review/sources";
 
 export const docUrl = (docId: string) => dprUrl(`/doc/${encodeURIComponent(docId)}`);
 /** The same PDF at the cited page, for the browser's own viewer (#page is 1-based). */
@@ -65,7 +66,7 @@ export function EvidenceViewer({source, onClose}: {source: EvidenceSource; onClo
   const cited = useRef<HTMLDivElement>(null);
   const [pages, setPages] = useState<PageView[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const title = `${source.doc} · p. ${source.page}${source.printed && source.printed !== String(source.page) ? ` (printed ${source.printed})` : ''}`;
+  const title = `${shortDocName(source.doc)} · p. ${source.page}${source.printed && source.printed !== String(source.page) ? ` (printed ${source.printed})` : ''}`;
 
   useEffect(() => {
     const d = dlg.current;
