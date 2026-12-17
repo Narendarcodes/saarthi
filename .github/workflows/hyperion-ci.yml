@@ -27,7 +27,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: '24'
           cache: pnpm
@@ -95,7 +95,7 @@ jobs:
         run: python -m pip install -e '.[test]'
       - name: Router, Phase A, DB end-to-end and dpr_* tool tests
         run: python -m pytest -q tests
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: '24'
       - name: Plugin -> sidecar CLI round trip (migrated scratch DB)
